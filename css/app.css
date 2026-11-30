@@ -310,6 +310,9 @@ a.stat:active { transform: scale(.98); }
 .tt-main .tag { align-self: flex-start; }
 .section-h { font-size: 18px; margin-top: 8px; }
 
+/* ---------- wird ---------- */
+.big-portion { margin: 0; font: 600 17px/1.45 var(--f-body); }
+
 /* ---------- objectifs ---------- */
 .counter { display: flex; gap: 6px; flex: none; }
 .counter .iconbtn { font: 600 15px var(--f-body); width: auto; min-width: 36px; padding: 0 10px; }

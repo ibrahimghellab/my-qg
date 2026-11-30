@@ -1,10 +1,10 @@
 // Service worker : appli disponible hors connexion + réception des notifications push.
-const VERSION = 'qg-v1.7.0';
+const VERSION = 'qg-v1.8.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js',
   './js/app.js', './js/actions.js', './js/alerts.js', './js/config.js', './js/db.js', './js/examples.js', './js/kinds.js',
   './js/push.js', './js/schedule.js', './js/store.js', './js/ui.js', './js/util.js',
-  './js/views/calendar.js', './js/views/calendars.js', './js/views/offers.js', './js/ics.js', './js/courses-sync.js', './js/views/common.js', './js/views/daily.js', './js/views/more.js', './js/views/study.js', './js/views/tasks.js', './js/views/today.js',
+  './js/views/calendar.js', './js/views/calendars.js', './js/views/offers.js', './js/views/wird.js', './js/ics.js', './js/courses-sync.js', './js/views/common.js', './js/views/daily.js', './js/views/more.js', './js/views/study.js', './js/views/tasks.js', './js/views/today.js',
   './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2',
   './fonts/bricolage-grotesque-latin-700-normal.woff2', './fonts/jetbrains-mono-latin-500-normal.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/badge-72.png',

@@ -12,6 +12,7 @@ import { renderCalendar, calSelected } from './views/calendar.js';
 import { renderCalendars, autoRefresh } from './views/calendars.js';
 import { renderOffers } from './views/offers.js';
 import { syncCourses } from './courses-sync.js';
+import { renderWird } from './views/wird.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
 import './views/common.js';
@@ -27,8 +28,8 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Offres Complétude', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
-const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Offres Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
+const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches', wird: 'taches' };
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
   'etudes': ['course', 'Nouveau cours'], 'etudes/notes': ['grade', 'Nouvelle note'], 'etudes/examens': ['exam', 'Nouvel examen'], 'etudes/fiches': ['card', 'Nouvelle fiche'],
@@ -77,6 +78,7 @@ function doRender() {
     case 'calendrier': html = renderCalendar(); break;
     case 'calendriers': html = renderCalendars(); break;
     case 'offres': html = renderOffers(); break;
+    case 'wird': html = renderWird(); break;
     case 'etudes': html = renderStudy(r.arg); break;
     case 'cours': html = renderCourse(r.arg); break;
     case 'reviser': html = renderReview(r.arg || 'all'); break;

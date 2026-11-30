@@ -149,7 +149,7 @@ export function localNow(tz, at = new Date()) {
 }
 
 export const DEFAULT_NOTIF = {
-  digest: true, events: true, goals: true, reminders: true, tasks: true, courses: true, courseLead: 15,
+  digest: true, events: true, goals: true, wird: true, reminders: true, tasks: true, courses: true, courseLead: 15,
   exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true
 };
 
@@ -256,6 +256,11 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
     const steps = r.steps || [];
     const done = ((r.log || {})[date] || []).length;
     if (r.time && steps.length && done < steps.length) push(`rout:${r.id}:${date}`, toMin(r.time), r.title, `${steps.length - done} étape${steps.length - done > 1 ? 's' : ''} à faire`, '/#quotidien/routines');
+  });
+
+  if (n.wird) of('wird').forEach(w => {
+    const l = (w.log || {})[date] || {};
+    if (w.time && !l.rev) push(`wird:${date}`, toMin(w.time), 'Ton wird du jour', 'Ta partie de révision et ta nouvelle portion t’attendent.', '/#wird');
   });
 
   if (n.goals) of('goal').forEach(g => {

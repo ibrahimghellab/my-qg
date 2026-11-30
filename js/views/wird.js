@@ -1,0 +1,169 @@
+// Wird : programme de révision du Coran (mourâja'a).
+// - Rotation des parties déjà solides : une partie par jour, en alternance (A, B, puis C, D quand elles grossissent).
+// - Une nouvelle portion par jour (≈ 1 page, Mushaf de Médine, 604 pages), en remontant d'Al-Jinn
+//   (2e page) jusqu'à Adh-Dhâriyât. Une portion « acquise » rejoint la rotation.
+// - Le vendredi : pas de nouvelle portion, on consolide les portions de la semaine.
+import * as S from '../store.js';
+import { esc, icon, today, fmtShort, plural, toast, haptic } from '../util.js';
+import { addDays, dow, diffDays } from '../schedule.js';
+import { register } from '../actions.js';
+import { openForm, subnav } from '../ui.js';
+import { TODO_TABS } from './tasks.js';
+
+/* ---------- données : sourates 51 à 78, page de début (Mushaf de Médine) ---------- */
+const SURAHS = {
+  51: ['Adh-Dhâriyât', 520], 52: ['At-Toûr', 523], 53: ['An-Najm', 526], 54: ['Al-Qamar', 528], 55: ['Ar-Rahmân', 531],
+  56: ["Al-Wâqi'a", 534], 57: ['Al-Hadîd', 537], 58: ['Al-Moujâdala', 542], 59: ['Al-Hachr', 545], 60: ['Al-Moumtahana', 549],
+  61: ['As-Saff', 551], 62: ["Al-Joumou'a", 553], 63: ['Al-Mounâfiqoûn', 554], 64: ['At-Taghâboun', 556], 65: ['At-Talâq', 558],
+  66: ['At-Tahrîm', 560], 67: ['Al-Moulk', 562], 68: ['Al-Qalam', 564], 69: ['Al-Hâqqa', 566], 70: ["Al-Ma'ârij", 568],
+  71: ['Noûh', 570], 72: ['Al-Jinn', 572], 73: ['Al-Mouzzammil', 574], 74: ['Al-Mouddaththir', 575], 75: ['Al-Qiyâma', 577],
+  76: ['Al-Insân', 578], 77: ['Al-Moursalât', 580], 78: ["An-Naba' (Amma yatasâ'aloûn)", 582],
+};
+const ORD = ['', '1re', '2e', '3e', '4e', '5e', '6e'];
+
+/** Portions à réactiver, dans l'ordre : Al-Jinn 2e page, puis Noûh, Al-Ma'ârij… jusqu'à Adh-Dhâriyât. */
+export const UNITS = (() => {
+  const out = [{ s: 72, page: 573, label: 'Al-Jinn — 2e page (fin de la sourate)' }];
+  for (let s = 71; s >= 51; s--) {
+    const [name, start] = SURAHS[s], next = SURAHS[s + 1][1];
+    const n = Math.max(1, next - start);
+    for (let k = 0; k < n; k++) out.push({ s, page: start + k, label: n === 1 ? `${name} — en entier` : `${name} — ${ORD[k + 1]} page sur ${n}` });
+  }
+  return out;
+})();
+
+/* ---------- état ---------- */
+const DEFAULT = { id: 'wird', kind: 'wird', unit: 0, nextGroup: 0, pace: 1, consolidationDay: 5, time: null, log: {} };
+export const wird = () => ({ ...DEFAULT, ...(S.get('wird') || {}) });
+const saveWird = w => S.save({ ...w, id: 'wird', kind: 'wird' });
+export const wirdStarted = () => !!S.get('wird');
+
+/** Parties de la rotation : A (Juz' 'Amma), B (à partir d'Al-Moursalât) qui s'agrandit, puis C et D
+ *  (Juz' 28 et 27) dès qu'elles ont au moins 8 pages acquises (avant, elles s'ajoutent à la partie précédente). */
+export function groups(w = wird()) {
+  const acquired = UNITS.slice(0, w.unit);
+  const zone = p => (p >= 562 ? 1 : p >= 542 ? 2 : 3);
+  const g = [
+    { key: 'A', from: 'An-Nâs', to: "An-Naba'", pages: 23, units: [] },
+    { key: 'B', from: 'Al-Moursalât', to: 'Al-Jinn (1re page)', pages: 10, units: [] },
+  ];
+  const extra = { 2: [], 3: [] };
+  acquired.forEach(u => (zone(u.page) === 1 ? g[1].units : extra[zone(u.page)]).push(u));
+  for (const z of [2, 3]) {
+    const list = extra[z];
+    if (!list.length) continue;
+    if (list.length >= 8) g.push({ key: 'CD'[z - 2], units: list, pages: 0 });
+    else g[g.length - 1].units.push(...list);
+  }
+  g.forEach((x, i) => {
+    if (i >= 2) x.from = SURAHS[x.units[0].s][0];
+    x.pages += x.units.length;
+  });
+  // Libellé de fin de partie : dernière sourate entièrement ou partiellement acquise
+  g.forEach(x => { if (x.units.length) { const last = x.units[x.units.length - 1]; const complete = !UNITS.some((u, i) => i >= w.unit && u.s === last.s); x.to = SURAHS[last.s][0] + (complete ? '' : ' (en partie)'); } });
+  return g;
+}
+
+/** Ce que tu dois faire un jour donné. */
+export function plan(date = today(), w = wird()) {
+  const g = groups(w), log = (w.log || {})[date] || {};
+  const n = g.length, todayIdx = log.rev ? (w.nextGroup - 1 + n) % n : w.nextGroup % n;
+  const rev = g[todayIdx];
+  const consolidation = dow(date) === +w.consolidationDay;
+  const news = consolidation ? [] : UNITS.slice(w.unit, w.unit + (log.unit === 'ok' ? 0 : Math.max(1, +w.pace || 1)));
+  const week = UNITS.slice(Math.max(0, w.unit - 6), w.unit);
+  return { rev, todayIdx, revDone: !!log.rev, news, newDone: log.unit === 'ok', consolidation, week, prev: UNITS[w.unit - 1] || null, groups: g };
+}
+
+const groupLabel = x => `Partie ${x.key} : ${x.from} → ${x.to} (${plural(x.pages, 'page')})`;
+
+/* ---------- lignes pour « À faire » / « Aujourd'hui » ---------- */
+export function wirdRows(td = today()) {
+  if (!wirdStarted()) return [];
+  const w = wird(), p = plan(td, w), t = w.time ? +w.time.slice(0, 2) * 60 + +w.time.slice(3) : null;
+  const rows = [{ done: p.revDone, t, rank: 2.5, html: `<li class="row${p.revDone ? ' done' : ''}"><button class="check${p.revDone ? ' on' : ''}" data-action="wird-rev" aria-label="Révision faite">${icon('check', 14)}</button>
+    <a class="row-main" href="#wird"><span class="row-title">Wird · révision ${esc(p.rev.key)} : ${esc(p.rev.from)} → ${esc(p.rev.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${plural(p.rev.pages, 'page')}</span></span></a></li>` }];
+  if (p.consolidation) rows.push({ done: !!((w.log || {})[td] || {}).conso, t, rank: 2.6, html: `<li class="row"><button class="check${((w.log || {})[td] || {}).conso ? ' on' : ''}" data-action="wird-conso" aria-label="Consolidation faite">${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · consolidation de la semaine</span><span class="row-meta"><span class="tag">Wird</span><span>${plural(p.week.length, 'portion')} à réciter, pas de nouvelle portion</span></span></a></li>` });
+  else if (p.news.length || p.newDone) rows.push({ done: p.newDone, t, rank: 2.6, html: `<li class="row${p.newDone ? ' done' : ''}"><span class="ring" style="--p:${p.newDone ? 100 : 0}" aria-hidden="true"></span><a class="row-main" href="#wird"><span class="row-title">Wird · nouvelle portion : ${esc(p.newDone ? 'acquise' : p.news.map(u => u.label).join(' + '))}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.newDone ? 'Bravo, elle rejoint ta révision' : `p. ${p.news.map(u => u.page).join(', ')} · ouvre pour la méthode`}</span></span></a></li>` });
+  return rows;
+}
+
+/* ---------- écran #wird ---------- */
+export function renderWird() {
+  if (!wirdStarted()) return subnav(TODO_TABS, 'wird') + `
+    <div class="welcome"><h3>Programme de révision du wird</h3>
+    <p>Chaque jour : une partie de ta révision (en alternance) et une nouvelle portion d'environ une page, en remontant depuis Al-Jinn (2e page) jusqu'à Adh-Dhâriyât. Chaque portion acquise rejoint ta révision. Le vendredi, pas de nouvelle portion : tu consolides la semaine.</p>
+    <p>Aujourd'hui, quelle partie dois-tu réviser ?</p>
+    <div class="acts"><button class="btn" data-action="wird-start" data-g="0">A : An-Nâs → An-Naba'</button><button class="btn ghost" data-action="wird-start" data-g="1">B : Al-Moursalât → Al-Jinn</button></div></div>`;
+  const td = today(), w = wird(), p = plan(td, w);
+  const left = UNITS.length - w.unit;
+  const perWeek = 6 * Math.max(1, +w.pace || 1);
+  const end = left ? addDays(td, Math.ceil(left / perWeek * 7)) : td;
+  const pct = Math.round(w.unit / UNITS.length * 100);
+  const newBlock = p.consolidation
+    ? `<section class="panel"><div class="panel-h"><h3>Vendredi : consolidation</h3></div><p class="empty">Pas de nouvelle portion aujourd'hui. Récite de mémoire les portions acquises cette semaine, et reprends celles qui accrochent.</p>
+      ${p.week.length ? `<ul class="list">${p.week.map(u => `<li class="row"><span class="jbadge">p. ${u.page}</span><span class="row-main"><span class="row-title">${esc(u.label)}</span></span></li>`).join('')}</ul>` : ''}
+      <div><button class="btn${((w.log || {})[td] || {}).conso ? ' ghost' : ''}" data-action="wird-conso">${((w.log || {})[td] || {}).conso ? 'Consolidation faite ✓' : 'Consolidation faite'}</button></div></section>`
+    : left ? `<section class="panel"><div class="panel-h"><h3>Nouvelle portion</h3><span class="n">${w.unit + 1}/${UNITS.length}</span></div>
+      ${p.newDone ? `<p class="empty">Acquise aujourd'hui, bravo. Elle fait maintenant partie de ta révision. La suivante demain : <b>${esc(UNITS[w.unit]?.label || '')}</b>.</p><div><button class="link" data-action="wird-undo">Annuler</button></div>`
+        : `<p class="big-portion">${p.news.map(u => `${esc(u.label)} <span class="muted">(p. ${u.page})</span>`).join('<br>')}</p>
+      <ol class="steps"><li>Lis la portion <b>5 fois</b> en regardant, à voix basse, en soignant le tajwîd.</li><li>Récite-la <b>3 fois sans regarder</b>. Corrige chaque erreur sur le mushaf.</li>${p.prev ? `<li>Relie-la à la portion d'hier : récite <b>${esc(p.prev.label)}</b> puis la nouvelle, d'une traite.</li>` : ''}<li>Récite-la dans une prière de la journée (sunna, witr…).</li></ol>
+      <div class="acts"><button class="btn ok" data-action="wird-new" data-r="ok">Acquise</button><button class="btn ghost" data-action="wird-new" data-r="again">À reprendre demain</button></div>`}</section>`
+    : `<section class="panel"><p class="empty">Tu as tout réactivé jusqu'à Adh-Dhâriyât. Continue la rotation chaque jour pour garder tout solide.</p></section>`;
+  return subnav(TODO_TABS, 'wird') + `
+    <div class="avg-hero"><span class="eyebrow">Progression jusqu'à Adh-Dhâriyât</span><b class="mono">${pct} %</b><span class="muted">${plural(w.unit, 'portion')} réactivée${w.unit > 1 ? 's' : ''} sur ${UNITS.length} · ${left ? `fin estimée vers le ${esc(fmtShort(end))} à ce rythme` : 'terminé'}</span></div>
+    <span class="meter big"><i class="good" style="width:${pct}%"></i></span>
+    <section class="panel"><div class="panel-h"><h3>Révision du jour</h3><button class="link" data-action="wird-swap">Changer de partie</button></div>
+      <p class="big-portion">${esc(groupLabel(p.rev))}</p>
+      ${p.rev.units.length ? `<p class="hint">Inclut les portions réactivées : ${esc(p.rev.units.slice(-3).map(u => u.label).join(', '))}${p.rev.units.length > 3 ? '…' : ''}</p>` : ''}
+      <div><button class="btn${p.revDone ? ' ghost' : ''}" data-action="wird-rev">${p.revDone ? 'Révision faite ✓' : 'Révision faite'}</button></div></section>
+    ${newBlock}
+    <section class="panel"><div class="panel-h"><h3>Ta rotation</h3><span class="n">une partie par jour</span></div>
+      <ul class="list">${p.groups.map((x, i) => { const isToday = i === p.todayIdx, isNext = (p.todayIdx + 1) % p.groups.length === i; return `<li class="row${isToday ? '' : ' off'}"><span class="jbadge">${x.key}</span><span class="row-main"><span class="row-title">${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta">${plural(x.pages, 'page')}${isToday ? " · aujourd'hui" : isNext ? ' · demain' : ''}</span></span></li>`; }).join('')}</ul>
+      <p class="hint">Quand le Juz' 28 (Al-Moujâdala → At-Tahrîm) puis le Juz' 27 (Adh-Dhâriyât → Al-Hadîd) auront au moins 8 pages acquises, ils deviendront des parties C et D : la rotation passera à 3 puis 4 jours.</p></section>
+    <section class="panel"><div class="panel-h"><h3>Prochaines portions, dans l’ordre</h3></div><ul class="list">${UNITS.slice(w.unit, w.unit + 7).map((u, i) => `<li class="row"><span class="jbadge">${i === 0 ? "Suivante" : w.unit + i + 1}</span><span class="row-main"><span class="row-title">${esc(u.label)}</span><span class="row-meta">p. ${u.page}</span></span></li>`).join('')}</ul></section>
+    <div class="toolbar"><button class="btn ghost sm" data-action="wird-settings">Réglages du programme</button></div>
+    <p class="hint">Pages du Mushaf de Médine (604 pages). Si ton mushaf est différent, fie-toi au nom de la sourate.</p>`;
+}
+
+/* ---------- actions ---------- */
+const markHabit = async () => {
+  const h = S.all('habit').find(x => /wird/i.test(x.title || ''));
+  if (h && !(h.log || {})[today()]) await S.save({ ...h, log: { ...(h.log || {}), [today()]: 1 } });
+};
+const setLog = (w, patch) => ({ ...w, log: Object.fromEntries(Object.entries({ ...(w.log || {}), [today()]: { ...((w.log || {})[today()] || {}), ...patch } }).sort().slice(-90)) });
+
+register({
+  'wird-start': async el => { await saveWird({ ...DEFAULT, nextGroup: +el.dataset.g, createdAt: Date.now() }); toast('Programme lancé'); },
+  'wird-rev': async () => {
+    let w = wird(); const n = groups(w).length, done = !!((w.log || {})[today()] || {}).rev; haptic();
+    w = setLog(w, { rev: !done });
+    w.nextGroup = done ? (w.nextGroup - 1 + n) % n : (w.nextGroup + 1) % n;
+    await saveWird(w);
+    if (!done) { await markHabit(); toast('Révision faite, qu\'Allah te la facilite'); }
+  },
+  'wird-new': async el => {
+    let w = wird(); haptic();
+    if (el.dataset.r === 'ok') { const k = Math.max(1, +w.pace || 1); w = setLog(w, { unit: 'ok', from: w.unit }); w.unit = Math.min(UNITS.length, w.unit + k); toast('Portion acquise, elle rejoint ta révision'); }
+    else { w = setLog(w, { unit: 'again' }); toast('On la reprend demain'); }
+    await saveWird(w);
+  },
+  'wird-undo': async () => { let w = wird(); const l = (w.log || {})[today()] || {}; if (l.unit === 'ok') { w.unit = l.from ?? Math.max(0, w.unit - 1); w = setLog(w, { unit: null }); await saveWird(w); } },
+  'wird-conso': async () => { let w = wird(); const d = !!((w.log || {})[today()] || {}).conso; await saveWird(setLog(w, { conso: !d })); },
+  'wird-swap': async () => { const w = wird(), n = groups(w).length; await saveWird({ ...w, nextGroup: (w.nextGroup + 1) % n }); },
+  'wird-settings': () => {
+    const w = wird();
+    openForm({
+      title: 'Réglages du wird',
+      values: { pace: String(w.pace || 1), consolidationDay: String(w.consolidationDay), time: w.time, unit: String(w.unit) },
+      fields: [
+        { k: 'pace', label: 'Nouvelles portions par jour', type: 'select', options: [['1', '1 page (rythme normal)'], ['2', '2 pages (vacances)']], full: true },
+        { k: 'consolidationDay', label: 'Jour de consolidation (sans nouvelle portion)', type: 'select', full: true, options: [['5', 'Vendredi'], ['6', 'Samedi'], ['0', 'Dimanche'], ['-1', 'Aucun']] },
+        { k: 'time', label: 'Me le rappeler à', type: 'time', optional: true, hint: 'Notification si la révision du jour n’est pas cochée.' },
+        { k: 'unit', label: 'Où j’en suis (prochaine portion à réactiver)', type: 'select', full: true, options: UNITS.map((u, i) => [String(i), `${u.label} (p. ${u.page})`]).concat([[String(UNITS.length), 'Tout est réactivé']]) },
+      ],
+      onSubmit: async v => { await saveWird({ ...w, pace: +v.pace, consolidationDay: +v.consolidationDay, time: v.time || null, unit: +v.unit }); toast('Réglages enregistrés'); },
+    });
+  },
+});
+export { diffDays };
