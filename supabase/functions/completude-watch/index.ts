@@ -139,10 +139,9 @@ Deno.serve(async (req) => {
   const { error } = await putItems(upserts);
   if (error) return json({ error: error.message }, 500);
 
-  // Première vérification : on enregistre l'existant sans notifier, sauf un récapitulatif.
-  if (firstRun) {
-    if (raw.length) await notify('Surveillance Complétude activée', `${raw.length} offre${raw.length > 1 ? 's' : ''} en ce moment. Tu seras prévenu de chaque nouvelle offre.`, 'cpl-start');
-  } else if (settings.notif?.offers !== false && fresh.length) {
+  // Une notification uniquement pour de NOUVELLES offres. La première vérification enregistre
+  // l'existant sans rien envoyer.
+  if (!firstRun && settings.notif?.offers !== false && fresh.length) {
     if (fresh.length <= 4) for (const p of fresh) await notify('Nouvelle offre Complétude', `${label(p)} · ${p.frequence}, ${p.duree} · ${p.prix.split(' soit')[0]}`, `cpl-${p.idDemande}`);
     else await notify(`${fresh.length} nouvelles offres Complétude`, fresh.slice(0, 3).map(label).join(' · ') + '…', 'cpl-batch');
   }
