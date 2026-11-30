@@ -5,7 +5,7 @@ import { remRow, emptyBox, newBtn, streak, rate, exChip } from './common.js';
 import { subnav, openForm } from '../ui.js';
 import { register } from '../actions.js';
 
-const TABS = [['quotidien', 'Habitudes'], ['quotidien/routines', 'Routines'], ['quotidien/rappels', 'Rappels'], ['quotidien/bilan', 'Bilan']];
+import { TODO_TABS as TABS } from './tasks.js';
 
 function renderHabits() {
   const hs = S.all('habit').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));

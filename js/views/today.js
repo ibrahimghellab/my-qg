@@ -4,6 +4,7 @@ import { addDays, diffDays, reminderDueOn, habitDueOn, slotsOn, nextOccurrence }
 import { taskRow, remRow, slotRow, sortTasks, jLabel, streak, exChip } from './common.js';
 import { register } from '../actions.js';
 import { agendaList } from './calendar.js';
+import { todayEntries, todayProgress } from './tasks.js';
 import { eventOccursOn } from '../schedule.js';
 
 export function renderToday() {
@@ -40,26 +41,14 @@ export function renderToday() {
   }
 
   const panels = [];
-  const taskList = [...late, ...tdy];
-  panels.push(`<section class="panel"><div class="panel-h"><h3>À faire aujourd'hui</h3><span class="n">${doneToday} fait${doneToday > 1 ? 's' : ''}</span><a class="link" href="#taches">Tout voir</a></div>
-    ${taskList.length ? `<ul class="list">${taskList.map(t => taskRow(t)).join('')}</ul>` : `<p class="empty">${doneToday ? 'Tout est fait pour aujourd’hui. Bien joué.' : 'Rien de prévu aujourd’hui.'}</p>`}</section>`);
+  const todo = todayEntries({ withLate: true });
+  const [dn, tn] = todayProgress(todo);
+  panels.push(`<section class="panel today-panel"><div class="panel-h"><h3>À faire aujourd'hui</h3><span class="n">${dn}/${tn} fait${dn > 1 ? 's' : ''}</span><a class="link" href="#taches">Tout voir</a></div>
+    <span class="meter"><i class="good" style="width:${tn ? dn / tn * 100 : 0}%"></i></span>
+    ${todo.length ? `<ul class="list">${todo.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`);
 
   const agenda = agendaList(td, { tasks: false });
   if (agenda) panels.push(`<section class="panel"><div class="panel-h"><h3>Agenda</h3><a class="link" href="#calendrier">Calendrier</a></div>${agenda}</section>`);
-
-  if (rems.length) panels.push(`<section class="panel"><div class="panel-h"><h3>Rappels</h3><span class="n">${rems.length - remLeft}/${rems.length}</span><a class="link" href="#quotidien/rappels">Gérer</a></div><ul class="list">${rems.map(r => remRow(r)).join('')}</ul></section>`);
-
-  if (habits.length || routines.length) {
-    const hb = habits.map(x => {
-      const on = !!(x.log || {})[td], st = streak(x);
-      return `<button class="habit-chip${on ? ' on' : ''}" style="--c:${esc(x.color || '#3348D8')}" data-action="toggle-habit" data-id="${esc(x.id)}" aria-pressed="${on}"><span class="hc-check">${icon('check', 12)}</span><span class="hc-t">${esc(x.title)}</span>${st ? `<span class="hc-s">${st} j</span>` : ''}</button>`;
-    }).join('');
-    const rt = routines.map(r => {
-      const n = (r.steps || []).length, d = ((r.log || {})[td] || []).length;
-      return `<a class="routine-mini" href="#quotidien/routines"><span>${esc(r.title)}</span><span class="meter"><i style="width:${n ? Math.round(d / n * 100) : 0}%"></i></span><span class="mono n">${d}/${n}</span></a>`;
-    }).join('');
-    panels.push(`<section class="panel"><div class="panel-h"><h3>Habitudes et routines</h3><a class="link" href="#quotidien">Voir</a></div>${hb ? `<div class="chips">${hb}</div>` : ''}${rt}</section>`);
-  }
 
   // À venir : examens, échéances, prélèvements, tâches de la semaine
   const upcoming = [];

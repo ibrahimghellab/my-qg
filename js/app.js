@@ -24,8 +24,8 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', taches: 'Tâches', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'Quotidien', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
-const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'quotidien' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
+const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches' };
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
   'etudes': ['course', 'Nouveau cours'], 'etudes/notes': ['grade', 'Nouvelle note'], 'etudes/examens': ['exam', 'Nouvel examen'], 'etudes/fiches': ['card', 'Nouvelle fiche'],
@@ -70,7 +70,7 @@ function doRender() {
   const keep = ae && v.contains(ae) && ae.id && ae.tagName === 'INPUT' ? { id: ae.id, val: ae.value, s: ae.selectionStart } : null;
   let html;
   switch (r.base) {
-    case 'taches': html = renderTasks(); break;
+    case 'taches': html = renderTasks(r.arg); break;
     case 'calendrier': html = renderCalendar(); break;
     case 'etudes': html = renderStudy(r.arg); break;
     case 'cours': html = renderCourse(r.arg); break;
