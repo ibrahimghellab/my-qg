@@ -10,6 +10,7 @@ import { renderStudy, renderCourse, renderReview, mountFocus, checkTimer, resetR
 import { renderDaily } from './views/daily.js';
 import { renderCalendar, calSelected } from './views/calendar.js';
 import { renderCalendars, autoRefresh } from './views/calendars.js';
+import { renderOffers } from './views/offers.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
 import './views/common.js';
@@ -25,7 +26,7 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Offres Complétude', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
 const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches' };
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
@@ -74,6 +75,7 @@ function doRender() {
     case 'taches': html = renderTasks(r.arg); break;
     case 'calendrier': html = renderCalendar(); break;
     case 'calendriers': html = renderCalendars(); break;
+    case 'offres': html = renderOffers(); break;
     case 'etudes': html = renderStudy(r.arg); break;
     case 'cours': html = renderCourse(r.arg); break;
     case 'reviser': html = renderReview(r.arg || 'all'); break;
@@ -99,7 +101,7 @@ function renderNotifs() {
   const al = activeAlerts();
   const ps = pushState();
   let h = al.length ? `<div><button class="link" data-action="dismiss-all">Tout masquer pour aujourd'hui</button></div>` + al.map(a => `<div class="alert ${a.lvl}"><span class="lvl"></span><div class="alert-main"><b>${esc(a.title)}</b><span>${esc(a.sub)}</span>
-      <div class="alert-acts">${a.act ? `<button class="btn sm" data-action="${a.act}" data-id="${esc(a.id)}">C'est fait</button>` : ''}<button class="btn sm ghost" data-action="dismiss" data-key="${esc(a.key)}">Masquer</button></div></div></div>`).join('')
+      <div class="alert-acts">${a.act ? `<button class="btn sm" data-action="${a.act}" data-id="${esc(a.id)}">C'est fait</button>` : ''}${a.href ? `<a class="btn sm" href="${a.href}" data-action="close-notifs">Voir</a>` : ''}<button class="btn sm ghost" data-action="dismiss" data-key="${esc(a.key)}">Masquer</button></div></div></div>`).join('')
     : `<p class="empty">Rien à signaler. Les tâches en retard, les rappels arrivés à l'heure, les cours qui commencent et les échéances proches apparaissent ici.</p>`;
   h += `<div class="push-box"><b>Notifications sur le téléphone</b><span>${esc(ps.label)}</span><a class="btn sm ghost" href="#reglages" data-action="close-notifs">Réglages</a></div>`;
   $('#notifBody').innerHTML = h;

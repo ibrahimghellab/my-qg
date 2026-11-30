@@ -285,6 +285,21 @@ a.stat:active { transform: scale(.98); }
 .cdots i { width: 6px; height: 6px; border-radius: 50%; }
 .time.ev { color: var(--ink); font-size: 13px; width: 66px; }
 
+/* ---------- offres Complétude ---------- */
+.offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.offer { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.offer.off { opacity: .6; }
+.offer-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.offer-top h3 { font-size: 18px; margin-right: auto; }
+.offer-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
+.offer-meta svg { vertical-align: -2px; color: var(--muted); }
+.offer-price { margin: 0; font-weight: 600; color: var(--ok); }
+.banner.bad { background: var(--crit-soft); }
+.banner.bad > svg { color: var(--crit); }
+a.banner { text-decoration: none; color: var(--ink); }
+.offer-banner { background: var(--amber-soft); }
+.offer-banner > svg:first-child { color: var(--amber); }
+
 /* ---------- plus ---------- */
 .menu { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .menu-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; text-decoration: none; border-top: 1px solid var(--line); color: var(--ink); }

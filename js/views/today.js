@@ -5,6 +5,7 @@ import { taskRow, remRow, slotRow, sortTasks, jLabel, streak, exChip } from './c
 import { register } from '../actions.js';
 import { agendaList } from './calendar.js';
 import { todayEntries, todayProgress } from './tasks.js';
+import { newOffers } from './offers.js';
 import { eventOccursOn } from '../schedule.js';
 
 export function renderToday() {
@@ -33,6 +34,9 @@ export function renderToday() {
   if (S.supa && !S.session && !localStorage.getItem('qg-hide-login')) {
     html += `<div class="banner">${icon('cloud', 20)}<div><b>Connecte-toi pour activer la synchro et les notifications.</b><span>Tes données restent sur ce téléphone en attendant.</span></div><a class="btn sm" href="#reglages">Se connecter</a></div>`;
   }
+
+  const nNew = newOffers().length;
+  if (nNew) html += `<a class="banner offer-banner" href="#offres">${icon('search', 20)}<div><b>${nNew} nouvelle${nNew > 1 ? 's' : ''} offre${nNew > 1 ? 's' : ''} Complétude</b><span>${esc(newOffers().slice(0, 2).map(o => `${o.matiere} ${o.niveau} à ${o.ville}`).join(' · '))}</span></div>${icon('chev-r', 18)}</a>`;
 
   if (!S.all().filter(i => i.kind !== 'settings').length) {
     return html + `<div class="welcome"><h3>Bienvenue dans ton QG</h3>

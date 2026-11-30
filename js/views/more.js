@@ -6,6 +6,7 @@ import { openForm, confirmSheet } from '../ui.js';
 import { register } from '../actions.js';
 import { enablePush, pushState, sendTest } from '../push.js';
 import { loadExamples } from '../examples.js';
+import { activeOffers, newOffers } from './offers.js';
 
 /* ---------- menu ---------- */
 export function renderMore() {
@@ -14,7 +15,9 @@ export function renderMore() {
   const monthly = S.all('subscription').filter(s => s.active !== false).reduce((a, s) => a + perMonth(s), 0);
   const spent = S.all('expense').filter(e => e.type !== 'in' && monthKey(e.date || '') === monthKey(td)).reduce((a, e) => a + (+e.amount || 0), 0);
   const item = (href, ic, title, sub) => `<a class="menu-item" href="#${href}"><span class="mi-ic">${icon(ic, 20)}</span><span class="row-main"><span class="row-title">${title}</span><span class="row-meta">${sub}</span></span>${icon('chev-r', 18)}</a>`;
+  const nOff = activeOffers().length, nNew = newOffers().length;
   return `<div class="menu">
+    ${S.get('completude-status') || nOff ? item('offres', 'search', `Offres Complétude${nNew ? ` <span class="pill warn">${nNew} nouvelle${nNew > 1 ? 's' : ''}</span>` : ''}`, nOff ? `${plural(nOff, 'offre')} en ce moment` : 'Aucune offre en ce moment') : ''}
     ${item('papiers', 'file', 'Papiers et échéances', dl ? `${plural(dl, 'échéance')} dans les 30 jours` : 'Impôts, CAF, papiers à renouveler')}
     ${item('abonnements', 'repeat', 'Abonnements', S.all('subscription').length ? `${eur(monthly)} par mois` : 'Ce que tu paies chaque mois')}
     ${item('budget', 'wallet', 'Budget', `${eur(spent)} dépensés en ${fmtMonth(monthKey(td)).split(' ')[0]}`)}

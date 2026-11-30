@@ -41,6 +41,10 @@ Sans configuration, l'appli fonctionne déjà, mais seulement sur l'appareil, sa
 
 Recommence pour une deuxième fonction, `ical-proxy`, avec le fichier [`supabase/functions/ical-proxy/index.ts`](supabase/functions/ical-proxy/index.ts) (JWT verification désactivée aussi). Elle permet de s'abonner à des calendriers existants (Google, iCloud, Outlook, emploi du temps) depuis l'onglet Calendrier.
 
+### Surveillance des offres Complétude (facultatif)
+
+La fonction [`completude-watch`](supabase/functions/completude-watch/index.ts) se connecte à l'espace intervenant Complétude (avec l'accord du titulaire du compte), relève « Mes offres de cours » toutes les 15 minutes de 7 h à 22 h et envoie une notification pour chaque nouvelle offre. Secrets nécessaires : `COMPLETUDE_LOGIN`, `COMPLETUDE_PASSWORD` (saisis par l'utilisateur dans Supabase, jamais dans le code) et `QG_OWNER_ID` (identifiant du compte Mon QG). La planification est dans `supabase/cron.sql`. Les offres contiennent des informations sur des familles : elles restent privées dans le compte.
+
 ### 4. Lancer la vérification chaque minute
 
 **SQL Editor > New query** : colle [`supabase/cron.sql`](supabase/cron.sql), remplace `VOTRE-PROJET` et `VOTRE-SECRET` (la même valeur que `CRON_SECRET`), puis **Run**.

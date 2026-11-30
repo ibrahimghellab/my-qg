@@ -2,6 +2,7 @@
 import * as S from './store.js';
 import { today, nowMin, fmtDM, ls } from './util.js';
 import { toMin, reminderDueOn, slotsOn, diffDays, eventOccursOn } from './schedule.js';
+import { newOffers } from './views/offers.js';
 
 export function computeAlerts() {
   const td = today(), nm = nowMin(), out = [];
@@ -31,6 +32,7 @@ export function computeAlerts() {
     if (n < 0) out.push({ key: `dl:${d.id}:${d.date}`, lvl: 'crit', title: d.title, sub: 'Échéance dépassée depuis le ' + fmtDM(d.date) });
     else if (n <= Math.min(+d.remindDays || 7, 7)) out.push({ key: `dl:${d.id}:${d.date}`, lvl: n <= 1 ? 'warn' : 'info', title: d.title, sub: n === 0 ? "Échéance aujourd'hui" : `Échéance dans ${n} jour${n > 1 ? 's' : ''}` });
   });
+  newOffers().forEach(o => out.push({ key: `offer:${o.id}`, lvl: 'warn', title: `Offre : ${o.matiere} · ${o.niveau}`, sub: `${o.ville} (${String(o.distanceKm).replace('.', ',')} km) · ${o.frequence || ''}`, href: '#offres' }));
   const order = { crit: 0, warn: 1, info: 2 };
   return out.sort((a, b) => order[a.lvl] - order[b.lvl]);
 }
