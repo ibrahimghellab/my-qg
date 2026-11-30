@@ -1,0 +1,116 @@
+import * as S from '../store.js';
+import { esc, icon, today, fmtDM, DAYS_1, DAYS_S, WEEK_ORDER, isoWeek, mondayOf, plural, toast } from '../util.js';
+import { addDays, habitDueOn, reminderDueOn, dow } from '../schedule.js';
+import { remRow, emptyBox, newBtn, streak, rate, exChip } from './common.js';
+import { subnav, openForm } from '../ui.js';
+import { register } from '../actions.js';
+
+const TABS = [['quotidien', 'Habitudes'], ['quotidien/routines', 'Routines'], ['quotidien/rappels', 'Rappels'], ['quotidien/bilan', 'Bilan']];
+
+function renderHabits() {
+  const hs = S.all('habit').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  let html = `<div class="toolbar">${newBtn('habit', 'Nouvelle habitude')}</div>`;
+  if (!hs.length) return html + emptyBox('Aucune habitude', 'Lecture, sport, méditation, boire assez d’eau… Coche chaque jour ce que tu as fait et regarde ta série grandir. Tu peux choisir les jours concernés et une heure de rappel.');
+  const td = today();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(td, i - 6));
+  return html + `<div class="habits">${hs.map(h => {
+    const st = streak(h), r = rate(h, 30), log = h.log || {};
+    return `<article class="habit" style="--c:${esc(h.color || '#3348D8')}">
+      <div class="habit-top"><button class="row-main" data-action="edit" data-id="${esc(h.id)}"><span class="row-title">${esc(h.title)}</span><span class="row-meta">${h.days && h.days.length ? esc(h.days.slice().sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b)).map(d => DAYS_S[d]).join(' ')) : 'Tous les jours'}${h.time ? ' · rappel ' + esc(h.time) : ''}${exChip(h)}</span></button>
+        <div class="habit-kpi"><b class="mono">${st}</b><span>jour${st > 1 ? 's' : ''} de suite</span></div></div>
+      <div class="habit-days">${days.map(d => {
+        const due = habitDueOn(h, d), on = !!log[d];
+        return `<button class="hday${on ? ' on' : ''}${due ? '' : ' rest'}${d === td ? ' today' : ''}" data-action="toggle-habit" data-id="${esc(h.id)}" data-date="${d}" aria-pressed="${on}" aria-label="${esc(fmtDM(d))}${on ? ', fait' : ''}"><small>${DAYS_1[dow(d)]}</small><span>${on ? icon('check', 14) : +d.slice(8)}</span></button>`;
+      }).join('')}</div>
+      <div class="habit-foot"><span class="meter"><i style="width:${r}%"></i></span><span class="mono small">${r} % sur 30 jours</span></div></article>`;
+  }).join('')}</div>`;
+}
+
+function renderRoutines() {
+  const rs = S.all('routine').sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+  let html = `<div class="toolbar">${newBtn('routine', 'Nouvelle routine')}</div>`;
+  if (!rs.length) return html + emptyBox('Aucune routine', 'Une routine est une petite liste d’étapes à cocher chaque jour, par exemple le matin au réveil ou le soir avant de dormir. Elle se remet à zéro chaque jour.');
+  const td = today();
+  return html + `<div class="grid">${rs.map(r => {
+    const steps = r.steps || [], done = new Set((r.log || {})[td] || []);
+    return `<section class="panel"><div class="panel-h"><h3>${esc(r.title)}</h3>${r.time ? `<span class="n">${esc(r.time)}</span>` : ''}<button class="link" data-action="edit" data-id="${esc(r.id)}">Modifier</button></div>
+      <span class="meter"><i style="width:${steps.length ? done.size / steps.length * 100 : 0}%"></i></span>
+      <ul class="list">${steps.map((s, i) => `<li class="row${done.has(i) ? ' done' : ''}"><button class="check${done.has(i) ? ' on' : ''}" data-action="routine-step" data-id="${esc(r.id)}" data-i="${i}" aria-label="${esc(s)}">${icon('check', 14)}</button><span class="row-main"><span class="row-title">${esc(s)}</span></span></li>`).join('')}</ul></section>`;
+  }).join('')}</div>`;
+}
+
+function renderReminders() {
+  const rs = S.all('reminder').sort((a, b) => a.time.localeCompare(b.time));
+  const td = today();
+  let html = `<div class="toolbar">${newBtn('reminder', 'Nouveau rappel')}</div>`;
+  if (!rs.length) return html + emptyBox('Aucun rappel', 'Par exemple : prendre tes médicaments à 8 h, réviser 30 minutes à 20 h 30, sortir les poubelles le mardi soir. Tu reçois une notification à l’heure choisie.');
+  const todays = rs.filter(r => reminderDueOn(r, td));
+  return html + `<div class="grid">
+    <section class="panel"><div class="panel-h"><h3>Aujourd'hui</h3><span class="n">${todays.filter(r => r.lastDone === td).length}/${todays.length}</span></div>
+      ${todays.length ? `<ul class="list">${todays.map(r => remRow(r)).join('')}</ul>` : '<p class="empty">Aucun rappel prévu aujourd’hui.</p>'}</section>
+    <section class="panel"><div class="panel-h"><h3>Tous les rappels</h3><span class="n">${rs.length}</span></div><ul class="list">${rs.map(r => remRow(r, { toggle: true })).join('')}</ul></section></div>`;
+}
+
+/* ---------- bilan de la semaine ---------- */
+export function weekStats(monday) {
+  const end = addDays(monday, 6);
+  const inW = d => d && d.slice(0, 10) >= monday && d.slice(0, 10) <= end;
+  let tasksDone = 0;
+  S.all('task').forEach(t => { if (t.done && inW(t.doneAt)) tasksDone++; (t.doneLog || []).forEach(x => { if (inW(x)) tasksDone++; }); });
+  let due = 0, ok = 0;
+  S.all('habit').forEach(h => { for (let i = 0; i < 7; i++) { const d = addDays(monday, i); if (d > today()) break; if (habitDueOn(h, d)) { due++; if ((h.log || {})[d]) ok++; } } });
+  const focus = S.all('focus').filter(f => inW(f.date)).reduce((a, f) => a + (f.minutes || 0), 0);
+  const spent = S.all('expense').filter(e => e.type !== 'in' && inW(e.date)).reduce((a, e) => a + (+e.amount || 0), 0);
+  return { tasksDone, habits: due ? Math.round(ok / due * 100) : null, focus, spent };
+}
+const reviewId = monday => { const w = isoWeek(monday); return `review-${w.year}-W${String(w.week).padStart(2, '0')}`; };
+
+function renderReview() {
+  const td = today(), monday = mondayOf(td);
+  const st = weekStats(monday);
+  const cur = S.get(reviewId(monday));
+  const past = S.all('review').filter(r => r.id !== reviewId(monday)).sort((a, b) => b.monday.localeCompare(a.monday)).slice(0, 12);
+  return `<div class="stat-row">
+      <div class="stat"><b class="mono">${st.tasksDone}</b><span>tâches faites</span></div>
+      <div class="stat"><b class="mono">${st.habits == null ? '–' : st.habits + ' %'}</b><span>habitudes tenues</span></div>
+      <div class="stat"><b class="mono">${Math.round(st.focus / 6) / 10} h</b><span>de travail perso</span></div>
+      <div class="stat"><b class="mono">${Math.round(st.spent)} €</b><span>dépensés</span></div></div>
+    <section class="panel"><div class="panel-h"><h3>Semaine du ${esc(fmtDM(monday))}</h3><span class="n">semaine ${isoWeek(td).week}</span></div>
+      ${cur ? reviewBody(cur) + `<div><button class="btn sm ghost" data-action="review-edit">Modifier mon bilan</button></div>` : `<p class="empty">Prends 5 minutes, idéalement le dimanche soir : qu’est-ce qui a marché, qu’est-ce qui a coincé, quelles sont tes 3 priorités pour la semaine prochaine ?</p><div><button class="btn" data-action="review-edit">Faire mon bilan</button></div>`}
+    </section>
+    ${past.length ? `<section class="panel"><div class="panel-h"><h3>Bilans précédents</h3></div>${past.map(r => `<details><summary>Semaine du ${esc(fmtDM(r.monday))}</summary>${reviewBody(r)}</details>`).join('')}</section>` : ''}`;
+}
+const reviewBody = r => `<dl class="review-dl">${r.wins ? `<dt>Ce qui a marché</dt><dd class="pre">${esc(r.wins)}</dd>` : ''}${r.blocks ? `<dt>Ce qui a coincé</dt><dd class="pre">${esc(r.blocks)}</dd>` : ''}${r.next ? `<dt>Priorités de la semaine suivante</dt><dd class="pre">${esc(r.next)}</dd>` : ''}${r.mood ? `<dt>Ressenti</dt><dd>${'●'.repeat(+r.mood)}${'○'.repeat(5 - +r.mood)}</dd>` : ''}</dl>`;
+
+export function renderDaily(sub) {
+  const key = sub ? 'quotidien/' + sub : 'quotidien';
+  const body = sub === 'routines' ? renderRoutines() : sub === 'rappels' ? renderReminders() : sub === 'bilan' ? renderReview() : renderHabits();
+  return subnav(TABS, key) + body;
+}
+
+register({
+  'review-edit': () => {
+    const monday = mondayOf(today()), id = reviewId(monday), cur = S.get(id) || {};
+    openForm({
+      title: 'Bilan de la semaine',
+      values: cur,
+      fields: [
+        { k: 'wins', label: 'Ce qui a marché', type: 'textarea', full: true, rows: 3 },
+        { k: 'blocks', label: 'Ce qui a coincé', type: 'textarea', full: true, rows: 3 },
+        { k: 'next', label: 'Mes 3 priorités pour la semaine prochaine', type: 'textarea', full: true, rows: 3 },
+        { k: 'mood', label: 'Ressenti de la semaine', type: 'select', options: [['', 'Choisir…'], ['1', '1 · Difficile'], ['2', '2'], ['3', '3 · Correct'], ['4', '4'], ['5', '5 · Excellent']] },
+        { k: 'toTasks', label: 'Ajouter mes priorités à mes tâches (une par ligne)', type: 'checkbox' },
+      ],
+      onSubmit: async v => {
+        const { toTasks, ...data } = v;
+        await S.save({ ...cur, ...data, id, kind: 'review', monday });
+        if (toTasks && v.next) {
+          const lines = v.next.split('\n').map(s => s.replace(/^[-•\d.)\s]+/, '').trim()).filter(Boolean).slice(0, 5);
+          const nextMon = addDays(monday, 7);
+          await S.saveMany(lines.map(t => ({ kind: 'task', title: t, due: nextMon, priority: 'haute', category: 'Perso', done: false })));
+        }
+        toast('Bilan enregistré');
+      },
+    });
+  },
+});

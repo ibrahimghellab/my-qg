@@ -1,0 +1,73 @@
+# Mon QG
+
+Mon organiseur perso, installable sur iPhone : tâches, rappels quotidiens, cours, notes et examens, fiches de révision, minuteur Focus, habitudes et routines, bilan de la semaine, papiers et échéances, abonnements, budget et listes.
+
+- **Hors connexion** : les données vivent d'abord sur le téléphone.
+- **Synchronisation** entre téléphone et ordinateur grâce à un compte (Supabase, gratuit).
+- **Vraies notifications**, même appli fermée : rappels, tâches avec une heure, cours (15 min avant), examens (J-7 et la veille), échéances, prélèvements, habitudes, routines, résumé du matin et bilan du dimanche.
+
+Sans configuration, l'appli fonctionne déjà, mais seulement sur l'appareil, sans compte ni notifications appli fermée.
+
+---
+
+## Mise en route (environ 20 minutes, une seule fois)
+
+### 1. Mettre l'appli en ligne avec GitHub Pages
+
+1. Sur GitHub, ouvre le dépôt, puis **Settings > Pages**.
+2. Dans **Source**, choisis **Deploy from a branch**, branche `main`, dossier `/ (root)`, puis **Save**.
+3. Une à deux minutes plus tard, l'adresse s'affiche, par exemple `https://ton-pseudo.github.io/mon-qg/`.
+
+### 2. Créer le projet Supabase
+
+1. Crée un compte sur [supabase.com](https://supabase.com), puis **New project** (région : Europe, Paris ou Francfort). Note le mot de passe de la base.
+2. **SQL Editor > New query** : colle le contenu de [`supabase/schema.sql`](supabase/schema.sql), puis **Run**.
+3. **Authentication > URL Configuration** : dans *Site URL*, mets l'adresse GitHub Pages de l'étape 1.
+4. Facultatif, pour aller plus vite : **Authentication > Providers > Email**, désactive *Confirm email* (sinon il faut cliquer le lien reçu par e-mail avant la première connexion).
+5. **Project Settings > API** : copie le **Project URL** et la clé **anon public**, puis colle-les dans [`js/config.js`](js/config.js) (`SUPABASE_URL` et `SUPABASE_ANON_KEY`). Ces deux valeurs sont publiques par conception : la sécurité vient des règles de la base, qui ne laissent chacun voir que ses propres données.
+
+### 3. Déployer la fonction qui envoie les notifications
+
+1. **Edge Functions > Deploy a new function > Via Editor**, nom : `send-notifications`.
+2. Crée deux fichiers dans l'éditeur, `index.ts` et `schedule.js`, et colle le contenu des fichiers du même nom du dossier [`supabase/functions/send-notifications/`](supabase/functions/send-notifications/). Puis **Deploy**.
+3. Dans les réglages de la fonction, **désactive « Enforce JWT verification »** (la fonction vérifie elle-même qui l'appelle).
+4. **Edge Functions > Secrets** : ajoute
+   - `VAPID_PUBLIC_KEY` : la valeur de `VAPID_PUBLIC_KEY` dans `js/config.js`
+   - `VAPID_PRIVATE_KEY` : la clé privée qui va avec (fournie à part, **ne jamais la mettre dans le dépôt**)
+   - `VAPID_SUBJECT` : `mailto:` suivi de ton adresse e-mail
+   - `CRON_SECRET` : une longue chaîne au hasard de ton choix
+
+   Pour générer une nouvelle paire de clés : `npx web-push generate-vapid-keys`. Pense alors à remplacer aussi la clé publique dans `js/config.js`.
+
+### 4. Lancer la vérification chaque minute
+
+**SQL Editor > New query** : colle [`supabase/cron.sql`](supabase/cron.sql), remplace `VOTRE-PROJET` et `VOTRE-SECRET` (la même valeur que `CRON_SECRET`), puis **Run**.
+
+### 5. Installer l'appli sur l'iPhone
+
+1. Ouvre l'adresse GitHub Pages dans **Safari**.
+2. Touche **Partager**, puis **Sur l'écran d'accueil**, puis **Ajouter**.
+3. Ouvre **Mon QG** depuis l'icône, puis va dans **Plus > Réglages** : crée ton compte, connecte-toi, touche **Activer** dans *Notifications*, puis **Tester**.
+
+Sur iPhone, les notifications web ne fonctionnent qu'une fois l'appli ajoutée à l'écran d'accueil (iOS 16.4 ou plus récent).
+
+---
+
+## Organisation du code
+
+Aucune étape de compilation : ce sont des fichiers statiques.
+
+| Dossier | Contenu |
+| --- | --- |
+| `index.html`, `css/`, `fonts/`, `icons/` | L'interface |
+| `js/app.js` | Routes, rendu et événements |
+| `js/store.js`, `js/db.js` | Stockage sur l'appareil (IndexedDB) et synchronisation Supabase |
+| `js/schedule.js` | Calcul des dates et des notifications, partagé avec le serveur |
+| `js/views/` | Les écrans : Aujourd'hui, Tâches, Études, Quotidien, Plus |
+| `js/kinds.js` | Les champs de chaque type d'élément |
+| `sw.js`, `manifest.webmanifest` | Mode hors connexion, installation, réception des notifications |
+| `supabase/` | Schéma de la base, fonction d'envoi des notifications, planification |
+
+`js/schedule.js` et `supabase/functions/send-notifications/schedule.js` doivent rester identiques. `node scripts/check.mjs` le vérifie et teste la logique des notifications.
+
+À chaque nouvelle version, augmente `VERSION` dans `sw.js` pour que les téléphones téléchargent la mise à jour.

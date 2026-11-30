@@ -1,0 +1,138 @@
+// Briques d'affichage partagées entre les écrans.
+import * as S from '../store.js';
+import { esc, icon, today, nowMin, fmtDM, fmtShort, DAYS_S, WEEK_ORDER, toast, haptic, plural } from '../util.js';
+import { addDays, toMin, diffDays, nextAfter, reminderDueOn, habitDueOn, nextOccurrence } from '../schedule.js';
+import { register } from '../actions.js';
+import { editItem, KINDS, RECUR_L, REPEAT } from '../kinds.js';
+
+export const PR = { haute: 0, normale: 1, basse: 2 };
+export function sortTasks(a, b) {
+  return (a.due || '9999').localeCompare(b.due || '9999') || (PR[a.priority] ?? 1) - (PR[b.priority] ?? 1)
+    || (a.time || '99').localeCompare(b.time || '99') || (a.createdAt || 0) - (b.createdAt || 0);
+}
+export function dueLabel(t) {
+  if (!t.due) return '';
+  const td = today(), tm = t.time ? ' · ' + t.time : '';
+  if (t.due < td && !t.done) return `<span class="late">En retard · ${esc(fmtDM(t.due))}</span>`;
+  if (t.due === td) return "Aujourd'hui" + tm;
+  if (t.due === addDays(td, 1)) return 'Demain' + tm;
+  return esc(fmtShort(t.due)) + tm;
+}
+export const jLabel = d => d === 0 ? "Aujourd'hui" : d === 1 ? 'Demain' : d < 0 ? `Il y a ${plural(-d, 'jour')}` : `J-${d}`;
+export const exChip = it => it.example ? '<span class="ex">exemple</span>' : '';
+
+export function taskRow(t, opts = {}) {
+  const c = t.courseId ? S.get(t.courseId) : null;
+  const meta = [
+    dueLabel(t),
+    t.recur ? `<span class="tag">${icon('repeat', 12)} ${RECUR_L[t.recur]}</span>` : '',
+    t.category && !opts.noCat ? `<span class="tag">${esc(t.category)}</span>` : '',
+    c && !opts.noCourse ? `<span class="cdot"><i style="background:${esc(c.color)}"></i>${esc(c.title)}</span>` : '',
+    exChip(t)
+  ].filter(Boolean).join('');
+  return `<li class="row${t.done ? ' done' : ''}">
+    <button class="check${t.done ? ' on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="${t.done ? 'Marquer comme à faire' : 'Marquer comme faite'}">${icon('check', 14)}</button>
+    <button class="row-main" data-action="edit" data-id="${esc(t.id)}"><span class="row-title">${esc(t.title)}</span>${meta ? `<span class="row-meta">${meta}</span>` : ''}</button>
+    ${t.priority === 'haute' && !t.done ? '<span class="prio">Urgent</span>' : ''}
+  </li>`;
+}
+
+export function remRow(r, opts = {}) {
+  const td = today(), done = r.lastDone === td;
+  const label = r.repeat === 'weekly' ? (r.days || []).slice().sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b)).map(d => DAYS_S[d]).join(' ')
+    : r.repeat === 'once' ? (r.date ? 'Le ' + fmtShort(r.date) : 'Une fois') : REPEAT[r.repeat];
+  return `<li class="row${r.active === false ? ' off' : ''}${done && !opts.toggle ? ' done' : ''}">
+    <span class="time">${esc(r.time)}</span>
+    <button class="row-main" data-action="edit" data-id="${esc(r.id)}"><span class="row-title">${esc(r.title)}</span><span class="row-meta">${esc(label)}${r.note ? ' · ' + esc(r.note) : ''}${exChip(r)}</span></button>
+    ${opts.toggle
+      ? `<button class="switch" role="switch" aria-checked="${r.active !== false}" aria-label="Rappel actif" data-action="toggle-active" data-id="${esc(r.id)}"></button>`
+      : `<button class="check${done ? ' on' : ''}" data-action="done-reminder" data-id="${esc(r.id)}" aria-label="${done ? 'Annuler' : 'Fait pour aujourd’hui'}">${icon('check', 14)}</button>`}
+  </li>`;
+}
+
+export function slotRow(c, s, date) {
+  let pill = '';
+  if (date === today()) {
+    const nm = nowMin(), st = toMin(s.start), en = toMin(s.end) ?? st + 60;
+    if (nm >= st && nm < en) pill = '<span class="pill ok">En cours</span>';
+    else if (st > nm && st - nm <= 120) pill = `<span class="pill warn">Dans ${st - nm < 60 ? (st - nm) + ' min' : Math.floor((st - nm) / 60) + ' h ' + String((st - nm) % 60).padStart(2, '0')}</span>`;
+    else if (nm >= en) pill = '<span class="pill">Terminé</span>';
+  }
+  const place = s.place || c.place;
+  return `<li class="row"><span class="bar" style="background:${esc(c.color)}"></span>
+    <a class="row-main" href="#cours/${esc(c.id)}"><span class="row-title">${esc(c.title)}</span>
+    <span class="row-meta"><span class="mono">${esc(s.start)}–${esc(s.end)}</span>${place ? `<span>${esc(place)}</span>` : ''}</span></a>${pill}</li>`;
+}
+
+export const emptyBox = (title, text, acts = '') => `<div class="welcome"><h3>${esc(title)}</h3><p>${esc(text)}</p>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+export const newBtn = (kind, label, preset) => `<button class="btn" data-action="new" data-kind="${kind}"${preset ? ` data-preset="${esc(JSON.stringify(preset))}"` : ''}>${icon('plus', 18)}${esc(label)}</button>`;
+
+/* ---------- habitudes ---------- */
+export function streak(h, from = today()) {
+  const log = h.log || {};
+  let d = from, n = 0, guard = 0;
+  if (!log[d]) d = addDays(d, -1); // la journée en cours ne casse pas la série
+  while (guard++ < 1000) {
+    if (habitDueOn(h, d)) { if (log[d]) n++; else break; }
+    d = addDays(d, -1);
+    if (h.createdAt && d < new Date(h.createdAt - 864e5).toISOString().slice(0, 10)) break;
+  }
+  return n;
+}
+export function rate(h, days = 30) {
+  const log = h.log || {}; let due = 0, ok = 0, d = today();
+  for (let i = 0; i < days; i++) { if (habitDueOn(h, d)) { due++; if (log[d]) ok++; } d = addDays(d, -1); }
+  return due ? Math.round(ok / due * 100) : 0;
+}
+function prune(log, keep = 400) {
+  const min = addDays(today(), -keep);
+  const out = {}; Object.keys(log).forEach(k => { if (k >= min) out[k] = log[k]; });
+  return out;
+}
+
+/* ---------- actions communes ---------- */
+register({
+  'new': el => {
+    const preset = el.dataset.preset ? JSON.parse(el.dataset.preset) : {};
+    editItem(el.dataset.kind, preset);
+  },
+  'edit': el => { const it = S.get(el.dataset.id); if (it && KINDS[it.kind]) editItem(it.kind, it); },
+  'toggle-task': async el => {
+    const t = S.get(el.dataset.id); if (!t) return;
+    haptic();
+    const stamp = new Date().toISOString();
+    if (!t.done && t.recur && t.due) {
+      let next = nextAfter(t.due, t.recur);
+      while (next < today()) next = nextAfter(next, t.recur);
+      await S.save({ ...t, due: next, doneLog: [...(t.doneLog || []).slice(-60), stamp] });
+      toast(`Fait. Prochaine fois : ${fmtShort(next)}`);
+    } else {
+      await S.save({ ...t, done: !t.done, doneAt: t.done ? null : stamp });
+      if (!t.done) toast('Bien joué, c’est fait');
+    }
+  },
+  'done-reminder': async el => {
+    const r = S.get(el.dataset.id); if (!r) return; haptic();
+    await S.save({ ...r, lastDone: r.lastDone === today() ? null : today() });
+  },
+  'toggle-active': async el => { const r = S.get(el.dataset.id); if (r) await S.save({ ...r, active: r.active === false }); },
+  'toggle-habit': async el => {
+    const h = S.get(el.dataset.id); if (!h) return; haptic();
+    const d = el.dataset.date || today();
+    const log = { ...(h.log || {}) };
+    if (log[d]) delete log[d]; else log[d] = 1;
+    await S.save({ ...h, log: prune(log) });
+  },
+  'routine-step': async el => {
+    const r = S.get(el.dataset.id); if (!r) return; haptic();
+    const d = today(), i = +el.dataset.i;
+    const log = { ...(r.log || {}) };
+    const cur = new Set(log[d] || []);
+    cur.has(i) ? cur.delete(i) : cur.add(i);
+    log[d] = [...cur];
+    await S.save({ ...r, log: prune(log, 60) });
+    if (cur.size === (r.steps || []).length) toast(`${r.title} : terminée`);
+  },
+});
+
+export { nextOccurrence, diffDays, reminderDueOn, habitDueOn, addDays, toMin };

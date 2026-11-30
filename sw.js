@@ -1,0 +1,54 @@
+// Service worker : appli disponible hors connexion + réception des notifications push.
+const VERSION = 'qg-v1.0.0';
+const SHELL = [
+  './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js',
+  './js/app.js', './js/actions.js', './js/alerts.js', './js/config.js', './js/db.js', './js/examples.js', './js/kinds.js',
+  './js/push.js', './js/schedule.js', './js/store.js', './js/ui.js', './js/util.js',
+  './js/views/common.js', './js/views/daily.js', './js/views/more.js', './js/views/study.js', './js/views/tasks.js', './js/views/today.js',
+  './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2',
+  './fonts/bricolage-grotesque-latin-700-normal.woff2', './fonts/jetbrains-mono-latin-500-normal.woff2',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/badge-72.png',
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+// Fichiers de l'appli : réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith(
+    fetch(e.request).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
+      return res;
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
+  );
+});
+
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Mon QG', body: e.data && e.data.text() }; }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || 'Mon QG', {
+      body: d.body || '', tag: d.tag, icon: './icons/icon-192.png', badge: './icons/badge-72.png',
+      data: { url: d.url || './' }, renotify: !!d.tag,
+    }),
+    self.navigator && self.navigator.setAppBadge && d.badge != null ? self.navigator.setAppBadge(d.badge).catch(() => {}) : null,
+  ]));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (w.url.startsWith(self.registration.scope)) { await w.focus(); w.postMessage({ type: 'navigate', url: target }); return; }
+    }
+    await self.clients.openWindow(target);
+  })());
+});

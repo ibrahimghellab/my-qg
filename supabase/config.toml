@@ -1,0 +1,4 @@
+# Utilisé seulement si tu déploies avec la CLI Supabase.
+# La fonction vérifie elle-même son secret (cron) ou le jeton de l'utilisateur (test).
+[functions.send-notifications]
+verify_jwt = false

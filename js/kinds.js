@@ -1,0 +1,190 @@
+// Définition de chaque type d'élément : champs du formulaire et libellés.
+import * as S from './store.js';
+import { openForm } from './ui.js';
+import { today, toast, COLORS } from './util.js';
+
+export const CATS = ['Perso', 'Administratif', 'Études', 'Santé', 'Maison', 'Finances', 'Travail'];
+export const RECUR = [['', 'Ne se répète pas'], ['daily', 'Tous les jours'], ['weekly', 'Toutes les semaines'], ['monthly', 'Tous les mois'], ['yearly', 'Tous les ans']];
+export const RECUR_L = { daily: 'chaque jour', weekly: 'chaque semaine', monthly: 'chaque mois', yearly: 'chaque année' };
+export const REPEAT = { daily: 'Tous les jours', weekdays: 'En semaine', weekly: 'Certains jours', once: 'Une seule fois' };
+export const EXP_OUT = ['Courses', 'Logement', 'Transport', 'Loisirs', 'Santé', 'Études', 'Restaurants', 'Shopping', 'Autre'];
+export const EXP_IN = ['Salaire', 'Aides', 'Bourse', 'Remboursement', 'Autre'];
+export const SUB_CATS = ['Streaming', 'Téléphone et internet', 'Logiciels', 'Sport', 'Assurance', 'Presse', 'Autre'];
+
+const courseOpts = (none = 'Aucun') => () => [['', none], ...S.all('course').sort((a, b) => a.title.localeCompare(b.title, 'fr')).map(c => [c.id, c.title])];
+const catList = () => [...new Set([...CATS, ...S.all('task').map(t => t.category).filter(Boolean)])];
+
+export const KINDS = {
+  task: {
+    label: 'tâche', fem: true,
+    fields: () => [
+      { k: 'title', label: 'Titre', required: true, full: true, placeholder: 'Ex. Renvoyer le formulaire de la CAF' },
+      { k: 'due', label: 'Échéance', type: 'date', optional: true },
+      { k: 'time', label: 'Heure', type: 'time', optional: true, hint: 'Une notification part à cette heure.' },
+      { k: 'priority', label: 'Priorité', type: 'select', options: [['haute', 'Urgente'], ['normale', 'Normale'], ['basse', 'Basse']], default: 'normale' },
+      { k: 'category', label: 'Catégorie', list: catList, optional: true, placeholder: 'Perso, Études…' },
+      { k: 'recur', label: 'Répétition', type: 'select', options: RECUR, showIf: v => !!v.due },
+      ...(S.all('course').length ? [{ k: 'courseId', label: 'Cours lié', type: 'select', options: courseOpts() }] : []),
+      { k: 'notes', label: 'Notes', type: 'textarea', full: true, optional: true },
+    ],
+    defaults: { priority: 'normale', done: false },
+  },
+  reminder: {
+    label: 'rappel',
+    fields: () => [
+      { k: 'title', label: 'Rappel', required: true, full: true, placeholder: 'Ex. Prendre mes vitamines' },
+      { k: 'time', label: 'Heure', type: 'time', required: true, default: '08:00' },
+      { k: 'repeat', label: 'Répétition', type: 'select', options: Object.entries(REPEAT), default: 'daily' },
+      { k: 'days', label: 'Jours', type: 'days', showIf: v => v.repeat === 'weekly' },
+      { k: 'date', label: 'Date', type: 'date', showIf: v => v.repeat === 'once', default: today() },
+      { k: 'note', label: 'Précision', optional: true, full: true },
+    ],
+    defaults: { active: true, repeat: 'daily' },
+    validate: v => v.repeat === 'weekly' && !v.days.length ? 'Choisis au moins un jour.' : null,
+  },
+  course: {
+    label: 'cours',
+    fields: () => [
+      { k: 'title', label: 'Nom du cours', required: true, full: true, placeholder: 'Ex. Anglais B2' },
+      { k: 'teacher', label: 'Enseignant ou plateforme', optional: true },
+      { k: 'place', label: 'Lieu ou lien', optional: true },
+      { k: 'color', label: 'Couleur', type: 'color', default: COLORS[S.all('course').length % COLORS.length] },
+      { k: 'coef', label: 'Coefficient', type: 'number', step: '0.5', min: 0, default: 1, hint: 'Pour la moyenne générale.' },
+      { k: 'slots', label: 'Créneaux chaque semaine', type: 'slots' },
+      { k: 'notes', label: 'Infos utiles', type: 'textarea', full: true, optional: true },
+    ],
+    validate: v => (v.slots || []).some(s => s.end < s.start) ? "Un créneau finit avant d'avoir commencé." : null,
+  },
+  grade: {
+    label: 'note', fem: true,
+    fields: () => [
+      { k: 'courseId', label: 'Cours', type: 'select', options: courseOpts('Choisir…'), required: true, full: true },
+      { k: 'title', label: 'Intitulé', required: true, full: true, placeholder: 'Ex. Partiel, Oral, Devoir maison' },
+      { k: 'value', label: 'Note', type: 'number', step: '0.25', min: 0, required: true },
+      { k: 'outOf', label: 'Sur', type: 'number', step: '1', min: 1, default: 20 },
+      { k: 'coef', label: 'Coefficient', type: 'number', step: '0.5', min: 0, default: 1 },
+      { k: 'date', label: 'Date', type: 'date', default: today() },
+    ],
+    validate: v => v.value > (v.outOf || 20) ? 'La note dépasse le barème.' : null,
+  },
+  exam: {
+    label: 'examen',
+    fields: () => [
+      { k: 'title', label: 'Examen', required: true, full: true, placeholder: 'Ex. Partiel de grammaire' },
+      { k: 'courseId', label: 'Cours', type: 'select', options: courseOpts(), full: true },
+      { k: 'date', label: 'Date', type: 'date', required: true },
+      { k: 'time', label: 'Heure', type: 'time', optional: true },
+      { k: 'place', label: 'Lieu', optional: true, full: true },
+      { k: 'notes', label: 'Chapitres à réviser', type: 'textarea', full: true, optional: true },
+    ],
+  },
+  card: {
+    label: 'fiche', fem: true,
+    fields: () => [
+      { k: 'courseId', label: 'Cours', type: 'select', options: courseOpts('Sans cours'), full: true },
+      { k: 'front', label: 'Question (recto)', type: 'textarea', required: true, full: true, rows: 2 },
+      { k: 'back', label: 'Réponse (verso)', type: 'textarea', required: true, full: true, rows: 3 },
+    ],
+    defaults: { box: 1 },
+  },
+  note: {
+    label: 'note de cours', fem: true,
+    fields: () => [
+      { k: 'title', label: 'Titre', required: true, full: true },
+      { k: 'courseId', label: 'Cours', type: 'select', options: courseOpts(), full: true },
+      { k: 'body', label: 'Contenu', type: 'textarea', full: true, rows: 10 },
+    ],
+  },
+  habit: {
+    label: 'habitude', fem: true,
+    fields: () => [
+      { k: 'title', label: 'Habitude', required: true, full: true, placeholder: 'Ex. 20 minutes de lecture' },
+      { k: 'days', label: 'Jours', type: 'days', hint: 'Aucun jour coché = tous les jours.' },
+      { k: 'time', label: 'Me le rappeler à', type: 'time', optional: true },
+      { k: 'color', label: 'Couleur', type: 'color', default: COLORS[(S.all('habit').length + 1) % COLORS.length] },
+    ],
+    defaults: { log: {} },
+  },
+  routine: {
+    label: 'routine', fem: true,
+    fields: () => [
+      { k: 'title', label: 'Nom', required: true, full: true, placeholder: 'Ex. Routine du matin' },
+      { k: 'time', label: 'Me la rappeler à', type: 'time', optional: true },
+      { k: 'steps', label: 'Étapes (une par ligne)', type: 'lines', required: true, full: true, placeholder: 'Boire un verre d’eau\nFaire le lit\n10 minutes d’étirements' },
+    ],
+    defaults: { log: {} },
+  },
+  deadline: {
+    label: 'échéance', fem: true,
+    fields: () => [
+      { k: 'title', label: 'Quoi', required: true, full: true, placeholder: 'Ex. Déclaration d’impôts, Passeport expire' },
+      { k: 'date', label: 'Date limite', type: 'date', required: true },
+      { k: 'org', label: 'Organisme', optional: true, placeholder: 'CAF, impots.gouv…' },
+      { k: 'remindDays', label: 'Me prévenir', type: 'select', options: [['1', '1 jour avant'], ['3', '3 jours avant'], ['7', '1 semaine avant'], ['14', '2 semaines avant'], ['30', '1 mois avant'], ['60', '2 mois avant']], default: '7' },
+      { k: 'recur', label: 'Répétition', type: 'select', options: [['', 'Une seule fois'], ['monthly', 'Tous les mois'], ['yearly', 'Tous les ans']] },
+      { k: 'notes', label: 'Notes, documents à prévoir', type: 'textarea', full: true, optional: true },
+    ],
+    defaults: { done: false },
+  },
+  subscription: {
+    label: 'abonnement',
+    fields: () => [
+      { k: 'title', label: 'Abonnement', required: true, full: true, placeholder: 'Ex. Forfait mobile' },
+      { k: 'amount', label: 'Montant (€)', type: 'number', step: '0.01', min: 0, required: true },
+      { k: 'period', label: 'Fréquence', type: 'select', options: [['monthly', 'Mensuel'], ['yearly', 'Annuel'], ['weekly', 'Hebdomadaire']], default: 'monthly' },
+      { k: 'anchor', label: 'Date d’un prélèvement', type: 'date', required: true, default: today(), hint: 'N’importe quel prélèvement passé ou à venir.' },
+      { k: 'category', label: 'Catégorie', list: SUB_CATS, optional: true },
+      { k: 'active', label: 'Abonnement actif', type: 'checkbox', default: true },
+    ],
+    defaults: { active: true },
+  },
+  expense: {
+    label: 'opération', fem: true,
+    fields: () => [
+      { k: 'type', label: 'Type', type: 'select', options: [['out', 'Dépense'], ['in', 'Rentrée d’argent']], default: 'out' },
+      { k: 'amount', label: 'Montant (€)', type: 'number', step: '0.01', min: 0, required: true },
+      { k: 'title', label: 'Libellé', required: true, full: true, placeholder: 'Ex. Courses Lidl' },
+      { k: 'category', label: 'Catégorie', type: 'select', options: EXP_OUT.map(c => [c, c]), showIf: v => v.type !== 'in' },
+      { k: 'categoryIn', label: 'Catégorie', type: 'select', options: EXP_IN.map(c => [c, c]), showIf: v => v.type === 'in' },
+      { k: 'date', label: 'Date', type: 'date', default: today() },
+    ],
+    map: v => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined }),
+    unmap: it => ({ ...it, categoryIn: it.type === 'in' ? it.category : null }),
+  },
+  list: {
+    label: 'liste', fem: true,
+    fields: () => [{ k: 'title', label: 'Nom de la liste', required: true, full: true, placeholder: 'Ex. Courses, Idées de cadeaux, À lire' }],
+    defaults: { entries: [] },
+  },
+};
+
+const TITLES = {
+  task: ['Nouvelle tâche', 'Modifier la tâche'], reminder: ['Nouveau rappel', 'Modifier le rappel'], course: ['Nouveau cours', 'Modifier le cours'],
+  grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouvel examen', "Modifier l'examen"], card: ['Nouvelle fiche', 'Modifier la fiche'],
+  note: ['Nouvelle note de cours', 'Modifier la note de cours'], habit: ['Nouvelle habitude', "Modifier l'habitude"], routine: ['Nouvelle routine', 'Modifier la routine'],
+  deadline: ['Nouvelle échéance', "Modifier l'échéance"], subscription: ['Nouvel abonnement', "Modifier l'abonnement"], expense: ['Nouvelle opération', "Modifier l'opération"],
+  list: ['Nouvelle liste', 'Renommer la liste'],
+};
+
+/** Ouvre le formulaire de création / modification d'un élément. */
+export function editItem(kind, item = {}, { after } = {}) {
+  const K = KINDS[kind];
+  const isNew = !item.id;
+  const values = K.unmap ? K.unmap(item) : item;
+  openForm({
+    title: isNew ? TITLES[kind][0] : TITLES[kind][1],
+    fields: K.fields(),
+    values: { ...(K.defaults || {}), ...values },
+    submitLabel: isNew ? 'Ajouter' : 'Enregistrer',
+    onSubmit: async v => {
+      const err = K.validate && K.validate(v);
+      if (err) return err;
+      let data = K.map ? K.map(v) : v;
+      Object.keys(data).forEach(k => data[k] === undefined && delete data[k]);
+      const saved = await S.save({ ...(K.defaults || {}), ...item, ...data, kind });
+      toast(isNew ? `${K.label[0].toUpperCase() + K.label.slice(1)} ajouté${K.fem ? 'e' : ''}` : 'Modifications enregistrées');
+      after && after(saved);
+    },
+    onDelete: isNew ? null : async () => { await S.remove(item.id); toast('Supprimé'); after && after(null); },
+  });
+}

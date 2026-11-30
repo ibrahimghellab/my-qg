@@ -1,0 +1,171 @@
+// Logique de dates et de notifications partagée par l'appli et le serveur
+// (supabase/functions/send-notifications/schedule.js est une copie exacte de ce fichier :
+//  lancer `node scripts/check.mjs` vérifie qu'elles sont identiques).
+// Module pur : aucune dépendance au navigateur ni à Deno.
+
+export const pad = n => String(n).padStart(2, '0');
+// Les dates "YYYY-MM-DD" sont manipulées en UTC pour ne jamais dépendre du fuseau.
+export const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+export const fmtD = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+export const addDays = (s, n) => { const d = parseD(s); d.setUTCDate(d.getUTCDate() + n); return fmtD(d); };
+export const dow = s => parseD(s).getUTCDay();
+export const toMin = hm => { if (!hm) return null; const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+export const fromMin = m => `${pad(Math.floor(((m % 1440) + 1440) % 1440 / 60))}:${pad(((m % 60) + 60) % 60)}`;
+export const diffDays = (a, b) => Math.round((parseD(b) - parseD(a)) / 86400000);
+
+export function addMonths(s, n) {
+  const [y, m, d] = s.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(d, last));
+  return fmtD(t);
+}
+
+/** Prochaine date >= `from` d'une échéance qui se répète depuis `anchor`. */
+export function nextOccurrence(anchor, period, from) {
+  if (!anchor) return null;
+  if (anchor >= from || !period || period === 'none') return anchor;
+  for (let k = 1; k < 5000; k++) {
+    const c = period === 'daily' ? addDays(anchor, k)
+      : period === 'weekly' ? addDays(anchor, 7 * k)
+      : addMonths(anchor, period === 'yearly' ? 12 * k : k);
+    if (c >= from) return c;
+  }
+  return null;
+}
+/** Date suivante d'une tâche/échéance récurrente une fois terminée. */
+export function nextAfter(date, period) {
+  if (period === 'daily') return addDays(date, 1);
+  if (period === 'weekly') return addDays(date, 7);
+  if (period === 'monthly') return addMonths(date, 1);
+  if (period === 'yearly') return addMonths(date, 12);
+  return null;
+}
+
+export function reminderDueOn(r, date) {
+  if (!r.active) return false;
+  const d = dow(date);
+  switch (r.repeat) {
+    case 'daily': return true;
+    case 'weekdays': return d >= 1 && d <= 5;
+    case 'weekly': return (r.days || []).includes(d);
+    case 'once': return r.date === date;
+  }
+  return false;
+}
+export const habitDueOn = (h, date) => !h.archived && (!h.days || !h.days.length || h.days.includes(dow(date)));
+
+export function slotsOn(courses, date) {
+  const d = dow(date), out = [];
+  courses.forEach(c => (c.slots || []).forEach(s => { if (+s.day === d) out.push({ c, s }); }));
+  return out.sort((a, b) => a.s.start.localeCompare(b.s.start));
+}
+
+/** Date et minute locales dans un fuseau IANA (ex. "Europe/Paris"). */
+export function localNow(tz, at = new Date()) {
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
+  } catch {
+    parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
+  }
+  const g = t => parts.find(p => p.type === t).value;
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, min: (+g('hour') % 24) * 60 + +g('minute') };
+}
+
+export const DEFAULT_NOTIF = {
+  digest: true, reminders: true, tasks: true, courses: true, courseLead: 15,
+  exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true
+};
+
+const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+const MORNING = 9 * 60;
+
+/**
+ * Notifications à envoyer maintenant.
+ * items : tous les éléments de l'utilisateur (non supprimés), settings : élément "settings",
+ * now : { date, min } en heure locale. Une notification part si son heure cible est dans
+ * la fenêtre ]min - windowMin, min]. Chaque clé contient la date : elle ne part qu'une fois par jour.
+ */
+export function computeDue(items, settings = {}, now, windowMin = 10) {
+  const n = { ...DEFAULT_NOTIF, ...(settings.notif || {}) };
+  const { date, min } = now;
+  const inWin = m => m != null && m <= min && m > min - windowMin;
+  const of = k => items.filter(i => i.kind === k && !i.deleted);
+  const out = [];
+  const push = (key, at, title, body, url = '/') => { if (inWin(at)) out.push({ key, title, body, url, at }); };
+
+  const tasks = of('task'), courses = of('course');
+
+  if (n.digest) {
+    const at = toMin(settings.digestTime || '07:30');
+    if (inWin(at)) {
+      const open = tasks.filter(t => !t.done && t.due);
+      const today = open.filter(t => t.due === date).length;
+      const late = open.filter(t => t.due < date).length;
+      const cls = slotsOn(courses, date).length;
+      const exams = of('exam').filter(e => e.date >= date && diffDays(date, e.date) <= 7);
+      const parts = [];
+      if (today) parts.push(plural(today, 'tâche'));
+      if (late) parts.push(`${late} en retard`);
+      if (cls) parts.push(plural(cls, 'cours'));
+      if (exams.length) {
+        const e = exams.sort((a, b) => a.date.localeCompare(b.date))[0];
+        const d = diffDays(date, e.date);
+        parts.push(`${e.title} ${d === 0 ? "aujourd'hui" : 'dans ' + plural(d, 'jour')}`);
+      }
+      if (parts.length) push(`digest:${date}`, at, 'Ta journée', parts.join(' · '), '/#aujourdhui');
+    }
+  }
+
+  if (n.reminders) of('reminder').forEach(r => {
+    if (reminderDueOn(r, date) && r.lastDone !== date) push(`rem:${r.id}:${date}`, toMin(r.time), r.title, r.note || 'Rappel', '/#aujourdhui');
+  });
+
+  if (n.tasks) tasks.forEach(t => {
+    if (!t.done && t.due === date && t.time) push(`task:${t.id}:${date}`, toMin(t.time), t.title, `Prévu à ${t.time}`, '/#taches');
+  });
+
+  if (n.courses) {
+    const lead = +n.courseLead || 15;
+    slotsOn(courses, date).forEach(({ c, s }) => {
+      const place = s.place || c.place;
+      push(`course:${c.id}:${date}:${s.start}`, toMin(s.start) - lead, c.title, `Commence à ${s.start}${place ? ' · ' + place : ''}`, '/#etudes');
+    });
+  }
+
+  if (n.exams) of('exam').forEach(e => {
+    if (!e.date) return;
+    const d = diffDays(date, e.date);
+    if (d === 7) push(`exam7:${e.id}:${date}`, MORNING, `Examen dans une semaine`, e.title, '/#etudes/examens');
+    if (d === 1) push(`exam1:${e.id}:${date}`, 18 * 60, `Examen demain${e.time ? ' à ' + e.time : ''}`, e.title, '/#etudes/examens');
+  });
+
+  if (n.deadlines) of('deadline').forEach(dl => {
+    if (dl.done || !dl.date) return;
+    const d = diffDays(date, dl.date);
+    const lead = +dl.remindDays || 7;
+    if (d === lead) push(`dl:${dl.id}:${date}`, MORNING, `Échéance dans ${plural(d, 'jour')}`, dl.title, '/#papiers');
+    if (d === 0) push(`dl0:${dl.id}:${date}`, MORNING, `Échéance aujourd'hui`, dl.title, '/#papiers');
+  });
+
+  if (n.subs) of('subscription').forEach(s => {
+    if (s.active === false) return;
+    const next = nextOccurrence(s.anchor, s.period || 'monthly', date);
+    if (next && diffDays(date, next) === 1) push(`sub:${s.id}:${date}`, MORNING, 'Prélèvement demain', `${s.title} · ${Number(s.amount || 0).toFixed(2).replace('.', ',')} €`, '/#abonnements');
+  });
+
+  if (n.habits) of('habit').forEach(h => {
+    if (h.time && habitDueOn(h, date) && !(h.log || {})[date]) push(`hab:${h.id}:${date}`, toMin(h.time), h.title, 'Habitude du jour', '/#quotidien');
+  });
+
+  if (n.routines) of('routine').forEach(r => {
+    const steps = r.steps || [];
+    const done = ((r.log || {})[date] || []).length;
+    if (r.time && steps.length && done < steps.length) push(`rout:${r.id}:${date}`, toMin(r.time), r.title, `${steps.length - done} étape${steps.length - done > 1 ? 's' : ''} à faire`, '/#quotidien/routines');
+  });
+
+  if (n.review && dow(date) === 0) push(`review:${date}`, 19 * 60, 'Bilan de la semaine', 'Prends 5 minutes pour faire le point.', '/#quotidien/bilan');
+
+  return out;
+}
