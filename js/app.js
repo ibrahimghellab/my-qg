@@ -11,6 +11,7 @@ import { renderDaily } from './views/daily.js';
 import { renderCalendar, calSelected } from './views/calendar.js';
 import { renderCalendars, autoRefresh } from './views/calendars.js';
 import { renderOffers } from './views/offers.js';
+import { syncCourses } from './courses-sync.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
 import './views/common.js';
@@ -172,5 +173,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 S.subscribe(render);
 checkTimer();
-S.init().then(() => { render(); setTimeout(autoRefresh, 3000); });
+S.init().then(() => { render(); setTimeout(() => { syncCourses(); autoRefresh(); }, 3000); });
 render();

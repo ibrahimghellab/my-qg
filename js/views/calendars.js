@@ -4,6 +4,7 @@ import { esc, icon, today, toast, plural, COLORS, uid } from '../util.js';
 import { parseIcs, toEvents } from '../ics.js';
 import { openForm, confirmSheet, openSheet, closeSheet } from '../ui.js';
 import { register } from '../actions.js';
+import { syncCourses } from '../courses-sync.js';
 
 const REMIND = [['-1', 'Pas de notification'], ['0', "À l'heure"], ['10', '10 minutes avant'], ['30', '30 minutes avant'], ['60', '1 heure avant'], ['1440', 'La veille']];
 const same = (a, b) => { const k = o => JSON.stringify(Object.keys(o).filter(x => !['_u', '_s', 'createdAt'].includes(x)).sort().map(x => [x, o[x] ?? null])); return k(a) === k(b); };
@@ -38,6 +39,7 @@ export async function refreshSub(sub, { quiet } = {}) {
     const parsed = parseIcs(text);
     const events = toEvents(parsed, { prefix: 'sub-' + sub.id.slice(0, 8), source: { sub: sub.id }, color: sub.color, remind: sub.remind, today: today() });
     await applyEvents(events, e => e.sub === sub.id);
+    await syncCourses();
     await S.save({ ...S.get(sub.id), lastSync: new Date().toISOString(), count: events.length, error: null });
     if (!quiet) toast(`${sub.title} : ${plural(events.length, 'événement')}`);
     return true;
@@ -56,6 +58,7 @@ export async function autoRefresh() {
   try {
     const old = S.all('calsub').filter(s => !s.lastSync || Date.now() - new Date(s.lastSync).getTime() > 6 * 3600e3);
     for (const s of old) await refreshSub(s, { quiet: true });
+    await syncCourses();
   } finally { auto = false; }
 }
 
@@ -93,6 +96,7 @@ function subForm(sub = {}) {
       { k: 'title', label: 'Nom', optional: true, full: true, placeholder: 'Ex. Emploi du temps, Agenda Google' },
       { k: 'color', label: 'Couleur', type: 'color' },
       { k: 'remind', label: 'Notifications pour ces événements', type: 'select', options: REMIND, full: true },
+      { k: 'isCourses', label: 'Emploi du temps (crée mes matières dans Études)', type: 'select', full: true, default: 'auto', options: [['auto', 'Automatique : oui si le nom évoque des cours'], ['oui', 'Oui, ce sont mes cours'], ['non', 'Non']] },
     ],
     submitLabel: isNew ? 'S’abonner' : 'Enregistrer',
     onSubmit: async v => {
@@ -104,6 +108,7 @@ function subForm(sub = {}) {
         const s = await S.save({ kind: 'calsub', url: v.url, title: v.title || parsed.calName || 'Calendrier', color: v.color, remind: v.remind });
         const events = toEvents(parsed, { prefix: 'sub-' + s.id.slice(0, 8), source: { sub: s.id }, color: s.color, remind: s.remind, today: today() });
         await applyEvents(events, e => e.sub === s.id);
+        await syncCourses();
         await S.save({ ...S.get(s.id), lastSync: new Date().toISOString(), count: events.length, error: null });
         toast(`${s.title} ajouté : ${plural(events.length, 'événement')}`);
       } else {

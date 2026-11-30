@@ -228,7 +228,11 @@ export function editItem(kind, item = {}, { after, occurrence } = {}) {
       toast(isNew ? `${K.label[0].toUpperCase() + K.label.slice(1)} ajouté${K.fem ? 'e' : ''}` : 'Modifications enregistrées');
       after && after(saved);
     },
-    onDelete: isNew ? null : async () => { await S.remove(item.id); toast('Supprimé'); after && after(null); },
+    onDelete: isNew ? null : async () => {
+      await S.remove(item.id);
+      if (item.autoKey) await S.updateSettings({ courseIgnore: [...new Set([...(S.settings().courseIgnore || []), item.autoKey])] });
+      toast('Supprimé'); after && after(null);
+    },
     deleteLabel: !isNew && normRule(item) ? 'Supprimer toute la série' : 'Supprimer',
     onDeleteOne: !isNew && occurrence && normRule(item) ? async () => {
       await S.save({ ...item, skip: [...(item.skip || []), occurrence] });

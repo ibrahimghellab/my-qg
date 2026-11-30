@@ -62,7 +62,7 @@ function fieldHTML(f, v) {
     case 'lines':
       input = `<textarea id="${id}" rows="${f.rows || 5}"${ph}>${esc((v || []).join('\n'))}</textarea>`; break;
     case 'slots': {
-      const slots = v && v.length ? v : [{ day: 1, start: '09:00', end: '11:00' }];
+      const slots = Array.isArray(v) ? v : [{ day: 1, start: '09:00', end: '11:00' }];
       return `<div class="field full" data-k="${f.k}"><span class="lab">${esc(f.label)}</span><div class="slots">${slots.map(slotRow).join('')}</div><div><button type="button" class="btn sm ghost" data-ui="add-slot">${icon('plus', 14)}Ajouter un créneau</button></div></div>`;
     }
     default: {

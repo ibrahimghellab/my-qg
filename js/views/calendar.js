@@ -5,12 +5,13 @@ import { addDays, addMonths, eventOccursOn, normRule, slotsOn, toMin } from '../
 import { taskRow, ruleLabel, exChip } from './common.js';
 import { EV_TYPES } from '../kinds.js';
 import { register } from '../actions.js';
+import { courseOfEvent } from '../courses-sync.js';
 
 const st = Object.assign({ mode: 'mois' }, ls.get('qg-cal', {}));
 let sel = today(), month = today().slice(0, 7);
 export const calSelected = () => sel;
 
-const evColor = e => e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
+const evColor = e => courseOfEvent(e)?.color || e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
 const evType = e => e.sub ? (S.get(e.sub)?.title || 'Abonnement') : e.importId ? (S.get(e.importId)?.title || 'Importé') : (EV_TYPES[e.type] || EV_TYPES.rdv)[0];
 
 /** Tout ce qui tombe un jour donné, trié par heure. */

@@ -96,7 +96,7 @@ export function parseIcs(text) {
   return { calName, events: raw };
 }
 
-function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+export function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 
 /**
  * Convertit en éléments « event ». Garde les événements de -60 jours à +2 ans.
