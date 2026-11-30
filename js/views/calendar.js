@@ -1,5 +1,6 @@
 // Calendrier : vue mois + agenda. Rassemble rendez-vous, cours, examens, tâches et échéances.
 import * as S from '../store.js';
+import { isEvaluation, EVAL_COLOR, COURSE_COLOR } from '../util.js';
 import { esc, icon, today, fmtLong, fmtMonth, fmtShort, DAYS_S, WEEK_ORDER, ls, plural, mondayOf } from '../util.js';
 import { addDays, addMonths, eventOccursOn, normRule, slotsOn, toMin } from '../schedule.js';
 import { taskRow, ruleLabel, exChip } from './common.js';
@@ -11,7 +12,7 @@ const st = Object.assign({ mode: 'mois' }, ls.get('qg-cal', {}));
 let sel = today(), month = today().slice(0, 7);
 export const calSelected = () => sel;
 
-const evColor = e => courseOfEvent(e)?.color || e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
+const evColor = e => isEvaluation(e) ? EVAL_COLOR : courseOfEvent(e)?.color || e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
 const evType = e => e.sub ? (S.get(e.sub)?.title || 'Abonnement') : e.importId ? (S.get(e.importId)?.title || 'Importé') : (EV_TYPES[e.type] || EV_TYPES.rdv)[0];
 
 /** Tout ce qui tombe un jour donné, trié par heure. */
@@ -19,7 +20,7 @@ export function dayEntries(date, { tasks = true } = {}) {
   const out = [];
   S.all('event').filter(e => eventOccursOn(e, date)).forEach(e => out.push({ kind: 'event', t: e.allDay ? -1 : toMin(e.start) ?? -1, color: evColor(e), it: e }));
   slotsOn(S.all('course'), date).forEach(({ c, s }) => out.push({ kind: 'slot', t: toMin(s.start), color: c.color, it: c, s }));
-  S.all('exam').filter(e => e.date === date).forEach(e => out.push({ kind: 'exam', t: toMin(e.time) ?? -1, color: 'var(--crit)', it: e }));
+  S.all('exam').filter(e => e.date === date).forEach(e => out.push({ kind: 'exam', t: toMin(e.time) ?? -1, color: EVAL_COLOR, it: e }));
   S.all('deadline').filter(d => !d.done && d.date === date).forEach(d => out.push({ kind: 'deadline', t: -1, color: 'var(--amber)', it: d }));
   if (tasks) S.all('task').filter(t => t.due === date).forEach(t => out.push({ kind: 'task', t: toMin(t.time) ?? 2000, color: 'var(--muted)', it: t }));
   return out.sort((a, b) => a.t - b.t);
@@ -33,10 +34,10 @@ function entryRow(x, date) {
     const r = normRule(it);
     const time = it.allDay ? (it.endDate ? 'Période' : 'Journée') : `${esc(it.start || '')}${it.end ? '–' + esc(it.end) : ''}`;
     return `<li class="row">${bar}<span class="time ev">${time}</span><button class="row-main" data-action="edit" data-id="${esc(it.id)}" data-date="${date}"><span class="row-title">${esc(it.title)}</span>
-      <span class="row-meta"><span class="tag">${esc(evType(it))}</span>${it.endDate ? `<span>jusqu’au ${esc(fmtShort(it.endDate))}</span>` : ''}${it.place ? `<span>${esc(it.place)}</span>` : ''}${r ? `<span>${icon('repeat', 12)} ${esc(ruleLabel(r, it.date))}</span>` : ''}${exChip(it)}</span></button></li>`;
+      <span class="row-meta">${isEvaluation(it) ? '<span class="tag eval">Évaluation</span>' : ''}<span class="tag">${esc(evType(it))}</span>${it.endDate ? `<span>jusqu’au ${esc(fmtShort(it.endDate))}</span>` : ''}${it.place ? `<span>${esc(it.place)}</span>` : ''}${r ? `<span>${icon('repeat', 12)} ${esc(ruleLabel(r, it.date))}</span>` : ''}${exChip(it)}</span></button></li>`;
   }
   if (x.kind === 'slot') return `<li class="row">${bar}<span class="time ev">${esc(x.s.start)}</span><a class="row-main" href="#cours/${esc(it.id)}"><span class="row-title">${esc(it.title)}</span><span class="row-meta"><span class="tag">Cours</span><span class="mono">${esc(x.s.start)}–${esc(x.s.end)}</span>${(x.s.place || it.place) ? `<span>${esc(x.s.place || it.place)}</span>` : ''}</span></a></li>`;
-  if (x.kind === 'exam') return `<li class="row">${bar}<span class="time ev">${esc(it.time || 'Journée')}</span><button class="row-main" data-action="edit" data-id="${esc(it.id)}"><span class="row-title">${esc(it.title)}</span><span class="row-meta"><span class="tag">Examen</span>${it.place ? `<span>${esc(it.place)}</span>` : ''}</span></button></li>`;
+  if (x.kind === 'exam') return `<li class="row">${bar}<span class="time ev">${esc(it.time || 'Journée')}</span><button class="row-main" data-action="edit" data-id="${esc(it.id)}"><span class="row-title">${esc(it.title)}</span><span class="row-meta"><span class="tag eval">Examen</span>${it.place ? `<span>${esc(it.place)}</span>` : ''}</span></button></li>`;
   return `<li class="row">${bar}<span class="time ev">Limite</span><button class="row-main" data-action="edit" data-id="${esc(it.id)}"><span class="row-title">${esc(it.title)}</span><span class="row-meta"><span class="tag">Papiers</span>${it.org ? `<span>${esc(it.org)}</span>` : ''}</span></button></li>`;
 }
 export const agendaList = (date, opts) => { const e = dayEntries(date, opts); return e.length ? `<ul class="list">${e.map(x => entryRow(x, date)).join('')}</ul>` : ''; };

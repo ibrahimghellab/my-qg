@@ -34,7 +34,7 @@ function deadlineRow(d) {
 }
 function examRow(e) {
   const c = e.courseId ? S.get(e.courseId) : null;
-  return `<li class="row"><span class="jbadge hot">Examen</span><a class="row-main" href="#etudes/examens"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtShort(e.date))}${e.time ? ' · ' + esc(e.time) : ''}${c ? ' · ' + esc(c.title) : ''}</span></a></li>`;
+  return `<li class="row"><span class="jbadge eval">Examen</span><a class="row-main" href="#etudes/examens"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtShort(e.date))}${e.time ? ' · ' + esc(e.time) : ''}${c ? ' · ' + esc(c.title) : ''}</span></a></li>`;
 }
 const linkRow = (href, ic, title, meta) => `<li class="row"><span class="mi-ic sm">${icon(ic, 16)}</span><a class="row-main" href="${href}"><span class="row-title">${esc(title)}</span><span class="row-meta">${meta}</span></a>${icon('chev-r', 16)}</li>`;
 

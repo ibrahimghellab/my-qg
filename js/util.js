@@ -47,7 +47,14 @@ export const ls = {
 
 export const icon = (id, s = 20) => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 
-export const COLORS = ['#3348D8', '#178A5A', '#C27A12', '#C2373B', '#8A3FC4', '#0E8AA8', '#D0507F', '#5B6478'];
+export const COLORS = ['#3348D8', '#178A5A', '#C27A12', '#C2373B', '#8A3FC4', '#0E8AA8', '#D0507F', '#5B6478', '#EE7A12', '#E0457B'];
+/** Couleurs fixes : toutes les matières en orange, toutes les évaluations en rose. */
+export const COURSE_COLOR = '#EE7A12';
+export const EVAL_COLOR = '#E0457B';
+const EVAL_ACT = /Activit[ée]\s*:\s*(DE|DS|DST|CC|EXAM\w*|PARTIEL|TOEIC|SOUT\w*|QCM)\b/i;
+const EVAL_TITLE = /\b(examens?|partiels?|contr[ôo]les?|[ée]valuations?|DS|DST|QCM|soutenances?|TOEIC|interro\w*)\b/i;
+/** Un événement de calendrier est-il une évaluation (examen, devoir écrit, partiel…) ? */
+export const isEvaluation = e => !!e && (EVAL_ACT.test(e.notes || '') || EVAL_TITLE.test(e.title || ''));
 
 export function toast(msg) {
   const box = $('#toasts');

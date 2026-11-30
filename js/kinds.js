@@ -1,7 +1,7 @@
 // Définition de chaque type d'élément : champs du formulaire et libellés.
 import * as S from './store.js';
 import { openForm } from './ui.js';
-import { today, toast, COLORS, fmtShort } from './util.js';
+import { today, toast, COLORS, fmtShort, COURSE_COLOR } from './util.js';
 import { normRule } from './schedule.js';
 
 export const CATS = ['Perso', 'Administratif', 'Études', 'Santé', 'Maison', 'Finances', 'Travail'];
@@ -91,7 +91,7 @@ export const KINDS = {
       { k: 'title', label: 'Nom du cours', required: true, full: true, placeholder: 'Ex. Anglais B2' },
       { k: 'teacher', label: 'Enseignant ou plateforme', optional: true },
       { k: 'place', label: 'Lieu ou lien', optional: true },
-      { k: 'color', label: 'Couleur', type: 'color', default: COLORS[S.all('course').length % COLORS.length] },
+      { k: 'color', label: 'Couleur', type: 'color', default: COURSE_COLOR },
       { k: 'coef', label: 'Coefficient', type: 'number', step: '0.5', min: 0, default: 1, hint: 'Pour la moyenne générale.' },
       { k: 'slots', label: 'Créneaux chaque semaine', type: 'slots' },
       { k: 'notes', label: 'Infos utiles', type: 'textarea', full: true, optional: true },

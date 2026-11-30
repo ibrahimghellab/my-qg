@@ -4,6 +4,7 @@ import { addDays, diffDays, slotsOn } from '../schedule.js';
 import { taskRow, sortTasks, emptyBox, newBtn, jLabel, exChip } from './common.js';
 import { courseSessions, courseOfEvent, sessionsByKey } from '../courses-sync.js';
 import { eventOccursOn } from '../schedule.js';
+import { isEvaluation, EVAL_COLOR } from '../util.js';
 import { subnav, confirmSheet } from '../ui.js';
 import { register } from '../actions.js';
 import { editItem } from '../kinds.js';
@@ -40,7 +41,7 @@ function renderTimetable() {
     const ex = S.all('exam').filter(e => e.date === date);
     return `<div class="wcol${date === td ? ' today' : ''}"><h4>${DAYS_S[d]} ${+date.slice(8)}</h4>
       ${ex.map(e => `<a class="wblock exam" href="#etudes/examens"><span class="mono">${esc(e.time || 'Examen')}</span><b>${esc(e.title)}</b></a>`).join('')}
-      ${sess.map(e => { const c = courseOfEvent(e); return `<a class="wblock" style="--c:${esc(c?.color || e.color || 'var(--accent)')}" href="${c ? '#cours/' + esc(c.id) : '#calendrier'}"><span class="mono">${esc(e.start || '')}${e.end ? '–' + esc(e.end) : ''}</span><b>${esc(e.title)}</b>${e.place ? `<span class="wplace">${esc(e.place)}</span>` : ''}</a>`; }).join('')}
+      ${sess.map(e => { const c = courseOfEvent(e), ev = isEvaluation(e); return `<a class="wblock${ev ? ' exam' : ''}" style="--c:${esc(ev ? EVAL_COLOR : c?.color || e.color || 'var(--accent)')}" href="${c ? '#cours/' + esc(c.id) : '#calendrier'}"><span class="mono">${esc(e.start || '')}${e.end ? '–' + esc(e.end) : ''}</span><b>${esc(e.title)}</b>${e.place ? `<span class="wplace">${esc(e.place)}</span>` : ''}</a>`; }).join('')}
       ${sl.map(({ c, s }) => `<a class="wblock" style="--c:${esc(c.color)}" href="#cours/${esc(c.id)}"><span class="mono">${esc(s.start)}–${esc(s.end)}</span><b>${esc(c.title)}</b>${(s.place || c.place) ? `<span class="wplace">${esc(s.place || c.place)}</span>` : ''}</a>`).join('')}</div>`;
   }).join('')}</div></div>`;
   html += `<div class="cards">${cs.map(c => {
@@ -82,7 +83,7 @@ export function renderCourse(id) {
     <div class="stat"><b class="mono">${Math.round(focus / 60 * 10) / 10}</b><span>h de travail</span></div>
   </div>
   <div class="grid">
-    ${sessions.length ? `<section class="panel"><div class="panel-h"><h3>Prochaines séances</h3><a class="link" href="#calendrier">Calendrier</a></div><ul class="list">${sessions.map(e => `<li class="row"><span class="jbadge">${jLabel(diffDays(td, e.date))}</span><span class="row-main"><span class="row-title">${esc(fmtShort(e.date))}${e.start ? ' · ' + esc(e.start) + (e.end ? '–' + esc(e.end) : '') : ''}</span><span class="row-meta">${esc(e.place || '')}</span></span></li>`).join('')}</ul></section>` : ''}
+    ${sessions.length ? `<section class="panel"><div class="panel-h"><h3>Prochaines séances</h3><a class="link" href="#calendrier">Calendrier</a></div><ul class="list">${sessions.map(e => `<li class="row"><span class="jbadge">${jLabel(diffDays(td, e.date))}</span><span class="row-main"><span class="row-title">${esc(fmtShort(e.date))}${e.start ? ' · ' + esc(e.start) + (e.end ? '–' + esc(e.end) : '') : ''}</span><span class="row-meta">${isEvaluation(e) ? '<span class="tag eval">Évaluation</span>' : ''}${esc(e.place || '')}</span></span></li>`).join('')}</ul></section>` : ''}
     <section class="panel"><div class="panel-h"><h3>Devoirs</h3><button class="link" data-action="new" data-kind="task" data-preset="${esc(JSON.stringify({ courseId: id, category: 'Études', due: addDays(td, 7) }))}">Ajouter</button></div>
       ${open.length ? `<ul class="list">${open.map(t => taskRow(t, { noCourse: true, noCat: true })).join('')}</ul>` : '<p class="empty">Aucun devoir en attente.</p>'}
       ${done.length ? `<details><summary>Terminés récemment</summary><ul class="list">${done.map(t => taskRow(t, { noCourse: true, noCat: true })).join('')}</ul></details>` : ''}</section>

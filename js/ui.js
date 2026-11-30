@@ -6,12 +6,58 @@ let seq = 0;
 
 export function openSheet(html, { onClose, wide } = {}) {
   const m = $('#modal');
-  m.innerHTML = `<div class="sheet${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+  m.innerHTML = `<div class="sheet${wide ? ' wide' : ''}" role="dialog" aria-modal="true"><div class="grabber" aria-hidden="true"></div>${html}</div>`;
   m.hidden = false;
+  m.style.background = '';
   document.documentElement.classList.add('locked');
   current = { onClose };
   setTimeout(() => { const f = m.querySelector('[autofocus], input:not([type=hidden]), textarea'); if (f && !matchMedia('(hover:none)').matches) f.focus(); }, 40);
+  enableSwipeDown(m.firstElementChild, m);
   return m.firstElementChild;
+}
+
+/** Glisser la feuille vers le bas pour la fermer (comme sur iPhone). Ne s'active que si le contenu
+ *  est tout en haut ; sinon le geste fait défiler normalement le formulaire. */
+function enableSwipeDown(sheet, backdrop) {
+  let y0 = 0, t0 = 0, dy = 0, active = false, decided = false, x0 = 0;
+  const scrollableAt = el => { for (let n = el; n && n !== sheet; n = n.parentElement) if (n.scrollTop > 0) return true; return sheet.scrollTop > 0; };
+  sheet.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    y0 = t.clientY; x0 = t.clientX; t0 = Date.now(); dy = 0; active = false; decided = false;
+    if (scrollableAt(e.target)) decided = true; // on laisse défiler
+  }, { passive: true });
+  sheet.addEventListener('touchmove', e => {
+    if (decided && !active) return;
+    const t = e.touches[0], d = t.clientY - y0, dx = Math.abs(t.clientX - x0);
+    if (!decided) {
+      if (Math.abs(d) < 6 && dx < 6) return;
+      decided = true;
+      active = d > 0 && d > dx && !scrollableAt(e.target);
+      if (active) { sheet.style.transition = 'none'; document.activeElement?.blur?.(); }
+    }
+    if (!active) return;
+    e.preventDefault();
+    dy = Math.max(0, d);
+    sheet.style.transform = `translateY(${dy}px)`;
+    backdrop.style.background = `rgba(10, 12, 25, ${Math.max(0, .5 - dy / 800)})`;
+  }, { passive: false });
+  const end = () => {
+    if (!active) return;
+    active = false;
+    const v = dy / Math.max(1, Date.now() - t0);
+    if (dy > 120 || (dy > 50 && v > 0.6)) {
+      sheet.style.transition = 'transform .18s ease-in';
+      sheet.style.transform = 'translateY(110%)';
+      setTimeout(closeSheet, 170);
+    } else {
+      sheet.style.transition = 'transform .2s ease-out';
+      sheet.style.transform = '';
+      backdrop.style.background = '';
+    }
+  };
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
 }
 export function closeSheet() {
   const m = $('#modal');

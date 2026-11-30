@@ -5,7 +5,7 @@
 //   donnent une seule matière. Ce que tu ajoutes (notes, coefficient, couleur…) n'est jamais écrasé.
 // - Une matière automatique supprimée ne revient pas (clé gardée dans settings.courseIgnore).
 import * as S from './store.js';
-import { COLORS } from './util.js';
+import { COURSE_COLOR } from './util.js';
 import { hash } from './ics.js';
 
 export const COURSE_RX = /\b(cours|emploi du temps|edt|planning|timetable)\b/i;
@@ -38,11 +38,10 @@ export async function syncCourses() {
   running = true;
   try {
     const groups = sessionsByKey();
-    if (!groups.size) return;
+    if (!groups.size && S.settings().coursesOrange) return;
     const ignore = new Set(S.settings().courseIgnore || []);
     const courses = S.all('course');
     const out = [];
-    let i = courses.length;
     for (const [key, evs] of groups) {
       if (ignore.has(key)) continue;
       const m = evs.map(e => meta(e.notes)).reduce((a, b) => ({ code: a.code || b.code, teacher: a.teacher || b.teacher }), {});
@@ -52,10 +51,16 @@ export async function syncCourses() {
         if (!cur.autoKey) patch.autoKey = key;
         if (!cur.teacher && m.teacher) patch.teacher = m.teacher;
         if (!cur.code && m.code) patch.code = m.code;
+        if (!S.settings().coursesOrange && cur.color !== COURSE_COLOR) patch.color = COURSE_COLOR;
         if (Object.keys(patch).length) out.push({ ...cur, ...patch });
       } else {
-        out.push({ id: 'course-auto-' + hash(key), kind: 'course', title: evs[0].title.trim(), teacher: m.teacher, code: m.code, place: null, color: COLORS[i++ % COLORS.length], coef: 1, slots: [], notes: '', autoKey: key, auto: true });
+        out.push({ id: 'course-auto-' + hash(key), kind: 'course', title: evs[0].title.trim(), teacher: m.teacher, code: m.code, place: null, color: COURSE_COLOR, coef: 1, slots: [], notes: '', autoKey: key, auto: true });
       }
+    }
+    // Une fois : toutes les matières existantes passent en orange (ensuite, chaque couleur choisie est respectée).
+    if (!S.settings().coursesOrange) {
+      S.all('course').filter(c => c.color !== COURSE_COLOR && !out.some(o => o.id === c.id)).forEach(c => out.push({ ...c, color: COURSE_COLOR }));
+      await S.updateSettings({ coursesOrange: true });
     }
     if (out.length) await S.saveMany(out);
   } finally { running = false; }
