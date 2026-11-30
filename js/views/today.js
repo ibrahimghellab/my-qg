@@ -3,6 +3,8 @@ import { esc, icon, today, fmtLong, fmtShort, isoWeek, plural, eur } from '../ut
 import { addDays, diffDays, reminderDueOn, habitDueOn, slotsOn, nextOccurrence } from '../schedule.js';
 import { taskRow, remRow, slotRow, sortTasks, jLabel, streak, exChip } from './common.js';
 import { register } from '../actions.js';
+import { agendaList } from './calendar.js';
+import { eventOccursOn } from '../schedule.js';
 
 export function renderToday() {
   const td = today(), h = new Date().getHours();
@@ -20,6 +22,8 @@ export function renderToday() {
   const parts = [`<strong>${tdy.length}</strong> tâche${tdy.length > 1 ? 's' : ''} aujourd'hui`];
   if (late.length) parts.push(`<strong>${late.length}</strong> en retard`);
   if (rems.length) parts.push(`<strong>${remLeft}</strong> rappel${remLeft > 1 ? 's' : ''} à venir`);
+  const evToday = S.all('event').filter(e => eventOccursOn(e, td)).length;
+  if (evToday) parts.push(`<strong>${evToday}</strong> rendez-vous`);
   if (slots.length) parts.push(`<strong>${slots.length}</strong> cours`);
 
   let html = `<div class="hello"><span class="eyebrow">${esc(fmtLong(td))} · semaine ${isoWeek(td).week}</span><h2>${hello}.</h2><p>${parts.join(', ')}.</p></div>
@@ -40,7 +44,8 @@ export function renderToday() {
   panels.push(`<section class="panel"><div class="panel-h"><h3>À faire aujourd'hui</h3><span class="n">${doneToday} fait${doneToday > 1 ? 's' : ''}</span><a class="link" href="#taches">Tout voir</a></div>
     ${taskList.length ? `<ul class="list">${taskList.map(t => taskRow(t)).join('')}</ul>` : `<p class="empty">${doneToday ? 'Tout est fait pour aujourd’hui. Bien joué.' : 'Rien de prévu aujourd’hui.'}</p>`}</section>`);
 
-  if (slots.length) panels.push(`<section class="panel"><div class="panel-h"><h3>Cours</h3><a class="link" href="#etudes">Emploi du temps</a></div><ul class="list">${slots.map(({ c, s }) => slotRow(c, s, td)).join('')}</ul></section>`);
+  const agenda = agendaList(td, { tasks: false });
+  if (agenda) panels.push(`<section class="panel"><div class="panel-h"><h3>Agenda</h3><a class="link" href="#calendrier">Calendrier</a></div>${agenda}</section>`);
 
   if (rems.length) panels.push(`<section class="panel"><div class="panel-h"><h3>Rappels</h3><span class="n">${rems.length - remLeft}/${rems.length}</span><a class="link" href="#quotidien/rappels">Gérer</a></div><ul class="list">${rems.map(r => remRow(r)).join('')}</ul></section>`);
 

@@ -1,7 +1,7 @@
 // Alertes affichées dans l'appli (cloche) et pastille sur l'icône.
 import * as S from './store.js';
 import { today, nowMin, fmtDM, ls } from './util.js';
-import { toMin, reminderDueOn, slotsOn, diffDays } from './schedule.js';
+import { toMin, reminderDueOn, slotsOn, diffDays, eventOccursOn } from './schedule.js';
 
 export function computeAlerts() {
   const td = today(), nm = nowMin(), out = [];
@@ -16,6 +16,11 @@ export function computeAlerts() {
     const st = toMin(s.start), en = toMin(s.end) ?? st + 60;
     if (st - nm > 0 && st - nm <= 60) out.push({ key: `course:${c.id}:${td}:${s.start}`, lvl: 'info', title: c.title, sub: `Commence dans ${st - nm} min${(s.place || c.place) ? ' · ' + (s.place || c.place) : ''}` });
     else if (nm >= st && nm < en) out.push({ key: `now:${c.id}:${td}:${s.start}`, lvl: 'info', title: c.title, sub: `En cours jusqu'à ${s.end}` });
+  });
+  S.all('event').filter(e => !e.allDay && e.start && eventOccursOn(e, td)).forEach(e => {
+    const st = toMin(e.start), en = toMin(e.end) ?? st + 60;
+    if (st - nm > 0 && st - nm <= 60) out.push({ key: `ev:${e.id}:${td}`, lvl: 'warn', title: e.title, sub: `Dans ${st - nm} min${e.place ? ' · ' + e.place : ''}` });
+    else if (nm >= st && nm < en) out.push({ key: `evnow:${e.id}:${td}`, lvl: 'info', title: e.title, sub: `En cours${e.end ? " jusqu'à " + e.end : ''}` });
   });
   S.all('exam').forEach(e => {
     const d = e.date ? diffDays(td, e.date) : -1;

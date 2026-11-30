@@ -42,6 +42,64 @@ export function nextAfter(date, period) {
   return null;
 }
 
+/* ---------- règles de répétition (tâches et rendez-vous) ----------
+ * rule = { freq: 'daily'|'weekly'|'monthly'|'yearly', interval: N, days: [0-6] (hebdo),
+ *          by: 'date'|'weekday'|'last' (mensuel : même date, Nème jour, dernier jour de semaine), until: 'YYYY-MM-DD'|null }
+ * anchor = première date de la série. */
+export function normRule(it) {
+  if (it.rule && it.rule.freq && it.rule.freq !== 'none') return it.rule;
+  if (it.recur) return { freq: it.recur, interval: 1 };
+  return null;
+}
+const lastDayOf = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m de 1 à 12
+const monthsBetween = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+const mondayOfD = s => addDays(s, -((dow(s) + 6) % 7));
+const nthInMonth = s => Math.ceil(+s.slice(8) / 7);
+const isLastInMonth = s => +s.slice(8) + 7 > lastDayOf(+s.slice(0, 4), +s.slice(5, 7));
+const sameDayClamped = (anchor, date) => +date.slice(8) === Math.min(+anchor.slice(8), lastDayOf(+date.slice(0, 4), +date.slice(5, 7)));
+
+export function occursOn(rule, anchor, date, skip) {
+  if (!anchor || date < anchor) return false;
+  if (skip && skip.includes(date)) return false;
+  if (!rule) return date === anchor;
+  if (rule.until && date > rule.until) return false;
+  const n = Math.max(1, Math.round(+rule.interval || 1));
+  switch (rule.freq) {
+    case 'daily': return diffDays(anchor, date) % n === 0;
+    case 'weekly': {
+      const days = rule.days && rule.days.length ? rule.days : [dow(anchor)];
+      if (!days.includes(dow(date))) return false;
+      return Math.round(diffDays(mondayOfD(anchor), mondayOfD(date)) / 7) % n === 0;
+    }
+    case 'monthly': {
+      if (monthsBetween(anchor, date) % n) return false;
+      if (rule.by === 'last') return dow(date) === dow(anchor) && isLastInMonth(date);
+      if (rule.by === 'weekday') {
+        if (dow(date) !== dow(anchor)) return false;
+        const k = nthInMonth(anchor);
+        return k >= 5 ? isLastInMonth(date) : nthInMonth(date) === k;
+      }
+      return sameDayClamped(anchor, date);
+    }
+    case 'yearly': {
+      if ((+date.slice(0, 4) - +anchor.slice(0, 4)) % n) return false;
+      return date.slice(5, 7) === anchor.slice(5, 7) && sameDayClamped(anchor, date);
+    }
+  }
+  return date === anchor;
+}
+/** Première date >= from où la règle tombe (null si la série est terminée). */
+export function nextRuleDate(rule, anchor, from, skip) {
+  let d = from < anchor ? anchor : from;
+  for (let i = 0; i < 4000; i++) {
+    if (rule && rule.until && d > rule.until) return null;
+    if (occursOn(rule, anchor, d, skip)) return d;
+    d = addDays(d, 1);
+  }
+  return null;
+}
+export const eventOccursOn = (ev, date) => occursOn(normRule(ev), ev.date, date, ev.skip);
+
 export function reminderDueOn(r, date) {
   if (!r.active) return false;
   const d = dow(date);
@@ -74,11 +132,11 @@ export function localNow(tz, at = new Date()) {
 }
 
 export const DEFAULT_NOTIF = {
-  digest: true, reminders: true, tasks: true, courses: true, courseLead: 15,
+  digest: true, events: true, reminders: true, tasks: true, courses: true, courseLead: 15,
   exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true
 };
 
-const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+const plural = (n, w, p) => `${n} ${n > 1 ? (p || w + 's') : w}`;
 const MORNING = 9 * 60;
 
 /**
@@ -104,10 +162,12 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
       const today = open.filter(t => t.due === date).length;
       const late = open.filter(t => t.due < date).length;
       const cls = slotsOn(courses, date).length;
+      const evs = of('event').filter(e => eventOccursOn(e, date)).length;
       const exams = of('exam').filter(e => e.date >= date && diffDays(date, e.date) <= 7);
       const parts = [];
       if (today) parts.push(plural(today, 'tâche'));
       if (late) parts.push(`${late} en retard`);
+      if (evs) parts.push(plural(evs, 'rendez-vous', 'rendez-vous'));
       if (cls) parts.push(plural(cls, 'cours'));
       if (exams.length) {
         const e = exams.sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -117,6 +177,22 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
       if (parts.length) push(`digest:${date}`, at, 'Ta journée', parts.join(' · '), '/#aujourdhui');
     }
   }
+
+  if (n.events) of('event').forEach(ev => {
+    const lead = ev.remind == null || ev.remind === '' ? 30 : +ev.remind;
+    if (lead < 0) return;
+    const place = ev.place ? ' · ' + ev.place : '';
+    if (ev.allDay || !ev.start) {
+      const target = lead >= 1440 ? addDays(date, 1) : date;
+      if (eventOccursOn(ev, target)) push(`ev:${ev.id}:${target}`, lead >= 1440 ? 18 * 60 : MORNING, ev.title, (lead >= 1440 ? 'Demain' : "Aujourd'hui") + place, '/#calendrier');
+      return;
+    }
+    const st = toMin(ev.start);
+    const when = lead === 0 ? 'Maintenant' : lead >= 1440 ? `Demain à ${ev.start}` : `Dans ${lead >= 60 ? lead / 60 + ' h' : lead + ' min'}, à ${ev.start}`;
+    if (eventOccursOn(ev, date)) push(`ev:${ev.id}:${date}`, st - lead, ev.title, when + place, '/#calendrier');
+    const tom = addDays(date, 1);
+    if (st - lead < 0 && eventOccursOn(ev, tom)) push(`ev:${ev.id}:${tom}`, st - lead + 1440, ev.title, when + place, '/#calendrier');
+  });
 
   if (n.reminders) of('reminder').forEach(r => {
     if (reminderDueOn(r, date) && r.lastDone !== date) push(`rem:${r.id}:${date}`, toMin(r.time), r.title, r.note || 'Rappel', '/#aujourdhui');

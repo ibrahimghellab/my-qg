@@ -8,6 +8,7 @@ import { renderToday } from './views/today.js';
 import { renderTasks, taskCat } from './views/tasks.js';
 import { renderStudy, renderCourse, renderReview, mountFocus, checkTimer, resetReview } from './views/study.js';
 import { renderDaily } from './views/daily.js';
+import { renderCalendar, calSelected } from './views/calendar.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
 import './views/common.js';
@@ -23,10 +24,10 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", taches: 'Tâches', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'Quotidien', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
-const TAB_OF = { aujourdhui: 'aujourdhui', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'quotidien' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', taches: 'Tâches', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'Quotidien', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
+const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'quotidien' };
 const NEW_OF = {
-  'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'],
+  'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
   'etudes': ['course', 'Nouveau cours'], 'etudes/notes': ['grade', 'Nouvelle note'], 'etudes/examens': ['exam', 'Nouvel examen'], 'etudes/fiches': ['card', 'Nouvelle fiche'],
   'quotidien': ['habit', 'Nouvelle habitude'], 'quotidien/routines': ['routine', 'Nouvelle routine'], 'quotidien/rappels': ['reminder', 'Nouveau rappel'],
   'papiers': ['deadline', 'Nouvelle échéance'], 'abonnements': ['subscription', 'Nouvel abonnement'], 'budget': ['expense', 'Nouvelle opération'], 'listes': ['list', 'Nouvelle liste'],
@@ -62,7 +63,7 @@ function doRender() {
   const nk = r.base === 'cours' ? ['task', 'Nouveau devoir'] : NEW_OF[r.full] || NEW_OF[r.base + (r.arg ? '/' + r.arg : '')] || null;
   const nb = $('#newBtn');
   nb.hidden = !nk;
-  if (nk) { nb.dataset.kind = nk[0]; nb.setAttribute('aria-label', nk[1]); $('#newLabel').textContent = nk[1]; nb.dataset.preset = r.base === 'cours' ? JSON.stringify({ courseId: r.arg, category: 'Études' }) : r.base === 'aujourdhui' ? JSON.stringify({ due: today() }) : ''; }
+  if (nk) { nb.dataset.kind = nk[0]; nb.setAttribute('aria-label', nk[1]); $('#newLabel').textContent = nk[1]; nb.dataset.preset = r.base === 'cours' ? JSON.stringify({ courseId: r.arg, category: 'Études' }) : r.base === 'aujourdhui' ? JSON.stringify({ due: today() }) : r.base === 'calendrier' ? JSON.stringify({ date: calSelected() }) : ''; }
 
   const v = $('#view');
   const ae = document.activeElement;
@@ -70,6 +71,7 @@ function doRender() {
   let html;
   switch (r.base) {
     case 'taches': html = renderTasks(); break;
+    case 'calendrier': html = renderCalendar(); break;
     case 'etudes': html = renderStudy(r.arg); break;
     case 'cours': html = renderCourse(r.arg); break;
     case 'reviser': html = renderReview(r.arg || 'all'); break;

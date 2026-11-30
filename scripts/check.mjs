@@ -56,4 +56,37 @@ assert.deepEqual(S.computeDue(items, {}, { date: '2026-11-30', min: 540 }).map(n
 // dimanche soir : bilan
 assert.deepEqual(S.computeDue([], {}, { date: '2026-12-06', min: 19 * 60 }).map(n => n.key), ['review:2026-12-06']);
 
+// Règles de répétition
+const occ = (rule, anchor, from, to) => { const out = []; for (let d = from; d <= to; d = S.addDays(d, 1)) if (S.occursOn(rule, anchor, d)) out.push(d); return out; };
+assert.deepEqual(occ({ freq: 'monthly', interval: 1 }, '2026-01-31', '2026-01-01', '2026-04-30'), ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
+assert.deepEqual(occ({ freq: 'monthly', interval: 2 }, '2026-01-15', '2026-01-01', '2026-06-30'), ['2026-01-15', '2026-03-15', '2026-05-15']);
+// 2e mardi du mois (10 nov. 2026 est un mardi, le 2e du mois)
+assert.deepEqual(occ({ freq: 'monthly', by: 'weekday' }, '2026-11-10', '2026-11-01', '2027-01-31'), ['2026-11-10', '2026-12-08', '2027-01-12']);
+// 4e vendredi vs dernier vendredi (27 nov. 2026 est les deux)
+assert.deepEqual(occ({ freq: 'monthly', by: 'weekday' }, '2026-11-27', '2026-11-01', '2027-02-28'), ['2026-11-27', '2026-12-25', '2027-01-22', '2027-02-26']);
+assert.deepEqual(occ({ freq: 'monthly', by: 'last' }, '2026-11-27', '2026-11-01', '2027-02-28'), ['2026-11-27', '2026-12-25', '2027-01-29', '2027-02-26']);
+// une semaine sur deux, lundi et jeudi
+assert.deepEqual(occ({ freq: 'weekly', interval: 2, days: [1, 4] }, '2026-11-30', '2026-11-30', '2026-12-20'), ['2026-11-30', '2026-12-03', '2026-12-14', '2026-12-17']);
+// annuel le 29 février -> 28 février les autres années
+assert.deepEqual(occ({ freq: 'yearly' }, '2028-02-29', '2028-01-01', '2030-12-31'), ['2028-02-29', '2029-02-28', '2030-02-28']);
+// date de fin et jours ignorés
+assert.deepEqual(occ({ freq: 'daily', until: '2026-12-03' }, '2026-12-01', '2026-11-28', '2026-12-10'), ['2026-12-01', '2026-12-02', '2026-12-03']);
+assert.equal(S.occursOn({ freq: 'daily' }, '2026-12-01', '2026-12-02', ['2026-12-02']), false);
+assert.equal(S.nextRuleDate({ freq: 'weekly' }, '2026-11-30', '2026-12-01'), '2026-12-07');
+assert.equal(S.nextRuleDate({ freq: 'daily', until: '2026-12-01' }, '2026-11-30', '2026-12-02'), null);
+assert.deepEqual(S.normRule({ recur: 'monthly' }), { freq: 'monthly', interval: 1 });
+
+// Notifications de rendez-vous
+const evs = [
+  { id: 'v1', kind: 'event', title: 'Dentiste', date: '2026-11-30', start: '14:30', remind: '60' },
+  { id: 'v2', kind: 'event', title: 'Foot', date: '2026-11-07', start: '10:00', remind: '1440', rule: { freq: 'weekly' } },
+  { id: 'v3', kind: 'event', title: 'Anniv maman', date: '2020-12-01', allDay: true, remind: '1440', rule: { freq: 'yearly' } },
+  { id: 'v4', kind: 'event', title: 'Sans rappel', date: '2026-11-30', start: '14:30', remind: '-1' },
+];
+const ek = (d, at) => S.computeDue(evs, { notif: { digest: false, review: false } }, { date: d, min: S.toMin(at) }).map(n => n.key).sort();
+assert.deepEqual(ek('2026-11-30', '13:30'), ['ev:v1:2026-11-30']);
+assert.deepEqual(ek('2026-11-30', '18:00'), ['ev:v3:2026-12-01']);
+assert.deepEqual(ek('2026-12-04', '10:00'), ['ev:v2:2026-12-05']);
+assert.deepEqual(ek('2026-11-30', '14:30'), []);
+
 console.log('Toutes les vérifications passent.');

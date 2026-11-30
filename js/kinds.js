@@ -1,11 +1,28 @@
 // Définition de chaque type d'élément : champs du formulaire et libellés.
 import * as S from './store.js';
 import { openForm } from './ui.js';
-import { today, toast, COLORS } from './util.js';
+import { today, toast, COLORS, fmtShort } from './util.js';
+import { normRule } from './schedule.js';
 
 export const CATS = ['Perso', 'Administratif', 'Études', 'Santé', 'Maison', 'Finances', 'Travail'];
-export const RECUR = [['', 'Ne se répète pas'], ['daily', 'Tous les jours'], ['weekly', 'Toutes les semaines'], ['monthly', 'Tous les mois'], ['yearly', 'Tous les ans']];
-export const RECUR_L = { daily: 'chaque jour', weekly: 'chaque semaine', monthly: 'chaque mois', yearly: 'chaque année' };
+export const EV_TYPES = { rdv: ['Rendez-vous', '#3348D8'], cours: ['Cours', '#178A5A'], sante: ['Santé', '#C2373B'], travail: ['Travail', '#C27A12'], perso: ['Perso', '#8A3FC4'], autre: ['Autre', '#5B6478'] };
+
+/* ---------- champs de répétition, communs aux tâches et aux rendez-vous ---------- */
+const FREQ = [['none', 'Ne se répète pas'], ['daily', 'Chaque jour'], ['weekly', 'Chaque semaine'], ['monthly', 'Chaque mois'], ['yearly', 'Chaque année']];
+const rep = v => v.r_freq && v.r_freq !== 'none';
+export const recurFields = () => [
+  { k: 'r_freq', label: 'Répétition', type: 'select', options: FREQ, default: 'none' },
+  { k: 'r_interval', label: 'Tous les combien', type: 'number', step: '1', min: 1, default: 1, showIf: rep, hint: '1 = à chaque fois, 2 = une fois sur deux…' },
+  { k: 'r_days', label: 'Les jours', type: 'days', showIf: v => v.r_freq === 'weekly', hint: 'Aucun jour coché = le même jour que la date.' },
+  { k: 'r_by', label: 'Chaque mois', type: 'select', options: [['date', 'À la même date (ex. le 15)'], ['weekday', 'Au même jour de semaine (ex. le 2e mardi)'], ['last', 'Le dernier jour de semaine (ex. le dernier vendredi)']], default: 'date', showIf: v => v.r_freq === 'monthly', full: true },
+  { k: 'r_until', label: "Jusqu'au", type: 'date', optional: true, showIf: rep },
+];
+export const toRule = v => !rep(v) ? null : {
+  freq: v.r_freq, interval: Math.max(1, Math.round(+v.r_interval || 1)),
+  days: v.r_freq === 'weekly' ? (v.r_days || []) : [], by: v.r_freq === 'monthly' ? (v.r_by || 'date') : null, until: v.r_until || null,
+};
+export const fromRule = it => { const r = normRule(it) || { freq: 'none' }; return { r_freq: r.freq, r_interval: r.interval || 1, r_days: r.days || [], r_by: r.by || 'date', r_until: r.until || null }; };
+const stripR = v => { const o = { ...v }; Object.keys(o).forEach(k => k.startsWith('r_') && delete o[k]); return o; };
 export const REPEAT = { daily: 'Tous les jours', weekdays: 'En semaine', weekly: 'Certains jours', once: 'Une seule fois' };
 export const EXP_OUT = ['Courses', 'Logement', 'Transport', 'Loisirs', 'Santé', 'Études', 'Restaurants', 'Shopping', 'Autre'];
 export const EXP_IN = ['Salaire', 'Aides', 'Bourse', 'Remboursement', 'Autre'];
@@ -23,11 +40,37 @@ export const KINDS = {
       { k: 'time', label: 'Heure', type: 'time', optional: true, hint: 'Une notification part à cette heure.' },
       { k: 'priority', label: 'Priorité', type: 'select', options: [['haute', 'Urgente'], ['normale', 'Normale'], ['basse', 'Basse']], default: 'normale' },
       { k: 'category', label: 'Catégorie', list: catList, optional: true, placeholder: 'Perso, Études…' },
-      { k: 'recur', label: 'Répétition', type: 'select', options: RECUR, showIf: v => !!v.due },
       ...(S.all('course').length ? [{ k: 'courseId', label: 'Cours lié', type: 'select', options: courseOpts() }] : []),
+      ...recurFields(),
       { k: 'notes', label: 'Notes', type: 'textarea', full: true, optional: true },
     ],
     defaults: { priority: 'normale', done: false },
+    validate: v => rep(v) && !v.due ? 'Choisis une échéance : ce sera la première date de la répétition.' : null,
+    unmap: it => ({ ...it, ...fromRule(it) }),
+    map: (v, item) => {
+      const rule = toRule(v);
+      const anchor = rule ? (item.anchor && item.due === v.due ? item.anchor : v.due) : null;
+      return { ...stripR(v), rule, recur: null, anchor };
+    },
+  },
+  event: {
+    label: 'rendez-vous',
+    fields: () => [
+      { k: 'title', label: 'Quoi', required: true, full: true, placeholder: 'Ex. Dentiste, Cours de piano, Dîner chez Sarah' },
+      { k: 'type', label: 'Type', type: 'select', options: Object.entries(EV_TYPES).map(([k, [l]]) => [k, l]), default: 'rdv' },
+      { k: 'date', label: 'Date', type: 'date', required: true, default: today() },
+      { k: 'allDay', label: 'Toute la journée', type: 'checkbox' },
+      { k: 'start', label: 'Début', type: 'time', default: '10:00', showIf: v => !v.allDay },
+      { k: 'end', label: 'Fin', type: 'time', optional: true, showIf: v => !v.allDay },
+      { k: 'place', label: 'Lieu ou lien', optional: true, full: true },
+      { k: 'remind', label: 'Me prévenir', type: 'select', full: true, default: '30', options: [['-1', 'Pas de notification'], ['0', "À l'heure du rendez-vous"], ['10', '10 minutes avant'], ['30', '30 minutes avant'], ['60', '1 heure avant'], ['120', '2 heures avant'], ['1440', 'La veille']] },
+      ...recurFields(),
+      { k: 'notes', label: 'Notes', type: 'textarea', full: true, optional: true },
+    ],
+    defaults: { type: 'rdv', remind: '30' },
+    validate: v => !v.allDay && v.start && v.end && v.end < v.start ? 'L’heure de fin est avant l’heure de début.' : null,
+    unmap: it => ({ ...it, ...fromRule(it) }),
+    map: v => ({ ...stripR(v), rule: toRule(v), start: v.allDay ? null : v.start, end: v.allDay ? null : v.end }),
   },
   reminder: {
     label: 'rappel',
@@ -163,11 +206,11 @@ const TITLES = {
   grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouvel examen', "Modifier l'examen"], card: ['Nouvelle fiche', 'Modifier la fiche'],
   note: ['Nouvelle note de cours', 'Modifier la note de cours'], habit: ['Nouvelle habitude', "Modifier l'habitude"], routine: ['Nouvelle routine', 'Modifier la routine'],
   deadline: ['Nouvelle échéance', "Modifier l'échéance"], subscription: ['Nouvel abonnement', "Modifier l'abonnement"], expense: ['Nouvelle opération', "Modifier l'opération"],
-  list: ['Nouvelle liste', 'Renommer la liste'],
+  list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],
 };
 
 /** Ouvre le formulaire de création / modification d'un élément. */
-export function editItem(kind, item = {}, { after } = {}) {
+export function editItem(kind, item = {}, { after, occurrence } = {}) {
   const K = KINDS[kind];
   const isNew = !item.id;
   const values = K.unmap ? K.unmap(item) : item;
@@ -179,12 +222,17 @@ export function editItem(kind, item = {}, { after } = {}) {
     onSubmit: async v => {
       const err = K.validate && K.validate(v);
       if (err) return err;
-      let data = K.map ? K.map(v) : v;
+      let data = K.map ? K.map(v, item) : v;
       Object.keys(data).forEach(k => data[k] === undefined && delete data[k]);
       const saved = await S.save({ ...(K.defaults || {}), ...item, ...data, kind });
       toast(isNew ? `${K.label[0].toUpperCase() + K.label.slice(1)} ajouté${K.fem ? 'e' : ''}` : 'Modifications enregistrées');
       after && after(saved);
     },
     onDelete: isNew ? null : async () => { await S.remove(item.id); toast('Supprimé'); after && after(null); },
+    deleteLabel: !isNew && normRule(item) ? 'Supprimer toute la série' : 'Supprimer',
+    onDeleteOne: !isNew && occurrence && normRule(item) ? async () => {
+      await S.save({ ...item, skip: [...(item.skip || []), occurrence] });
+      toast(`Supprimé pour le ${fmtShort(occurrence)} uniquement`);
+    } : null,
   });
 }

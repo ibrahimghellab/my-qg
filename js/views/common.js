@@ -1,11 +1,41 @@
 // Briques d'affichage partagées entre les écrans.
 import * as S from '../store.js';
 import { esc, icon, today, nowMin, fmtDM, fmtShort, DAYS_S, WEEK_ORDER, toast, haptic, plural } from '../util.js';
-import { addDays, toMin, diffDays, nextAfter, reminderDueOn, habitDueOn, nextOccurrence } from '../schedule.js';
+import { addDays, toMin, diffDays, nextAfter, reminderDueOn, habitDueOn, nextOccurrence, normRule, nextRuleDate, dow } from '../schedule.js';
 import { register } from '../actions.js';
-import { editItem, KINDS, RECUR_L, REPEAT } from '../kinds.js';
+import { editItem, KINDS, REPEAT } from '../kinds.js';
 
 export const PR = { haute: 0, normale: 1, basse: 2 };
+
+const NTH = ['', '1er', '2e', '3e', '4e', '5e'];
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const DAYS_F = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+/** Texte lisible d'une règle de répétition : « toutes les 2 semaines (lun., jeu.) ». */
+export function ruleLabel(rule, anchor) {
+  if (!rule) return '';
+  const n = Math.max(1, +rule.interval || 1);
+  let t = '';
+  switch (rule.freq) {
+    case 'daily': t = n === 1 ? 'chaque jour' : `tous les ${n} jours`; break;
+    case 'weekly': {
+      const days = (rule.days && rule.days.length ? rule.days : anchor ? [dow(anchor)] : []).slice().sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b));
+      t = (n === 1 ? 'chaque semaine' : `toutes les ${n} semaines`) + (days.length ? ` (${days.map(d => DAYS_S[d]).join(' ')})` : '');
+      break;
+    }
+    case 'monthly': {
+      t = n === 1 ? 'chaque mois' : `tous les ${n} mois`;
+      if (anchor) {
+        if (rule.by === 'last') t += `, le dernier ${DAYS_F[dow(anchor)]}`;
+        else if (rule.by === 'weekday') { const k = Math.ceil(+anchor.slice(8) / 7); t += k >= 5 ? `, le dernier ${DAYS_F[dow(anchor)]}` : `, le ${NTH[k]} ${DAYS_F[dow(anchor)]}`; }
+        else t += `, le ${+anchor.slice(8) === 1 ? '1er' : +anchor.slice(8)}`;
+      }
+      break;
+    }
+    case 'yearly': t = (n === 1 ? 'chaque année' : `tous les ${n} ans`) + (anchor ? `, le ${+anchor.slice(8) === 1 ? '1er' : +anchor.slice(8)} ${MONTHS[+anchor.slice(5, 7) - 1]}` : ''); break;
+  }
+  if (rule.until) t += ` jusqu'au ${fmtDM(rule.until)}`;
+  return t;
+}
 export function sortTasks(a, b) {
   return (a.due || '9999').localeCompare(b.due || '9999') || (PR[a.priority] ?? 1) - (PR[b.priority] ?? 1)
     || (a.time || '99').localeCompare(b.time || '99') || (a.createdAt || 0) - (b.createdAt || 0);
@@ -25,7 +55,7 @@ export function taskRow(t, opts = {}) {
   const c = t.courseId ? S.get(t.courseId) : null;
   const meta = [
     dueLabel(t),
-    t.recur ? `<span class="tag">${icon('repeat', 12)} ${RECUR_L[t.recur]}</span>` : '',
+    normRule(t) ? `<span class="tag">${icon('repeat', 12)} ${esc(ruleLabel(normRule(t), t.anchor || t.due))}</span>` : '',
     t.category && !opts.noCat ? `<span class="tag">${esc(t.category)}</span>` : '',
     c && !opts.noCourse ? `<span class="cdot"><i style="background:${esc(c.color)}"></i>${esc(c.title)}</span>` : '',
     exChip(t)
@@ -96,16 +126,23 @@ register({
     const preset = el.dataset.preset ? JSON.parse(el.dataset.preset) : {};
     editItem(el.dataset.kind, preset);
   },
-  'edit': el => { const it = S.get(el.dataset.id); if (it && KINDS[it.kind]) editItem(it.kind, it); },
+  'edit': el => { const it = S.get(el.dataset.id); if (it && KINDS[it.kind]) editItem(it.kind, it, { occurrence: el.dataset.date || null }); },
   'toggle-task': async el => {
     const t = S.get(el.dataset.id); if (!t) return;
     haptic();
     const stamp = new Date().toISOString();
-    if (!t.done && t.recur && t.due) {
-      let next = nextAfter(t.due, t.recur);
-      while (next < today()) next = nextAfter(next, t.recur);
-      await S.save({ ...t, due: next, doneLog: [...(t.doneLog || []).slice(-60), stamp] });
-      toast(`Fait. Prochaine fois : ${fmtShort(next)}`);
+    const rule = normRule(t);
+    if (!t.done && rule && t.due) {
+      const base = t.due > today() ? t.due : today();
+      const next = nextRuleDate(rule, t.anchor || t.due, addDays(base, 1));
+      const log = [...(t.doneLog || []).slice(-60), stamp];
+      if (next) {
+        await S.save({ ...t, due: next, anchor: t.anchor || t.due, doneLog: log });
+        toast(`Fait. Prochaine fois : ${fmtShort(next)}`);
+      } else {
+        await S.save({ ...t, done: true, doneAt: stamp, doneLog: log });
+        toast('Fait. C’était la dernière de la série.');
+      }
     } else {
       await S.save({ ...t, done: !t.done, doneAt: t.done ? null : stamp });
       if (!t.done) toast('Bien joué, c’est fait');

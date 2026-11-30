@@ -104,9 +104,10 @@ function applyVisibility(fields, root) {
  * Formulaire générique. fields : [{k, label, type, required, full, options, showIf(vals), ...}]
  * onSubmit(values) peut renvoyer une chaîne = message d'erreur.
  */
-export function openForm({ title, fields, values = {}, submitLabel = 'Enregistrer', onSubmit, onDelete, deleteLabel = 'Supprimer', intro = '' }) {
+export function openForm({ title, fields, values = {}, submitLabel = 'Enregistrer', onSubmit, onDelete, deleteLabel = 'Supprimer', onDeleteOne, intro = '' }) {
   const html = `<form class="form" novalidate><h2>${esc(title)}</h2>${intro}<div class="fields">${fields.map(f => fieldHTML(f, values[f.k])).join('')}</div>
     <p class="err" hidden></p>
+    ${onDeleteOne ? `<div><button type="button" class="btn ghost sm" data-ui="delete-one">Supprimer ce jour uniquement</button></div>` : ''}
     <div class="sheet-foot">${onDelete ? `<button type="button" class="btn danger" data-ui="delete">${esc(deleteLabel)}</button>` : ''}<span class="spacer"></span><button type="button" class="btn ghost" data-ui="cancel">Annuler</button><button class="btn" type="submit">${esc(submitLabel)}</button></div></form>`;
   const sheet = openSheet(html);
   const form = sheet.querySelector('form');
@@ -118,6 +119,7 @@ export function openForm({ title, fields, values = {}, submitLabel = 'Enregistre
     if (a === 'cancel') closeSheet();
     if (a === 'add-slot') b.closest('.field').querySelector('.slots').insertAdjacentHTML('beforeend', slotRow({ day: 1, start: '09:00', end: '10:00' }));
     if (a === 'rm-slot') b.closest('[data-slot]').remove();
+    if (a === 'delete-one') { closeSheet(); onDeleteOne(); }
     if (a === 'delete') {
       if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer'; return; }
       closeSheet(); onDelete();
