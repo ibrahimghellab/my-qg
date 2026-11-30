@@ -39,6 +39,8 @@ Sans configuration, l'appli fonctionne déjà, mais seulement sur l'appareil, sa
 
    Pour générer une nouvelle paire de clés : `npx web-push generate-vapid-keys`. Pense alors à remplacer aussi la clé publique dans `js/config.js`.
 
+Recommence pour une deuxième fonction, `ical-proxy`, avec le fichier [`supabase/functions/ical-proxy/index.ts`](supabase/functions/ical-proxy/index.ts) (JWT verification désactivée aussi). Elle permet de s'abonner à des calendriers existants (Google, iCloud, Outlook, emploi du temps) depuis l'onglet Calendrier.
+
 ### 4. Lancer la vérification chaque minute
 
 **SQL Editor > New query** : colle [`supabase/cron.sql`](supabase/cron.sql), remplace `VOTRE-PROJET` et `VOTRE-SECRET` (la même valeur que `CRON_SECRET`), puis **Run**.
@@ -68,6 +70,6 @@ Aucune étape de compilation : ce sont des fichiers statiques.
 | `sw.js`, `manifest.webmanifest` | Mode hors connexion, installation, réception des notifications |
 | `supabase/` | Schéma de la base, fonction d'envoi des notifications, planification |
 
-`js/schedule.js` et `supabase/functions/send-notifications/schedule.js` doivent rester identiques. `node scripts/check.mjs` le vérifie et teste la logique des notifications.
+`js/schedule.js` et `supabase/functions/send-notifications/schedule.js` doivent rester identiques. `node scripts/check.mjs` le vérifie et teste la logique des notifications et des répétitions ; `TZ=Europe/Paris node scripts/check-ics.mjs` teste le lecteur de calendriers iCal.
 
 À chaque nouvelle version, augmente `VERSION` dans `sw.js` pour que les téléphones téléchargent la mise à jour.

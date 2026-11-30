@@ -2,3 +2,6 @@
 # La fonction vérifie elle-même son secret (cron) ou le jeton de l'utilisateur (test).
 [functions.send-notifications]
 verify_jwt = false
+
+[functions.ical-proxy]
+verify_jwt = false

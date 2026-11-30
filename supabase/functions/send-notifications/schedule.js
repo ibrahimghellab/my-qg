@@ -98,7 +98,11 @@ export function nextRuleDate(rule, anchor, from, skip) {
   }
   return null;
 }
-export const eventOccursOn = (ev, date) => occursOn(normRule(ev), ev.date, date, ev.skip);
+export const eventOccursOn = (ev, date) => {
+  const r = normRule(ev);
+  if (!r && ev.endDate) return date >= ev.date && date <= ev.endDate && !(ev.skip || []).includes(date);
+  return occursOn(r, ev.date, date, ev.skip);
+};
 
 export function reminderDueOn(r, date) {
   if (!r.active) return false;

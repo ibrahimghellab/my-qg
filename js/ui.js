@@ -134,7 +134,11 @@ export function openForm({ title, fields, values = {}, submitLabel = 'Enregistre
       vals[f.k] = readField(f, form);
       if (f.required && (vals[f.k] == null || vals[f.k] === '' || (Array.isArray(vals[f.k]) && !vals[f.k].length))) return showErr(form, `Le champ « ${f.label} » est obligatoire.`);
     }
-    const r = await onSubmit(vals);
+    const btn = form.querySelector('button[type=submit]'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Un instant…';
+    let r;
+    try { r = await onSubmit(vals); } catch (err) { r = err.message || String(err); }
+    btn.disabled = false; btn.textContent = label;
     if (typeof r === 'string') return showErr(form, r);
     closeSheet();
   });

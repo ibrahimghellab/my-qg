@@ -10,8 +10,8 @@ const st = Object.assign({ mode: 'mois' }, ls.get('qg-cal', {}));
 let sel = today(), month = today().slice(0, 7);
 export const calSelected = () => sel;
 
-const evColor = e => (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
-const evType = e => (EV_TYPES[e.type] || EV_TYPES.rdv)[0];
+const evColor = e => e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
+const evType = e => e.sub ? (S.get(e.sub)?.title || 'Abonnement') : e.importId ? (S.get(e.importId)?.title || 'Importé') : (EV_TYPES[e.type] || EV_TYPES.rdv)[0];
 
 /** Tout ce qui tombe un jour donné, trié par heure. */
 export function dayEntries(date, { tasks = true } = {}) {
@@ -30,9 +30,9 @@ function entryRow(x, date) {
   const bar = `<span class="bar" style="background:${esc(x.color)}"></span>`;
   if (x.kind === 'event') {
     const r = normRule(it);
-    const time = it.allDay ? 'Journée' : `${esc(it.start || '')}${it.end ? '–' + esc(it.end) : ''}`;
+    const time = it.allDay ? (it.endDate ? 'Période' : 'Journée') : `${esc(it.start || '')}${it.end ? '–' + esc(it.end) : ''}`;
     return `<li class="row">${bar}<span class="time ev">${time}</span><button class="row-main" data-action="edit" data-id="${esc(it.id)}" data-date="${date}"><span class="row-title">${esc(it.title)}</span>
-      <span class="row-meta"><span class="tag">${esc(evType(it))}</span>${it.place ? `<span>${esc(it.place)}</span>` : ''}${r ? `<span>${icon('repeat', 12)} ${esc(ruleLabel(r, it.date))}</span>` : ''}${exChip(it)}</span></button></li>`;
+      <span class="row-meta"><span class="tag">${esc(evType(it))}</span>${it.endDate ? `<span>jusqu’au ${esc(fmtShort(it.endDate))}</span>` : ''}${it.place ? `<span>${esc(it.place)}</span>` : ''}${r ? `<span>${icon('repeat', 12)} ${esc(ruleLabel(r, it.date))}</span>` : ''}${exChip(it)}</span></button></li>`;
   }
   if (x.kind === 'slot') return `<li class="row">${bar}<span class="time ev">${esc(x.s.start)}</span><a class="row-main" href="#cours/${esc(it.id)}"><span class="row-title">${esc(it.title)}</span><span class="row-meta"><span class="tag">Cours</span><span class="mono">${esc(x.s.start)}–${esc(x.s.end)}</span>${(x.s.place || it.place) ? `<span>${esc(x.s.place || it.place)}</span>` : ''}</span></a></li>`;
   if (x.kind === 'exam') return `<li class="row">${bar}<span class="time ev">${esc(it.time || 'Journée')}</span><button class="row-main" data-action="edit" data-id="${esc(it.id)}"><span class="row-title">${esc(it.title)}</span><span class="row-meta"><span class="tag">Examen</span>${it.place ? `<span>${esc(it.place)}</span>` : ''}</span></button></li>`;
@@ -79,8 +79,9 @@ export function renderCalendar() {
   const empty = !S.all('event').length;
   return `<div class="toolbar"><div class="seg" role="group" aria-label="Affichage">
       <button data-action="cal-mode" data-m="mois" aria-pressed="${st.mode === 'mois'}">Mois</button>
-      <button data-action="cal-mode" data-m="agenda" aria-pressed="${st.mode === 'agenda'}">Agenda</button></div></div>
-    ${empty ? `<div class="banner">${icon('calendar', 20)}<div><b>Ajoute tes rendez-vous ici.</b><span>Médecin, sorties, cours ponctuels… avec une notification avant, et une répétition si besoin. Tes cours, examens, tâches et échéances s’affichent aussi automatiquement.</span></div></div>` : ''}
+      <button data-action="cal-mode" data-m="agenda" aria-pressed="${st.mode === 'agenda'}">Agenda</button></div>
+      <a class="btn ghost sm" href="#calendriers">${icon('calendar', 16)}Mes calendriers${S.all('calsub').length + S.all('calimport').length ? ` (${S.all('calsub').length + S.all('calimport').length})` : ''}</a></div>
+    ${empty ? `<div class="banner">${icon('calendar', 20)}<div><b>Ajoute tes rendez-vous ici.</b><span>Médecin, sorties, cours ponctuels… avec une notification avant, et une répétition si besoin. Tu peux aussi ajouter tes calendriers existants (Google, iPhone, Outlook, emploi du temps) dans « Mes calendriers ».</span></div></div>` : ''}
     ${st.mode === 'agenda' ? renderAgenda() : renderMonth()}`;
 }
 

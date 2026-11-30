@@ -9,6 +9,7 @@ import { renderTasks, taskCat } from './views/tasks.js';
 import { renderStudy, renderCourse, renderReview, mountFocus, checkTimer, resetReview } from './views/study.js';
 import { renderDaily } from './views/daily.js';
 import { renderCalendar, calSelected } from './views/calendar.js';
+import { renderCalendars, autoRefresh } from './views/calendars.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
 import './views/common.js';
@@ -24,8 +25,8 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
-const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
+const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches' };
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
   'etudes': ['course', 'Nouveau cours'], 'etudes/notes': ['grade', 'Nouvelle note'], 'etudes/examens': ['exam', 'Nouvel examen'], 'etudes/fiches': ['card', 'Nouvelle fiche'],
@@ -72,6 +73,7 @@ function doRender() {
   switch (r.base) {
     case 'taches': html = renderTasks(r.arg); break;
     case 'calendrier': html = renderCalendar(); break;
+    case 'calendriers': html = renderCalendars(); break;
     case 'etudes': html = renderStudy(r.arg); break;
     case 'cours': html = renderCourse(r.arg); break;
     case 'reviser': html = renderReview(r.arg || 'all'); break;
@@ -149,7 +151,7 @@ document.addEventListener('keydown', e => {
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSheet(); });
 
 window.addEventListener('hashchange', () => { resetReview(); closeNotifs(); render(); window.scrollTo(0, 0); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkTimer(); render(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkTimer(); render(); autoRefresh(); } });
 
 /* ---------- horloge : rafraîchit l'affichage toutes les 30 s ---------- */
 let lastDay = today();
@@ -168,5 +170,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 S.subscribe(render);
 checkTimer();
-S.init().then(render);
+S.init().then(() => { render(); setTimeout(autoRefresh, 3000); });
 render();

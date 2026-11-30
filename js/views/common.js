@@ -4,6 +4,7 @@ import { esc, icon, today, nowMin, fmtDM, fmtShort, DAYS_S, WEEK_ORDER, toast, h
 import { addDays, toMin, diffDays, nextAfter, reminderDueOn, habitDueOn, nextOccurrence, normRule, nextRuleDate, dow } from '../schedule.js';
 import { register } from '../actions.js';
 import { editItem, KINDS, REPEAT } from '../kinds.js';
+import { showSubEvent } from './calendars.js';
 
 export const PR = { haute: 0, normale: 1, basse: 2 };
 
@@ -126,7 +127,11 @@ register({
     const preset = el.dataset.preset ? JSON.parse(el.dataset.preset) : {};
     editItem(el.dataset.kind, preset);
   },
-  'edit': el => { const it = S.get(el.dataset.id); if (it && KINDS[it.kind]) editItem(it.kind, it, { occurrence: el.dataset.date || null }); },
+  'edit': el => {
+    const it = S.get(el.dataset.id); if (!it) return;
+    if (it.kind === 'event' && it.sub) return showSubEvent(it, el.dataset.date);
+    if (KINDS[it.kind]) editItem(it.kind, it, { occurrence: el.dataset.date || null });
+  },
   'toggle-task': async el => {
     const t = S.get(el.dataset.id); if (!t) return;
     haptic();
