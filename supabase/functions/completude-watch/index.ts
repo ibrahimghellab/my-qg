@@ -17,7 +17,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 type Offer = Record<string, any>;
-const parisHour = () => +new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
+// Heure de Paris (0-23). formatToParts évite le « 22 h » du format français, qui donnait NaN.
+const parisHour = () => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).find(p => p.type === 'hour')!.value % 24;
 
 async function getItem(id: string) {
   const { data } = await sb.from('items').select('data').eq('user_id', OWNER).eq('id', id).maybeSingle();
