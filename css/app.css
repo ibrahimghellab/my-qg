@@ -312,6 +312,7 @@ a.stat:active { transform: scale(.98); }
 
 /* ---------- wird ---------- */
 .streak { color: var(--ok); font-weight: 600; }
+.bank-list { max-height: 50vh; overflow-y: auto; }
 .big-portion { margin: 0; font: 600 17px/1.45 var(--f-body); }
 
 /* ---------- objectifs ---------- */

@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.completude-watch]
 verify_jwt = false
+
+[functions.bank]
+verify_jwt = false

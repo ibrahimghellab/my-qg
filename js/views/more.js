@@ -2,7 +2,7 @@ import * as S from '../store.js';
 import { esc, icon, today, fmtShort, fmtDM, fmtDMY, fmtMonth, monthKey, eur, plural, toast, ls } from '../util.js';
 import { addDays, addMonths, diffDays, nextOccurrence, nextAfter } from '../schedule.js';
 import { emptyBox, newBtn, jLabel, exChip } from './common.js';
-import { openForm, confirmSheet } from '../ui.js';
+import { openForm, confirmSheet, openSheet, closeSheet } from '../ui.js';
 import { register } from '../actions.js';
 import { enablePush, pushState, sendTest } from '../push.js';
 import { loadExamples } from '../examples.js';
@@ -68,12 +68,33 @@ function renderSubs() {
 
 /* ---------- budget ---------- */
 let month = null;
+/* ---------- banques (Enable Banking) ---------- */
+function bankPanel() {
+  const conns = S.all('bankconn'), st = S.get('bank-status');
+  const total = conns.flatMap(c => c.accounts || []).filter(a => a.balance && a.balance.currency === 'EUR').reduce((s, a) => s + a.balance.amount, 0);
+  const days = c => Math.ceil((new Date(c.validUntil) - Date.now()) / 864e5);
+  const ago = iso => { if (!iso) return 'jamais'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
+  return `<section class="panel"><div class="panel-h"><h3>Mes comptes</h3>${conns.length ? `<span class="n">${eur(total)}</span>` : ''}</div>
+    ${st && st.error && Date.now() - new Date(st.at) < 864e5 ? `<p class="err">${esc(st.error)}</p>` : ''}
+    ${conns.length ? `<ul class="list">${conns.flatMap(c => (c.accounts || []).map(a => `<li class="row"><span class="mi-ic sm">${icon('wallet', 16)}</span><span class="row-main"><span class="row-title">${esc(c.aspsp?.name || 'Banque')} · ${esc(a.label)}</span>
+      <span class="row-meta">${a.error ? `<span class="late">${esc(a.error)}</span>` : `<span>mis à jour ${esc(ago(c.lastSync))}</span>`}${days(c) <= 14 ? `<span class="late">accord à renouveler ${days(c) <= 0 ? 'maintenant' : `dans ${days(c)} j`}</span>` : ''}</span></span>
+      <b class="mono amount">${a.balance ? eur(a.balance.amount) : '—'}</b></li>`)).join('')}</ul>` : '<p class="empty">Connecte ta Caisse d’Épargne et ton Revolut : tes opérations arrivent ici toutes seules, rangées par catégorie. Lecture seule, aucun virement possible.</p>'}
+    <div class="acts"><button class="btn sm" data-action="bank-connect">${icon('plus', 14)}${conns.length ? 'Ajouter / renouveler une banque' : 'Connecter une banque'}</button>${conns.length ? `<button class="btn sm ghost" data-action="bank-sync">Synchroniser</button><button class="btn sm ghost" data-action="bank-manage">Gérer</button>` : ''}</div></section>`;
+}
+async function bankCall(body) {
+  if (!S.supa || !S.session) throw new Error('Connecte-toi (Plus > Réglages) pour utiliser la connexion bancaire.');
+  const { data, error } = await S.supa.functions.invoke('bank', { body });
+  if (error) { let m = 'La connexion bancaire ne répond pas.'; try { const j = await error.context?.json(); if (j?.error) m = j.error; } catch {} throw new Error(m); }
+  return data;
+}
+
 function renderBudget() {
   const td = today();
   month = month || monthKey(td);
   const st = S.settings();
   const ex = S.all('expense').filter(e => monthKey(e.date || '') === month).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
-  const out = ex.filter(e => e.type !== 'in'), inn = ex.filter(e => e.type === 'in');
+  const real = ex.filter(e => !e.internal);
+  const out = real.filter(e => e.type !== 'in'), inn = real.filter(e => e.type === 'in');
   const sOut = out.reduce((a, e) => a + (+e.amount || 0), 0), sIn = inn.reduce((a, e) => a + (+e.amount || 0), 0);
   const budget = +st.monthlyBudget || 0;
   const subsM = S.all('subscription').filter(s => s.active !== false).reduce((a, s) => a + perMonth(s), 0);
@@ -83,6 +104,7 @@ function renderBudget() {
   const max = cats.length ? cats[0][1] : 1;
   const pct = budget ? Math.min(100, sOut / budget * 100) : 0;
   let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>
+    ${bankPanel()}
     <div class="weeknav"><button class="iconbtn sm" data-action="month" data-d="-1" aria-label="Mois précédent">${icon('chev-l', 18)}</button><span class="cap">${esc(fmtMonth(month))}</span><button class="iconbtn sm" data-action="month" data-d="1" aria-label="Mois suivant">${icon('chev-r', 18)}</button></div>
     <div class="stat-row">
       <div class="stat"><b class="mono">${eur(sOut)}</b><span>dépenses</span></div>
@@ -94,7 +116,7 @@ function renderBudget() {
     <div class="toolbar">${newBtn('expense', 'Ajouter une opération', { date: month === monthKey(td) ? td : month + '-01' })}</div>`;
   if (!ex.length) return html + emptyBox('Rien ce mois-ci', 'Ajoute tes dépenses et tes rentrées au fil de l’eau. Tu verras où part ton argent, catégorie par catégorie.');
   if (cats.length) html += `<section class="panel"><div class="panel-h"><h3>Par catégorie</h3></div><div class="bars">${cats.map(([c, v]) => `<div class="barrow"><span>${esc(c)}</span><span class="meter"><i style="width:${v / max * 100}%"></i></span><b class="mono">${eur(v)}</b></div>`).join('')}</div></section>`;
-  html += `<section class="panel"><div class="panel-h"><h3>Opérations</h3><span class="n">${ex.length}</span></div><ul class="list">${ex.map(e => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtDM(e.date))} · ${esc(e.category || 'Autre')}${exChip(e)}</span></button><span class="amount mono ${e.type === 'in' ? 'good' : ''}">${e.type === 'in' ? '+' : '−'}${eur(e.amount)}</span></li>`).join('')}</ul></section>`;
+  html += `<section class="panel"><div class="panel-h"><h3>Opérations</h3><span class="n">${ex.length}</span></div><ul class="list">${ex.map(e => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtDM(e.date))} · ${esc(e.internal ? 'Entre tes comptes' : e.category || 'Autre')}${e.bank ? ` · <span class="tag">${esc(e.bank)}</span>` : ''}${exChip(e)}</span></button><span class="amount mono ${e.type === 'in' ? 'good' : ''}">${e.type === 'in' ? '+' : '−'}${eur(e.amount)}</span></li>`).join('')}</ul></section>`;
   return html;
 }
 
@@ -173,6 +195,42 @@ export function renderMoreRoute(route, arg) {
 }
 
 register({
+  'bank-connect': async el => {
+    el.disabled = true; el.textContent = 'Chargement des banques…';
+    let list;
+    try { list = (await bankCall({ action: 'aspsps' })).aspsps; } catch (e) { toast(e.message); return; }
+    const top = list.filter(a => /caisse d.?[ée]pargne|revolut/i.test(a.name));
+    const sheet = openSheet(`<h2>Connecter une banque</h2><p class="muted">Tu vas être redirigé vers ta banque pour donner ton accord (lecture seule). Ensuite, reviens dans Mon QG.</p>
+      <div class="field"><label for="bankSearch">Rechercher</label><input id="bankSearch" placeholder="Caisse d'Épargne, Revolut…" autocomplete="off"></div>
+      <ul class="list bank-list" id="bankList"></ul><div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-c="close">Fermer</button></div>`);
+    const draw = q => { const f = (q ? list.filter(a => a.name.toLowerCase().includes(q.toLowerCase())) : [...top, ...list.filter(a => !top.includes(a))]).slice(0, 40);
+      sheet.querySelector('#bankList').innerHTML = f.map(a => `<li class="row"><button class="row-main bank-pick" data-name="${esc(a.name)}"><span class="row-title">${esc(a.name)}</span><span class="row-meta">accord valable ${Math.min(180, a.days)} jours${a.beta ? ' · bêta' : ''}</span></button></li>`).join('') || '<p class="empty">Aucune banque trouvée.</p>'; };
+    draw('');
+    sheet.querySelector('#bankSearch').addEventListener('input', e => draw(e.target.value.trim()));
+    sheet.addEventListener('click', async e => {
+      if (e.target.closest('[data-c]')) return closeSheet();
+      const b = e.target.closest('.bank-pick'); if (!b) return;
+      b.disabled = true; b.querySelector('.row-meta').textContent = 'Ouverture de ta banque…';
+      try { const { url } = await bankCall({ action: 'start', aspsp: b.dataset.name }); location.href = url; }
+      catch (err) { toast(err.message); b.disabled = false; }
+    });
+  },
+  'bank-sync': async el => {
+    el.disabled = true; el.textContent = 'Synchronisation…';
+    try { const r = await bankCall({ action: 'sync' }); toast(r.added ? `${plural(r.added, 'nouvelle opération')}` : 'Tout est à jour'); await S.sync(); }
+    catch (e) { toast(e.message); }
+  },
+  'bank-manage': () => {
+    const conns = S.all('bankconn');
+    const sheet = openSheet(`<h2>Mes banques connectées</h2><ul class="list">${conns.map(c => `<li class="row"><span class="row-main"><span class="row-title">${esc(c.aspsp?.name || 'Banque')}</span><span class="row-meta">${plural((c.accounts || []).length, 'compte')} · accord jusqu’au ${esc(new Date(c.validUntil).toLocaleDateString('fr-FR'))}</span></span><button class="btn sm danger" data-disc="${esc(c.id)}">Déconnecter</button></li>`).join('')}</ul>
+      <p class="hint">Déconnecter révoque l’accès chez Enable Banking. Les opérations déjà importées restent dans ton budget.</p><div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-c="close">Fermer</button></div>`);
+    sheet.addEventListener('click', async e => {
+      if (e.target.closest('[data-c]')) return closeSheet();
+      const b = e.target.closest('[data-disc]'); if (!b) return;
+      if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer'; return; }
+      try { await bankCall({ action: 'disconnect', id: b.dataset.disc }); closeSheet(); toast('Banque déconnectée'); await S.sync(); } catch (err) { toast(err.message); }
+    });
+  },
   'toggle-deadline': async el => {
     const d = S.get(el.dataset.id); if (!d) return;
     if (!d.done && d.recur) {

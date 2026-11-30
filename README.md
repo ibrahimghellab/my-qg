@@ -45,6 +45,10 @@ Recommence pour une deuxième fonction, `ical-proxy`, avec le fichier [`supabase
 
 La fonction [`completude-watch`](supabase/functions/completude-watch/index.ts) se connecte à l'espace intervenant Complétude (avec l'accord du titulaire du compte), relève « Mes offres de cours » toutes les 15 minutes de 7 h à 22 h et envoie une notification pour chaque nouvelle offre. Secrets nécessaires : `COMPLETUDE_LOGIN`, `COMPLETUDE_PASSWORD` (saisis par l'utilisateur dans Supabase, jamais dans le code) et `QG_OWNER_ID` (identifiant du compte Mon QG). La planification est dans `supabase/cron.sql`. Les offres contiennent des informations sur des familles : elles restent privées dans le compte.
 
+### Connexion bancaire (facultatif)
+
+La fonction [`bank`](supabase/functions/bank/index.ts) lit tes comptes en lecture seule via Enable Banking (mode « restreint », gratuit pour tes propres comptes) : soldes et opérations, importées dans le Budget 2 fois par jour avec une catégorie automatique, virements entre tes comptes exclus des totaux. Secrets : `EB_APP_ID` (nom du fichier .pem), `EB_PRIVATE_KEY` (contenu du .pem), `QG_OWNER_ID`. URL de redirection à déclarer chez Enable Banking : `https://VOTRE-PROJET.supabase.co/functions/v1/bank`.
+
 ### 4. Lancer la vérification chaque minute
 
 **SQL Editor > New query** : colle [`supabase/cron.sql`](supabase/cron.sql), remplace `VOTRE-PROJET` et `VOTRE-SECRET` (la même valeur que `CRON_SECRET`), puis **Run**.

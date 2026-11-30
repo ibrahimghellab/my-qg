@@ -24,7 +24,7 @@ export const toRule = v => !rep(v) ? null : {
 export const fromRule = it => { const r = normRule(it) || { freq: 'none' }; return { r_freq: r.freq, r_interval: r.interval || 1, r_days: r.days || [], r_by: r.by || 'date', r_until: r.until || null }; };
 const stripR = v => { const o = { ...v }; Object.keys(o).forEach(k => k.startsWith('r_') && delete o[k]); return o; };
 export const REPEAT = { daily: 'Tous les jours', weekdays: 'En semaine', weekly: 'Certains jours', once: 'Une seule fois' };
-export const EXP_OUT = ['Courses', 'Logement', 'Transport', 'Loisirs', 'Santé', 'Études', 'Restaurants', 'Shopping', 'Autre'];
+export const EXP_OUT = ['Courses', 'Logement', 'Transport', 'Loisirs', 'Santé', 'Études', 'Restaurants', 'Shopping', 'Abonnements', 'Autre'];
 export const EXP_IN = ['Salaire', 'Aides', 'Bourse', 'Remboursement', 'Autre'];
 export const SUB_CATS = ['Streaming', 'Téléphone et internet', 'Logiciels', 'Sport', 'Assurance', 'Presse', 'Autre'];
 
