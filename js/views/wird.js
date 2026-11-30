@@ -38,29 +38,29 @@ export const wird = () => ({ ...DEFAULT, ...(S.get('wird') || {}) });
 const saveWird = w => S.save({ ...w, id: 'wird', kind: 'wird' });
 export const wirdStarted = () => !!S.get('wird');
 
-/** Parties de la rotation : A (Juz' 'Amma), B (à partir d'Al-Moursalât) qui s'agrandit, puis C et D
- *  (Juz' 28 et 27) dès qu'elles ont au moins 8 pages acquises (avant, elles s'ajoutent à la partie précédente). */
+/** Parties de la rotation (une par jour, au plus ~1 juz' = 20 pages) :
+ *  A = An-Nâs → An-Naba' ; B = Al-Moursalât → Al-Jinn (1re page), qui grossit à chaque demi-page apprise ;
+ *  quand une partie atteint 20 pages, la suivante (C, D…) démarre. */
+export const MAX_PAGES = 20;
+const fmtPages = n => `${String(n).replace('.', ',')} page${n > 1 ? 's' : ''}`;
 export function groups(w = wird()) {
-  const acquired = UNITS.slice(0, w.unit);
-  const zone = p => (p >= 562 ? 1 : p >= 542 ? 2 : 3);
-  const g = [
-    { key: 'A', from: 'An-Nâs', to: "An-Naba'", pages: 23, units: [] },
-    { key: 'B', from: 'Al-Moursalât', to: 'Al-Jinn (1re page)', pages: 10, units: [] },
-  ];
-  const extra = { 2: [], 3: [] };
-  acquired.forEach(u => (zone(u.page) === 1 ? g[1].units : extra[zone(u.page)]).push(u));
-  for (const z of [2, 3]) {
-    const list = extra[z];
-    if (!list.length) continue;
-    if (list.length >= 8) g.push({ key: 'CD'[z - 2], units: list, pages: 0 });
-    else g[g.length - 1].units.push(...list);
+  const g = [{ key: 'A', from: 'An-Nâs', to: "An-Naba'", pages: 23, units: [] }];
+  let cur = { key: 'B', from: 'Al-Moursalât', to: 'Al-Jinn (1re page)', pages: 10, units: [] };
+  const learned = UNITS.slice(0, w.unit).map(u => ({ ...u, size: 1 }));
+  if (+w.pace === 0.5 && w.half && UNITS[w.unit]) learned.push({ ...UNITS[w.unit], size: 0.5, half: true });
+  const letters = 'CDEFGH';
+  for (const u of learned) {
+    if (cur.pages + u.size > MAX_PAGES) { g.push(cur); cur = { key: letters[g.length - 2] || '?', from: SURAHS[u.s][0], pages: 0, units: [] }; }
+    cur.units.push(u); cur.pages += u.size;
   }
-  g.forEach((x, i) => {
-    if (i >= 2) x.from = SURAHS[x.units[0].s][0];
-    x.pages += x.units.length;
+  g.push(cur);
+  g.forEach(x => {
+    if (!x.units.length) return;
+    const last = x.units[x.units.length - 1];
+    const lastIdx = UNITS.findIndex(u => u.page === last.page && u.s === last.s);
+    const complete = !last.half && !UNITS.some((u, i) => i > lastIdx && u.s === last.s);
+    x.to = SURAHS[last.s][0] + (complete ? '' : ' (en partie)');
   });
-  // Libellé de fin de partie : dernière sourate entièrement ou partiellement acquise
-  g.forEach(x => { if (x.units.length) { const last = x.units[x.units.length - 1]; const complete = !UNITS.some((u, i) => i >= w.unit && u.s === last.s); x.to = SURAHS[last.s][0] + (complete ? '' : ' (en partie)'); } });
   return g;
 }
 
@@ -77,14 +77,14 @@ export function plan(date = today(), w = wird()) {
   return { rev, todayIdx, halfMode, half: +w.half || 0, revDone: !!log.rev, news, newDone: log.unit === 'ok', consolidation, week, prev: UNITS[w.unit - 1] || null, groups: g };
 }
 
-const groupLabel = x => `Partie ${x.key} : ${x.from} → ${x.to} (${plural(x.pages, 'page')})`;
+const groupLabel = x => `Partie ${x.key} : ${x.from} → ${x.to} (${fmtPages(x.pages)})`;
 
 /* ---------- lignes pour « À faire » / « Aujourd'hui » ---------- */
 export function wirdRows(td = today()) {
   if (!wirdStarted()) return [];
   const w = wird(), p = plan(td, w), t = w.time ? +w.time.slice(0, 2) * 60 + +w.time.slice(3) : null;
   const rows = [{ done: p.revDone, t, rank: 2.5, html: `<li class="row${p.revDone ? ' done' : ''}"><button class="check${p.revDone ? ' on' : ''}" data-action="wird-rev" aria-label="Révision faite">${icon('check', 14)}</button>
-    <a class="row-main" href="#wird"><span class="row-title">Wird · révision ${esc(p.rev.key)} : ${esc(p.rev.from)} → ${esc(p.rev.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${plural(p.rev.pages, 'page')}</span></span></a></li>` }];
+    <a class="row-main" href="#wird"><span class="row-title">Wird · révision ${esc(p.rev.key)} : ${esc(p.rev.from)} → ${esc(p.rev.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${fmtPages(p.rev.pages)}</span></span></a></li>` }];
   if (p.consolidation) rows.push({ done: !!((w.log || {})[td] || {}).conso, t, rank: 2.6, html: `<li class="row"><button class="check${((w.log || {})[td] || {}).conso ? ' on' : ''}" data-action="wird-conso" aria-label="Consolidation faite">${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · consolidation de la semaine</span><span class="row-meta"><span class="tag">Wird</span><span>${plural(p.week.length, 'portion')} à réciter, pas de nouvelle portion</span></span></a></li>` });
   else if (p.news.length || p.newDone) rows.push({ done: p.newDone, t, rank: 2.6, html: `<li class="row${p.newDone ? ' done' : ''}"><span class="ring" style="--p:${p.newDone ? 100 : 0}" aria-hidden="true"></span><a class="row-main" href="#wird"><span class="row-title">Wird · nouvelle portion : ${esc(p.newDone ? 'acquise' : p.news.map(u => u.label).join(' + '))}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.newDone ? 'Bravo, elle rejoint ta révision' : `p. ${p.news.map(u => u.page).join(', ')} · ouvre pour la méthode`}</span></span></a></li>` });
   return rows;
@@ -121,8 +121,8 @@ export function renderWird() {
       <div><button class="btn${p.revDone ? ' ghost' : ''}" data-action="wird-rev">${p.revDone ? 'Révision faite ✓' : 'Révision faite'}</button></div></section>
     ${newBlock}
     <section class="panel"><div class="panel-h"><h3>Ta rotation</h3><span class="n">une partie par jour</span></div>
-      <ul class="list">${p.groups.map((x, i) => { const isToday = i === p.todayIdx, isNext = (p.todayIdx + 1) % p.groups.length === i; return `<li class="row${isToday ? '' : ' off'}"><span class="jbadge">${x.key}</span><span class="row-main"><span class="row-title">${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta">${plural(x.pages, 'page')}${isToday ? " · aujourd'hui" : isNext ? ' · demain' : ''}</span></span></li>`; }).join('')}</ul>
-      <p class="hint">Quand le Juz' 28 (Al-Moujâdala → At-Tahrîm) puis le Juz' 27 (Adh-Dhâriyât → Al-Hadîd) auront au moins 8 pages acquises, ils deviendront des parties C et D : la rotation passera à 3 puis 4 jours.</p></section>
+      <ul class="list">${p.groups.map((x, i) => { const isToday = i === p.todayIdx, isNext = (p.todayIdx + 1) % p.groups.length === i; return `<li class="row${isToday ? '' : ' off'}"><span class="jbadge">${x.key}</span><span class="row-main"><span class="row-title">${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta">${fmtPages(x.pages)}${x.key !== 'A' && x === p.groups[p.groups.length - 1] ? ` · grossit d’une demi-page par jour jusqu’à ${MAX_PAGES}` : ''}${isToday ? " · aujourd'hui" : isNext ? ' · demain' : ''}</span></span></li>`; }).join('')}</ul>
+      <p class="hint">Chaque portion apprise entre tout de suite dans ta révision. Quand la dernière partie atteint ${MAX_PAGES} pages (environ un juz'), une nouvelle partie démarre et ta rotation gagne un jour : jamais plus d'un juz' de révision par jour.</p></section>
     <section class="panel"><div class="panel-h"><h3>Prochaines portions, dans l’ordre</h3></div><ul class="list">${UNITS.slice(w.unit, w.unit + 7).map((u, i) => `<li class="row"><span class="jbadge">${i === 0 ? "Suivante" : w.unit + i + 1}</span><span class="row-main"><span class="row-title">${esc(u.label)}</span><span class="row-meta">p. ${u.page}</span></span></li>`).join('')}</ul></section>
     <div class="toolbar"><button class="btn ghost sm" data-action="wird-settings">Réglages du programme</button></div>
     <p class="hint">Pages du Mushaf de Médine (604 pages). Si ton mushaf est différent, fie-toi au nom de la sourate.</p>`;

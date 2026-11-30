@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors connexion + réception des notifications push.
-const VERSION = 'qg-v1.8.1';
+const VERSION = 'qg-v1.8.2';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js',
   './js/app.js', './js/actions.js', './js/alerts.js', './js/config.js', './js/db.js', './js/examples.js', './js/kinds.js',
