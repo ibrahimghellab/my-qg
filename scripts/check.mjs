@@ -89,4 +89,17 @@ assert.deepEqual(ek('2026-11-30', '18:00'), ['ev:v3:2026-12-01']);
 assert.deepEqual(ek('2026-12-04', '10:00'), ['ev:v2:2026-12-05']);
 assert.deepEqual(ek('2026-11-30', '14:30'), []);
 
+// Objectifs de la semaine / du mois
+const fifa = { id: 'g1', kind: 'goal', title: 'FIFA', period: 'week', steps: ['Adam', 'Rayan', 'Yanis'], log: { 'W2026-11-30': [0] } };
+assert.equal(S.goalKey(fifa, '2026-12-03'), 'W2026-11-30');
+assert.deepEqual(S.goalProgress(fifa, '2026-12-06'), { done: 1, total: 3, left: ['Rayan', 'Yanis'] });
+assert.deepEqual(S.goalProgress(fifa, '2026-12-07'), { done: 0, total: 3, left: ['Adam', 'Rayan', 'Yanis'] }, 'nouvelle semaine = remise à zéro');
+const sport = { id: 'g2', kind: 'goal', title: 'Sport', period: 'month', target: 8, log: { 'M2026-12': 8 } };
+assert.deepEqual(S.goalProgress(sport, '2026-12-20'), { done: 8, total: 8, left: [] });
+assert.equal(S.goalPeriodEnd(sport, '2026-02-10'), '2026-02-28');
+const gk = (d, at) => S.computeDue([fifa, sport], { notif: { digest: false, review: false } }, { date: d, min: S.toMin(at) }).map(n => n.key + ' ' + n.body);
+assert.deepEqual(gk('2026-12-06', '10:00'), ['goal:g1:2026-12-06 Il te reste : Rayan, Yanis (aujourd\'hui, dernier jour de la semaine)']);
+assert.deepEqual(gk('2026-12-05', '10:00'), []);
+assert.deepEqual(gk('2027-01-28', '10:00'), ["goal:g2:2027-01-28 Encore 8 fois (d'ici la fin du mois, dans 3 jours)"]);
+
 console.log('Toutes les vérifications passent.');

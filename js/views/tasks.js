@@ -3,11 +3,12 @@
 import * as S from '../store.js';
 import { esc, icon, today, ls, fmtShort, plural } from '../util.js';
 import { addDays, diffDays, reminderDueOn, habitDueOn, dow, toMin } from '../schedule.js';
-import { taskRow, remRow, sortTasks, emptyBox, newBtn, streak, exChip, PR } from './common.js';
+import { taskRow, remRow, sortTasks, emptyBox, newBtn, streak, exChip, PR, goalRow, activeGoals } from './common.js';
+import { goalProgress } from '../schedule.js';
 import { subnav } from '../ui.js';
 import { register } from '../actions.js';
 
-export const TODO_TABS = [['taches', 'À faire'], ['taches/fait', 'Terminé'], ['quotidien', 'Habitudes'], ['quotidien/routines', 'Routines'], ['quotidien/rappels', 'Rappels'], ['quotidien/bilan', 'Bilan']];
+export const TODO_TABS = [['taches', 'À faire'], ['taches/fait', 'Terminé'], ['quotidien/objectifs', 'Objectifs'], ['quotidien', 'Habitudes'], ['quotidien/routines', 'Routines'], ['quotidien/rappels', 'Rappels'], ['quotidien/bilan', 'Bilan']];
 
 const ui = Object.assign({ cat: 'all' }, ls.get('qg-tasks-ui', {}));
 const saveUi = () => ls.set('qg-tasks-ui', { cat: ui.cat });
@@ -83,7 +84,7 @@ function renderAll() {
   let html = `<form class="quick" data-quick="today"><input id="quickTodo" placeholder="Ajouter une tâche pour aujourd'hui…" enterkeyhint="done" autocomplete="off" aria-label="Nouvelle tâche pour aujourd'hui"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
     ${cats.length ? `<div class="toolbar"><select id="catFilter" data-change="task-cat" aria-label="Catégorie"><option value="all">Toutes les catégories</option>${cats.map(c => `<option${c === ui.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>` : ''}`;
 
-  const any = ['task', 'reminder', 'habit', 'routine', 'deadline'].some(k => S.all(k).length);
+  const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal'].some(k => S.all(k).length);
   if (!any) return html + emptyBox('Rien à faire pour l’instant', 'Ajoute une tâche ci-dessus. Tes rappels, habitudes, routines et papiers à faire apparaîtront aussi ici, rangés par jour.', newBtn('task', 'Nouvelle tâche'));
 
   const late = [
@@ -101,11 +102,22 @@ function renderAll() {
   html += `<section class="panel today-panel"><div class="panel-h"><h3>Aujourd'hui</h3><span class="n">${doneN}/${totN} fait${doneN > 1 ? 's' : ''}</span></div>
     <span class="meter"><i class="good" style="width:${totN ? doneN / totN * 100 : 0}%"></i></span>
     ${todayList.length ? `<ul class="list">${todayList.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`;
+  html += goalsPanel();
   html += group('Demain', byDay(tom, tom));
   html += group('Cette semaine', byDay(addDays(tom, 1), wk));
   html += group('Plus tard', later.slice(0, 40).map(x => x.html), '', later.length);
   html += group('Sans date', nodate);
   return html;
+}
+
+/** Bloc « Objectifs » : ce qui est à faire dans la semaine ou le mois, sans date fixe. */
+export function goalsPanel() {
+  const gs = activeGoals();
+  if (!gs.length) return '';
+  const td = today();
+  const done = gs.filter(g => { const p = goalProgress(g, td); return p.done >= p.total; }).length;
+  const rows = [...gs].sort((a, b) => { const pa = goalProgress(a, td), pb = goalProgress(b, td); return (pa.done >= pa.total) - (pb.done >= pb.total); });
+  return `<section class="panel"><div class="panel-h"><h3>Objectifs de la semaine${gs.some(g => g.period === 'month') ? ' et du mois' : ''}</h3><span class="n">${done}/${gs.length}</span><a class="link" href="#quotidien/objectifs">Gérer</a></div><ul class="list">${rows.map(goalRow).join('')}</ul></section>`;
 }
 
 function renderDone() {

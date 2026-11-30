@@ -104,6 +104,19 @@ export const eventOccursOn = (ev, date) => {
   return occursOn(r, ev.date, date, ev.skip);
 };
 
+/* ---------- objectifs de la semaine / du mois ----------
+ * goal = { title, period: 'week'|'month', steps: [..] (liste à cocher) ou target: N (nombre de fois),
+ *          log: { [clé de période]: [indices cochés] | nombre } } */
+export const goalKey = (g, date) => g.period === 'month' ? 'M' + date.slice(0, 7) : 'W' + mondayOfD(date);
+export function goalProgress(g, date) {
+  const v = (g.log || {})[goalKey(g, date)];
+  if (g.steps && g.steps.length) { const set = new Set(Array.isArray(v) ? v : []); return { done: set.size, total: g.steps.length, left: g.steps.filter((_, i) => !set.has(i)) }; }
+  const total = Math.max(1, Math.round(+g.target || 1));
+  return { done: Math.min(total, +v || 0), total, left: [] };
+}
+/** Dernier jour de la période en cours (dimanche ou fin de mois). */
+export const goalPeriodEnd = (g, date) => g.period === 'month' ? addDays(addMonths(date.slice(0, 7) + '-01', 1), -1) : addDays(mondayOfD(date), 6);
+
 export function reminderDueOn(r, date) {
   if (!r.active) return false;
   const d = dow(date);
@@ -136,7 +149,7 @@ export function localNow(tz, at = new Date()) {
 }
 
 export const DEFAULT_NOTIF = {
-  digest: true, events: true, reminders: true, tasks: true, courses: true, courseLead: 15,
+  digest: true, events: true, goals: true, reminders: true, tasks: true, courses: true, courseLead: 15,
   exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true
 };
 
@@ -243,6 +256,16 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
     const steps = r.steps || [];
     const done = ((r.log || {})[date] || []).length;
     if (r.time && steps.length && done < steps.length) push(`rout:${r.id}:${date}`, toMin(r.time), r.title, `${steps.length - done} étape${steps.length - done > 1 ? 's' : ''} à faire`, '/#quotidien/routines');
+  });
+
+  if (n.goals) of('goal').forEach(g => {
+    if (g.archived) return;
+    const p = goalProgress(g, date);
+    if (p.done >= p.total) return;
+    const end = goalPeriodEnd(g, date), left = diffDays(date, end);
+    const when = g.period === 'month' ? (left === 0 ? "aujourd'hui, dernier jour du mois" : `d'ici la fin du mois, dans ${left} jours`) : "aujourd'hui, dernier jour de la semaine";
+    const what = p.left.length ? `Il te reste : ${p.left.slice(0, 3).join(', ')}${p.left.length > 3 ? '…' : ''}` : `Encore ${p.total - p.done} fois`;
+    if (left === 0 || (g.period === 'month' && left === 3)) push(`goal:${g.id}:${date}`, 10 * 60, g.title, `${what} (${when})`, '/#taches');
   });
 
   if (n.review && dow(date) === 0) push(`review:${date}`, 19 * 60, 'Bilan de la semaine', 'Prends 5 minutes pour faire le point.', '/#quotidien/bilan');

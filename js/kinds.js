@@ -53,6 +53,21 @@ export const KINDS = {
       return { ...stripR(v), rule, recur: null, anchor };
     },
   },
+  goal: {
+    label: 'objectif',
+    fields: () => [
+      { k: 'title', label: 'Objectif', required: true, full: true, placeholder: 'Ex. Une partie de FIFA contre chacun' },
+      { k: 'period', label: 'Chaque', type: 'select', options: [['week', 'Semaine (lundi → dimanche)'], ['month', 'Mois']], default: 'week' },
+      { k: 'mode', label: 'Comment le suivre', type: 'select', options: [['list', 'Une liste à cocher'], ['count', 'Un nombre de fois']], default: 'list' },
+      { k: 'steps', label: 'À cocher (une ligne par élément)', type: 'lines', full: true, placeholder: 'Adam\nRayan\nYanis', showIf: v => v.mode !== 'count', hint: 'Par exemple une ligne par personne.' },
+      { k: 'target', label: 'Combien de fois', type: 'number', step: '1', min: 1, default: 3, showIf: v => v.mode === 'count' },
+      { k: 'notes', label: 'Notes', type: 'textarea', full: true, optional: true },
+    ],
+    defaults: { period: 'week', mode: 'list', log: {} },
+    validate: v => v.mode !== 'count' && !(v.steps || []).length ? 'Ajoute au moins un élément à cocher (une ligne par élément).' : null,
+    unmap: it => ({ ...it, mode: !it.id || (it.steps && it.steps.length) ? 'list' : 'count' }),
+    map: v => ({ ...v, steps: v.mode === 'count' ? [] : v.steps, target: v.mode === 'count' ? Math.max(1, Math.round(+v.target || 1)) : null }),
+  },
   event: {
     label: 'rendez-vous',
     fields: () => [
@@ -206,7 +221,7 @@ const TITLES = {
   grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouvel examen', "Modifier l'examen"], card: ['Nouvelle fiche', 'Modifier la fiche'],
   note: ['Nouvelle note de cours', 'Modifier la note de cours'], habit: ['Nouvelle habitude', "Modifier l'habitude"], routine: ['Nouvelle routine', 'Modifier la routine'],
   deadline: ['Nouvelle échéance', "Modifier l'échéance"], subscription: ['Nouvel abonnement', "Modifier l'abonnement"], expense: ['Nouvelle opération', "Modifier l'opération"],
-  list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],
+  goal: ['Nouvel objectif', "Modifier l'objectif"], list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],
 };
 
 /** Ouvre le formulaire de création / modification d'un élément. */

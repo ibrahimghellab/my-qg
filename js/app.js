@@ -32,7 +32,7 @@ const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
   'etudes': ['course', 'Nouveau cours'], 'etudes/notes': ['grade', 'Nouvelle note'], 'etudes/examens': ['exam', 'Nouvel examen'], 'etudes/fiches': ['card', 'Nouvelle fiche'],
-  'quotidien': ['habit', 'Nouvelle habitude'], 'quotidien/routines': ['routine', 'Nouvelle routine'], 'quotidien/rappels': ['reminder', 'Nouveau rappel'],
+  'quotidien': ['habit', 'Nouvelle habitude'], 'quotidien/objectifs': ['goal', 'Nouvel objectif'], 'quotidien/routines': ['routine', 'Nouvelle routine'], 'quotidien/rappels': ['reminder', 'Nouveau rappel'],
   'papiers': ['deadline', 'Nouvelle échéance'], 'abonnements': ['subscription', 'Nouvel abonnement'], 'budget': ['expense', 'Nouvelle opération'], 'listes': ['list', 'Nouvelle liste'],
 };
 

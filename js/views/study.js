@@ -1,6 +1,6 @@
 import * as S from '../store.js';
-import { esc, icon, today, fmtShort, fmtDM, DAYS_S, WEEK_ORDER, num, plural, toast, ls, mondayOf } from '../util.js';
-import { addDays, diffDays, slotsOn } from '../schedule.js';
+import { esc, icon, today, fmtShort, fmtDM, fmtLong, fmtMonth, DAYS_S, WEEK_ORDER, num, plural, toast, ls, mondayOf, COURSE_COLOR } from '../util.js';
+import { addDays, addMonths, diffDays, slotsOn } from '../schedule.js';
 import { taskRow, sortTasks, emptyBox, newBtn, jLabel, exChip } from './common.js';
 import { courseSessions, courseOfEvent, sessionsByKey } from '../courses-sync.js';
 import { eventOccursOn } from '../schedule.js';
@@ -27,23 +27,55 @@ function overallAvg() {
 const avgClass = a => a == null ? '' : a >= 14 ? 'good' : a >= 10 ? 'mid' : 'low';
 
 /* ---------- emploi du temps ---------- */
-let weekOffset = 0;
+
+/* ---------- emploi du temps : vues jour / semaine / mois ---------- */
+const tt = Object.assign({ mode: 'semaine' }, ls.get('qg-tt', {}));
+let ttSel = today();
+/** Cours d'un jour : séances des calendriers d'emploi du temps, créneaux manuels et examens. */
+function ttEntries(date) {
+  const out = [];
+  [...sessionsByKey().values()].flat().filter(e => eventOccursOn(e, date)).forEach(e => {
+    const c = courseOfEvent(e), ev = isEvaluation(e);
+    out.push({ start: e.start, end: e.end, title: e.title, place: e.place, teacher: c?.teacher, ev, color: ev ? EVAL_COLOR : c?.color || e.color || COURSE_COLOR, href: c ? '#cours/' + c.id : '#calendrier' });
+  });
+  slotsOn(courses(), date).forEach(({ c, s }) => out.push({ start: s.start, end: s.end, title: c.title, place: s.place || c.place, teacher: c.teacher, ev: false, color: c.color || COURSE_COLOR, href: '#cours/' + c.id }));
+  S.all('exam').filter(e => e.date === date).forEach(e => { const c = e.courseId ? S.get(e.courseId) : null; out.push({ start: e.time, end: null, title: e.title, place: e.place, teacher: c?.title, ev: true, color: EVAL_COLOR, href: '#etudes/examens' }); });
+  return out.sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
+}
+const ttCard = x => `<a class="ttcard${x.ev ? ' eval' : ''}" style="--c:${esc(x.color)}" href="${esc(x.href)}">
+  <div class="tt-time"><b class="mono">${esc(x.start || '—')}</b>${x.end ? `<span class="mono">${esc(x.end)}</span>` : ''}</div>
+  <div class="tt-main"><b>${esc(x.title)}</b>${[x.place, x.teacher].filter(Boolean).length ? `<span>${esc([x.place, x.teacher].filter(Boolean).join(' · '))}</span>` : ''}${x.ev ? '<span class="tag eval">Évaluation</span>' : ''}</div></a>`;
+function ttDay(date) {
+  const list = ttEntries(date);
+  return `<section class="tt-day"><h3 class="cap">${date === today() ? "Aujourd'hui · " : ''}${esc(fmtLong(date))}</h3>
+    ${list.length ? `<div class="ttcards">${list.map(ttCard).join('')}</div>` : '<p class="empty">Pas de cours ce jour-là.</p>'}</section>`;
+}
+const dots = date => [...new Set(ttEntries(date).map(x => x.color))].slice(0, 3).map(c => `<i style="background:${esc(c)}"></i>`).join('');
+function ttView(td) {
+  const nav = (label, unit) => `<div class="weeknav"><button class="iconbtn sm" data-action="tt-shift" data-d="-1" aria-label="${unit} précédent${unit === 'Semaine' ? 'e' : ''}">${icon('chev-l', 18)}</button><span class="cap">${esc(label)}</span><button class="iconbtn sm" data-action="tt-shift" data-d="1" aria-label="${unit} suivant${unit === 'Semaine' ? 'e' : ''}">${icon('chev-r', 18)}</button>${ttSel !== td ? '<button class="link" data-action="tt-today">Aujourd\'hui</button>' : ''}</div>`;
+  if (tt.mode === 'jour') return nav(fmtShort(ttSel), 'Jour') + ttDay(ttSel);
+  if (tt.mode === 'mois') {
+    const m = ttSel.slice(0, 7), start = mondayOf(m + '-01');
+    const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+    const weeks = cells[35].slice(0, 7) === m ? 6 : 5;
+    const grid = cells.slice(0, weeks * 7).map(d => `<button class="cday${d.slice(0, 7) !== m ? ' out' : ''}${d === td ? ' today' : ''}${d === ttSel ? ' sel' : ''}" data-action="tt-sel" data-date="${d}" aria-pressed="${d === ttSel}" aria-label="${esc(fmtLong(d))}"><span class="cnum">${+d.slice(8)}</span><span class="cdots">${dots(d)}</span></button>`).join('');
+    return nav(fmtMonth(m), 'Mois') + `<div class="cal"><div class="cal-dow">${WEEK_ORDER.map(d => `<span>${DAYS_S[d]}</span>`).join('')}</div><div class="cal-grid">${grid}</div></div>` + ttDay(ttSel);
+  }
+  const monday = mondayOf(ttSel);
+  const strip = WEEK_ORDER.map((d, i) => {
+    const date = addDays(monday, i), n = ttEntries(date).length;
+    return `<button class="dchip${date === ttSel ? ' sel' : ''}${date === td ? ' today' : ''}" data-action="tt-sel" data-date="${date}" aria-pressed="${date === ttSel}" aria-label="${esc(fmtLong(date))}, ${n} cours"><small>${DAYS_S[d]}</small><b>${+date.slice(8)}</b><span class="cdots">${dots(date)}</span></button>`;
+  }).join('');
+  return nav(`Semaine du ${fmtDM(monday)}`, 'Semaine') + `<div class="daystrip">${strip}</div>` + ttDay(ttSel);
+}
+
 function renderTimetable() {
   const cs = courses();
   if (!cs.length) return emptyBox('Aucun cours', "Ajoute tes cours avec leurs créneaux de la semaine. Ils s'affichent dans ton emploi du temps et sur la page Aujourd'hui, et tu reçois une notification avant chaque cours.", newBtn('course', 'Ajouter un cours'));
   const td = today();
-  const monday = addDays(mondayOf(td), weekOffset * 7);
-  let html = `<div class="weeknav"><button class="iconbtn sm" data-action="week" data-d="-1" aria-label="Semaine précédente">${icon('chev-l', 18)}</button><span>Semaine du ${esc(fmtDM(monday))}</span><button class="iconbtn sm" data-action="week" data-d="1" aria-label="Semaine suivante">${icon('chev-r', 18)}</button>${weekOffset ? '<button class="link" data-action="week" data-d="0">Cette semaine</button>' : ''}</div>`;
-  html += `<div class="week"><div class="week-grid">${WEEK_ORDER.map((d, i) => {
-    const date = addDays(monday, i);
-    const sl = slotsOn(cs, date);
-    const sess = [...sessionsByKey().values()].flat().filter(e => eventOccursOn(e, date)).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
-    const ex = S.all('exam').filter(e => e.date === date);
-    return `<div class="wcol${date === td ? ' today' : ''}"><h4>${DAYS_S[d]} ${+date.slice(8)}</h4>
-      ${ex.map(e => `<a class="wblock exam" href="#etudes/examens"><span class="mono">${esc(e.time || 'Examen')}</span><b>${esc(e.title)}</b></a>`).join('')}
-      ${sess.map(e => { const c = courseOfEvent(e), ev = isEvaluation(e); return `<a class="wblock${ev ? ' exam' : ''}" style="--c:${esc(ev ? EVAL_COLOR : c?.color || e.color || 'var(--accent)')}" href="${c ? '#cours/' + esc(c.id) : '#calendrier'}"><span class="mono">${esc(e.start || '')}${e.end ? '–' + esc(e.end) : ''}</span><b>${esc(e.title)}</b>${e.place ? `<span class="wplace">${esc(e.place)}</span>` : ''}</a>`; }).join('')}
-      ${sl.map(({ c, s }) => `<a class="wblock" style="--c:${esc(c.color)}" href="#cours/${esc(c.id)}"><span class="mono">${esc(s.start)}–${esc(s.end)}</span><b>${esc(c.title)}</b>${(s.place || c.place) ? `<span class="wplace">${esc(s.place || c.place)}</span>` : ''}</a>`).join('')}</div>`;
-  }).join('')}</div></div>`;
+  let html = `<div class="toolbar"><div class="seg" role="group" aria-label="Affichage">${[['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois']].map(([m, l]) => `<button data-action="tt-mode" data-m="${m}" aria-pressed="${tt.mode === m}">${l}</button>`).join('')}</div></div>`;
+  html += ttView(td);
+  html += `<h3 class="section-h">Mes matières</h3>`;
   html += `<div class="cards">${cs.map(c => {
     const a = courseAvg(c.id);
     const hw = S.all('task').filter(t => t.courseId === c.id && !t.done).length;
@@ -235,7 +267,10 @@ export function renderStudy(sub) {
 }
 
 register({
-  'week': el => { const d = +el.dataset.d; weekOffset = d === 0 ? 0 : weekOffset + d; },
+  'tt-mode': el => { tt.mode = el.dataset.m; ls.set('qg-tt', tt); },
+  'tt-sel': el => { ttSel = el.dataset.date; },
+  'tt-today': () => { ttSel = today(); },
+  'tt-shift': el => { const d = +el.dataset.d; ttSel = tt.mode === 'jour' ? addDays(ttSel, d) : tt.mode === 'mois' ? addMonths(ttSel.slice(0, 7) + '-01', d) : addDays(ttSel, 7 * d); },
   'rev-flip': () => { if (rev) rev.show = !rev.show; },
   'rev-answer': async el => {
     if (!rev) return;

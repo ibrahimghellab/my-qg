@@ -1,7 +1,7 @@
 // Briques d'affichage partagées entre les écrans.
 import * as S from '../store.js';
 import { esc, icon, today, nowMin, fmtDM, fmtShort, DAYS_S, WEEK_ORDER, toast, haptic, plural } from '../util.js';
-import { addDays, toMin, diffDays, nextAfter, reminderDueOn, habitDueOn, nextOccurrence, normRule, nextRuleDate, dow } from '../schedule.js';
+import { addDays, toMin, diffDays, nextAfter, reminderDueOn, habitDueOn, nextOccurrence, normRule, nextRuleDate, dow, goalKey, goalProgress, goalPeriodEnd } from '../schedule.js';
 import { register } from '../actions.js';
 import { editItem, KINDS, REPEAT } from '../kinds.js';
 import { showSubEvent } from './calendars.js';
@@ -98,6 +98,25 @@ export function slotRow(c, s, date) {
 export const emptyBox = (title, text, acts = '') => `<div class="welcome"><h3>${esc(title)}</h3><p>${esc(text)}</p>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
 export const newBtn = (kind, label, preset) => `<button class="btn" data-action="new" data-kind="${kind}"${preset ? ` data-preset="${esc(JSON.stringify(preset))}"` : ''}>${icon('plus', 18)}${esc(label)}</button>`;
 
+/* ---------- objectifs de la semaine / du mois ---------- */
+const openGoals = new Set();
+function pruneLog(log, keep = 60) { const keys = Object.keys(log).sort(); keys.slice(0, Math.max(0, keys.length - keep)).forEach(k => delete log[k]); return log; }
+export function goalRow(g) {
+  const td = today(), p = goalProgress(g, td), full = p.done >= p.total, open = openGoals.has(g.id);
+  const left = diffDays(td, goalPeriodEnd(g, td));
+  const when = g.period === 'month' ? `ce mois-ci · ${left === 0 ? 'dernier jour' : `encore ${left} j`}` : `cette semaine · ${left === 0 ? 'dernier jour' : `encore ${left} j`}`;
+  const isList = g.steps && g.steps.length;
+  const log = (g.log || {})[goalKey(g, td)];
+  const set = new Set(Array.isArray(log) ? log : []);
+  return `<li class="row${full ? ' done' : ''}"><span class="ring" style="--p:${p.done / p.total * 100}" aria-hidden="true"></span>
+    <button class="row-main" data-action="goal-open" data-id="${esc(g.id)}" aria-expanded="${open}"><span class="row-title">${esc(g.title)}</span>
+      <span class="row-meta"><span class="tag">Objectif</span><span class="mono">${p.done}/${p.total}</span><span>${esc(when)}</span>${exChip(g)}</span></button>
+    ${isList ? `<span class="chev${open ? ' up' : ''}">${icon('chev-r', 16)}</span>` : `<span class="counter"><button class="iconbtn sm" data-action="goal-inc" data-id="${esc(g.id)}" data-d="-1" aria-label="Retirer une fois"${p.done ? '' : ' disabled'}>−</button><button class="iconbtn sm plus" data-action="goal-inc" data-id="${esc(g.id)}" data-d="1" aria-label="Ajouter une fois">+1</button></span>`}</li>
+    ${isList && open ? `<li class="substeps"><ul class="list">${g.steps.map((s, i) => `<li class="row${set.has(i) ? ' done' : ''}"><button class="check${set.has(i) ? ' on' : ''}" data-action="goal-step" data-id="${esc(g.id)}" data-i="${i}" aria-label="${esc(s)}">${icon('check', 14)}</button><span class="row-main"><span class="row-title">${esc(s)}</span></span></li>`).join('')}
+      <li class="row"><button class="link" data-action="edit" data-id="${esc(g.id)}">Modifier la liste</button></li></ul></li>` : ''}`;
+}
+export const activeGoals = () => S.all('goal').filter(g => !g.archived).sort((a, b) => (a.period === b.period ? 0 : a.period === 'week' ? -1 : 1) || (a.createdAt || 0) - (b.createdAt || 0));
+
 /* ---------- habitudes ---------- */
 export function streak(h, from = today()) {
   const log = h.log || {};
@@ -164,6 +183,24 @@ register({
     const log = { ...(h.log || {}) };
     if (log[d]) delete log[d]; else log[d] = 1;
     await S.save({ ...h, log: prune(log) });
+  },
+  'goal-open': el => { const id = el.dataset.id; const g = S.get(id); if (g && !(g.steps && g.steps.length)) return editItem('goal', g); openGoals.has(id) ? openGoals.delete(id) : openGoals.add(id); },
+  'goal-step': async el => {
+    const g = S.get(el.dataset.id); if (!g) return; haptic();
+    const k = goalKey(g, today()), i = +el.dataset.i, log = { ...(g.log || {}) };
+    const cur = new Set(Array.isArray(log[k]) ? log[k] : []);
+    cur.has(i) ? cur.delete(i) : cur.add(i);
+    log[k] = [...cur];
+    await S.save({ ...g, log: pruneLog(log) });
+    if (cur.size === g.steps.length) toast(`${g.title} : objectif atteint`);
+  },
+  'goal-inc': async el => {
+    const g = S.get(el.dataset.id); if (!g) return; haptic();
+    const k = goalKey(g, today()), log = { ...(g.log || {}) };
+    const total = Math.max(1, Math.round(+g.target || 1));
+    log[k] = Math.max(0, Math.min(total, (+log[k] || 0) + +el.dataset.d));
+    await S.save({ ...g, log: pruneLog(log) });
+    if (log[k] === total && +el.dataset.d > 0) toast(`${g.title} : objectif atteint`);
   },
   'routine-step': async el => {
     const r = S.get(el.dataset.id); if (!r) return; haptic();

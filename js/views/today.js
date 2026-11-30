@@ -4,7 +4,7 @@ import { addDays, diffDays, reminderDueOn, habitDueOn, slotsOn, nextOccurrence }
 import { taskRow, remRow, slotRow, sortTasks, jLabel, streak, exChip } from './common.js';
 import { register } from '../actions.js';
 import { agendaList } from './calendar.js';
-import { todayEntries, todayProgress } from './tasks.js';
+import { todayEntries, todayProgress, goalsPanel } from './tasks.js';
 import { newOffers } from './offers.js';
 import { eventOccursOn } from '../schedule.js';
 
@@ -50,6 +50,9 @@ export function renderToday() {
   panels.push(`<section class="panel today-panel"><div class="panel-h"><h3>À faire aujourd'hui</h3><span class="n">${dn}/${tn} fait${dn > 1 ? 's' : ''}</span><a class="link" href="#taches">Tout voir</a></div>
     <span class="meter"><i class="good" style="width:${tn ? dn / tn * 100 : 0}%"></i></span>
     ${todo.length ? `<ul class="list">${todo.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`);
+
+  const gp = goalsPanel();
+  if (gp) panels.push(gp);
 
   const agenda = agendaList(td, { tasks: false });
   if (agenda) panels.push(`<section class="panel"><div class="panel-h"><h3>Agenda</h3><a class="link" href="#calendrier">Calendrier</a></div>${agenda}</section>`);

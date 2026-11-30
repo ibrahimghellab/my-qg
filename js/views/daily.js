@@ -1,7 +1,8 @@
 import * as S from '../store.js';
 import { esc, icon, today, fmtDM, DAYS_1, DAYS_S, WEEK_ORDER, isoWeek, mondayOf, plural, toast } from '../util.js';
-import { addDays, habitDueOn, reminderDueOn, dow } from '../schedule.js';
-import { remRow, emptyBox, newBtn, streak, rate, exChip } from './common.js';
+import { addDays, addMonths, habitDueOn, reminderDueOn, dow } from '../schedule.js';
+import { remRow, emptyBox, newBtn, streak, rate, exChip, goalRow, activeGoals } from './common.js';
+import { goalKey, goalProgress } from '../schedule.js';
 import { subnav, openForm } from '../ui.js';
 import { register } from '../actions.js';
 
@@ -82,9 +83,27 @@ function renderReview() {
 }
 const reviewBody = r => `<dl class="review-dl">${r.wins ? `<dt>Ce qui a marché</dt><dd class="pre">${esc(r.wins)}</dd>` : ''}${r.blocks ? `<dt>Ce qui a coincé</dt><dd class="pre">${esc(r.blocks)}</dd>` : ''}${r.next ? `<dt>Priorités de la semaine suivante</dt><dd class="pre">${esc(r.next)}</dd>` : ''}${r.mood ? `<dt>Ressenti</dt><dd>${'●'.repeat(+r.mood)}${'○'.repeat(5 - +r.mood)}</dd>` : ''}</dl>`;
 
+function renderGoals() {
+  const gs = S.all('goal').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  let html = `<div class="toolbar">${newBtn('goal', 'Nouvel objectif')}</div>`;
+  if (!gs.length) return html + emptyBox('Aucun objectif', 'Un objectif, c’est quelque chose à faire dans la semaine ou dans le mois, sans jour fixe. Par exemple « une partie de FIFA contre chacun » (une case par personne), ou « sport 3 fois par semaine » (un compteur). Il se remet à zéro au début de chaque période, et tu reçois un rappel le dernier jour s’il en reste.');
+  const td = today();
+  // historique : 8 dernières périodes
+  const hist = g => {
+    const out = [];
+    for (let i = 7; i >= 0; i--) {
+      const d = g.period === 'month' ? addMonths(td.slice(0, 7) + '-01', -i) : addDays(td, -7 * i);
+      const p = goalProgress(g, d);
+      out.push(`<span class="hcell${p.done >= p.total ? ' ok' : p.done ? ' part' : ''}${i === 0 ? ' now' : ''}" title="${p.done}/${p.total}"></span>`);
+    }
+    return `<div class="goal-hist" aria-label="Historique des ${g.period === 'month' ? 'mois' : 'semaines'}">${out.join('')}</div>`;
+  };
+  return html + `<section class="panel"><ul class="list">${activeGoals().map(g => goalRow(g) + `<li class="row hist-row"><span class="muted small">${g.period === 'month' ? '8 derniers mois' : '8 dernières semaines'}</span>${hist(g)}<button class="link" data-action="edit" data-id="${esc(g.id)}">Modifier</button></li>`).join('')}</ul></section>`;
+}
+
 export function renderDaily(sub) {
   const key = sub ? 'quotidien/' + sub : 'quotidien';
-  const body = sub === 'routines' ? renderRoutines() : sub === 'rappels' ? renderReminders() : sub === 'bilan' ? renderReview() : renderHabits();
+  const body = sub === 'objectifs' ? renderGoals() : sub === 'routines' ? renderRoutines() : sub === 'rappels' ? renderReminders() : sub === 'bilan' ? renderReview() : renderHabits();
   return subnav(TABS, key) + body;
 }
 

@@ -288,6 +288,40 @@ a.stat:active { transform: scale(.98); }
 .cdots i { width: 6px; height: 6px; border-radius: 50%; }
 .time.ev { color: var(--ink); font-size: 13px; width: 66px; }
 
+/* ---------- emploi du temps : jour / semaine / mois ---------- */
+.daystrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dchip { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 7px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+.dchip small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.dchip b { font: 700 18px var(--f-display); }
+.dchip.today b { color: var(--accent); }
+.dchip.sel { background: var(--ink); border-color: var(--ink); }
+.dchip.sel small, .dchip.sel b { color: var(--bg); }
+.tt-day { display: flex; flex-direction: column; gap: 10px; }
+.tt-day h3 { font-size: 18px; }
+.ttcards { display: flex; flex-direction: column; gap: 10px; }
+.ttcard { display: flex; gap: 14px; align-items: stretch; padding: 14px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--c); text-decoration: none; color: var(--ink); }
+.ttcard.eval { background: color-mix(in srgb, #E0457B 9%, var(--surface)); }
+.tt-time { display: flex; flex-direction: column; justify-content: space-between; min-width: 52px; }
+.tt-time b { font-size: 17px; }
+.tt-time span { font-size: 13px; color: var(--muted); }
+.tt-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tt-main b { font-size: 16.5px; font-weight: 600; overflow-wrap: anywhere; }
+.tt-main span { font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+.tt-main .tag { align-self: flex-start; }
+.section-h { font-size: 18px; margin-top: 8px; }
+
+/* ---------- objectifs ---------- */
+.counter { display: flex; gap: 6px; flex: none; }
+.counter .iconbtn { font: 600 15px var(--f-body); width: auto; min-width: 36px; padding: 0 10px; }
+.counter .plus { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.counter .iconbtn:disabled { opacity: .4; }
+.hist-row { border-top: 0 !important; padding-top: 0; gap: 10px; flex-wrap: wrap; }
+.goal-hist { display: flex; gap: 4px; margin-right: auto; }
+.hcell { width: 16px; height: 16px; border-radius: 4px; background: var(--surface-2); }
+.hcell.part { background: color-mix(in srgb, var(--ok) 40%, var(--surface-2)); }
+.hcell.ok { background: var(--ok); }
+.hcell.now { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 /* ---------- offres Complétude ---------- */
 .offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
 .offer { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
