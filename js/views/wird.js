@@ -77,6 +77,19 @@ export function plan(date = today(), w = wird()) {
   return { rev, todayIdx, halfMode, half: +w.half || 0, revDone: !!log.rev, news, newDone: log.unit === 'ok', consolidation, week, prev: UNITS[w.unit - 1] || null, groups: g };
 }
 
+/** Habitude « … wird … » existante : elle est suivie ici, plus affichée à part. */
+export const wirdHabit = () => S.all('habit').find(x => /wird/i.test(x.title || ''));
+/** Jours d'affilée avec la révision faite (aujourd'hui ne casse pas la série tant qu'il n'est pas fini). */
+export function wirdStreak(w = wird()) {
+  const days = new Set(Object.entries(w.log || {}).filter(([, l]) => l && l.rev).map(([d]) => d));
+  Object.keys((wirdHabit() || {}).log || {}).forEach(d => days.add(d));
+  let d = today(), n = 0;
+  if (!days.has(d)) d = addDays(d, -1);
+  while (days.has(d) && n < 3650) { n++; d = addDays(d, -1); }
+  return { n, today: days.has(today()) };
+}
+const streakTxt = s => s.n ? `${s.n} jour${s.n > 1 ? 's' : ''} d'affilée` : 'Commence ta série aujourd’hui';
+
 const groupLabel = x => `Partie ${x.key} : ${x.from} → ${x.to} (${fmtPages(x.pages)})`;
 
 /* ---------- lignes pour « À faire » / « Aujourd'hui » ---------- */
@@ -84,7 +97,7 @@ export function wirdRows(td = today()) {
   if (!wirdStarted()) return [];
   const w = wird(), p = plan(td, w), t = w.time ? +w.time.slice(0, 2) * 60 + +w.time.slice(3) : null;
   const rows = [{ done: p.revDone, t, rank: 2.5, html: `<li class="row${p.revDone ? ' done' : ''}"><button class="check${p.revDone ? ' on' : ''}" data-action="wird-rev" aria-label="Révision faite">${icon('check', 14)}</button>
-    <a class="row-main" href="#wird"><span class="row-title">Wird · révision ${esc(p.rev.key)} : ${esc(p.rev.from)} → ${esc(p.rev.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${fmtPages(p.rev.pages)}</span></span></a></li>` }];
+    <a class="row-main" href="#wird"><span class="row-title">Wird · révision ${esc(p.rev.key)} : ${esc(p.rev.from)} → ${esc(p.rev.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${fmtPages(p.rev.pages)}</span>${(() => { const s = wirdStreak(w); return s.n ? `<span class="streak">${streakTxt(s)}</span>` : ''; })()}</span></a></li>` }];
   if (p.consolidation) rows.push({ done: !!((w.log || {})[td] || {}).conso, t, rank: 2.6, html: `<li class="row"><button class="check${((w.log || {})[td] || {}).conso ? ' on' : ''}" data-action="wird-conso" aria-label="Consolidation faite">${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · consolidation de la semaine</span><span class="row-meta"><span class="tag">Wird</span><span>${plural(p.week.length, 'portion')} à réciter, pas de nouvelle portion</span></span></a></li>` });
   else if (p.news.length || p.newDone) rows.push({ done: p.newDone, t, rank: 2.6, html: `<li class="row${p.newDone ? ' done' : ''}"><span class="ring" style="--p:${p.newDone ? 100 : 0}" aria-hidden="true"></span><a class="row-main" href="#wird"><span class="row-title">Wird · nouvelle portion : ${esc(p.newDone ? 'acquise' : p.news.map(u => u.label).join(' + '))}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.newDone ? 'Bravo, elle rejoint ta révision' : `p. ${p.news.map(u => u.page).join(', ')} · ouvre pour la méthode`}</span></span></a></li>` });
   return rows;
@@ -113,6 +126,7 @@ export function renderWird() {
       <div class="acts"><button class="btn ok" data-action="wird-new" data-r="ok">Acquise</button><button class="btn ghost" data-action="wird-new" data-r="again">À reprendre demain</button></div>`}</section>`
     : `<section class="panel"><p class="empty">Tu as tout réactivé jusqu'à Adh-Dhâriyât. Continue la rotation chaque jour pour garder tout solide.</p></section>`;
   return subnav(TODO_TABS, 'wird') + `
+    <div class="stat-row"><div class="stat"><b class="mono">${wirdStreak(w).n}</b><span>jour${wirdStreak(w).n > 1 ? 's' : ''} d'affilée</span></div><div class="stat"><b class="mono">${w.unit}/${UNITS.length}</b><span>pages réactivées</span></div></div>
     <div class="avg-hero"><span class="eyebrow">Progression jusqu'à Adh-Dhâriyât</span><b class="mono">${pct} %</b><span class="muted">${plural(w.unit, 'portion')} réactivée${w.unit > 1 ? 's' : ''} sur ${UNITS.length} · ${left ? `fin estimée vers le ${esc(fmtShort(end))} à ce rythme` : 'terminé'}</span></div>
     <span class="meter big"><i class="good" style="width:${pct}%"></i></span>
     <section class="panel"><div class="panel-h"><h3>Révision du jour</h3><button class="link" data-action="wird-swap">Changer de partie</button></div>
@@ -133,7 +147,7 @@ const markHabit = async () => {
   const h = S.all('habit').find(x => /wird/i.test(x.title || ''));
   if (h && !(h.log || {})[today()]) await S.save({ ...h, log: { ...(h.log || {}), [today()]: 1 } });
 };
-const setLog = (w, patch) => ({ ...w, log: Object.fromEntries(Object.entries({ ...(w.log || {}), [today()]: { ...((w.log || {})[today()] || {}), ...patch } }).sort().slice(-90)) });
+const setLog = (w, patch) => ({ ...w, log: Object.fromEntries(Object.entries({ ...(w.log || {}), [today()]: { ...((w.log || {})[today()] || {}), ...patch } }).sort().slice(-400)) });
 
 register({
   'wird-start': async el => { await saveWird({ ...DEFAULT, nextGroup: +el.dataset.g, createdAt: Date.now() }); toast('Programme lancé'); },

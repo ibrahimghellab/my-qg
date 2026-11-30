@@ -7,10 +7,12 @@ import { subnav, openForm } from '../ui.js';
 import { register } from '../actions.js';
 
 import { TODO_TABS as TABS } from './tasks.js';
+import { wirdStarted, wirdHabit } from './wird.js';
 
 function renderHabits() {
-  const hs = S.all('habit').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  let html = `<div class="toolbar">${newBtn('habit', 'Nouvelle habitude')}</div>`;
+  const hidden = wirdStarted() ? wirdHabit()?.id : null;
+  const hs = S.all('habit').filter(h => h.id !== hidden).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  let html = `<div class="toolbar">${newBtn('habit', 'Nouvelle habitude')}</div>${hidden ? `<p class="hint">« ${esc(wirdHabit().title)} » est suivi dans l'onglet <a href="#wird">Wird</a>, avec ta série de jours d'affilée.</p>` : ''}`;
   if (!hs.length) return html + emptyBox('Aucune habitude', 'Lecture, sport, méditation, boire assez d’eau… Coche chaque jour ce que tu as fait et regarde ta série grandir. Tu peux choisir les jours concernés et une heure de rappel.');
   const td = today();
   const days = Array.from({ length: 7 }, (_, i) => addDays(td, i - 6));

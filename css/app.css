@@ -311,6 +311,7 @@ a.stat:active { transform: scale(.98); }
 .section-h { font-size: 18px; margin-top: 8px; }
 
 /* ---------- wird ---------- */
+.streak { color: var(--ok); font-weight: 600; }
 .big-portion { margin: 0; font: 600 17px/1.45 var(--f-body); }
 
 /* ---------- objectifs ---------- */

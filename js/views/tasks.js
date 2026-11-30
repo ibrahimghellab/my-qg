@@ -5,7 +5,7 @@ import { esc, icon, today, ls, fmtShort, plural } from '../util.js';
 import { addDays, diffDays, reminderDueOn, habitDueOn, dow, toMin } from '../schedule.js';
 import { taskRow, remRow, sortTasks, emptyBox, newBtn, streak, exChip, PR, goalRow, activeGoals } from './common.js';
 import { goalProgress } from '../schedule.js';
-import { wirdRows } from './wird.js';
+import { wirdRows, wirdStarted, wirdHabit } from './wird.js';
 import { subnav } from '../ui.js';
 import { register } from '../actions.js';
 
@@ -58,7 +58,8 @@ export function todayEntries({ withLate = false, respectCat = false } = {}) {
   S.all('task').filter(t => !t.due && t.done && (t.doneAt || '').slice(0, 10) === td && okCat(t)).forEach(t => add(true, null, taskRow(t), 4));
   S.all('deadline').filter(d => d.date === td && !d.done).forEach(d => add(false, null, deadlineRow(d), 4));
   S.all('exam').filter(e => e.date === td).forEach(e => add(false, toMin(e.time), examRow(e), 1));
-  S.all('habit').filter(h => habitDueOn(h, td)).forEach(h => add(!!(h.log || {})[td], toMin(h.time), habitRow(h, td), 6));
+  const hiddenHabit = wirdStarted() ? wirdHabit()?.id : null;
+  S.all('habit').filter(h => h.id !== hiddenHabit && habitDueOn(h, td)).forEach(h => add(!!(h.log || {})[td], toMin(h.time), habitRow(h, td), 6));
   const cards = S.all('card').filter(k => !k.due || k.due <= td).length;
   if (cards) add(false, null, linkRow('#reviser/all', 'book', `Réviser ${plural(cards, 'fiche')}`, 'Fiches de révision'), 7);
   if (dow(td) === 0 && !S.get(`review-${isoWeekId(td)}`)) add(false, 19 * 60, linkRow('#quotidien/bilan', 'leaf', 'Faire le bilan de la semaine', '5 minutes pour faire le point'), 8);
