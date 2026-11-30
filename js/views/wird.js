@@ -33,7 +33,7 @@ export const UNITS = (() => {
 })();
 
 /* ---------- état ---------- */
-const DEFAULT = { id: 'wird', kind: 'wird', unit: 0, nextGroup: 0, pace: 1, consolidationDay: 5, time: null, log: {} };
+const DEFAULT = { id: 'wird', kind: 'wird', unit: 0, half: 0, nextGroup: 0, pace: 0.5, consolidationDay: 5, time: null, log: {} };
 export const wird = () => ({ ...DEFAULT, ...(S.get('wird') || {}) });
 const saveWird = w => S.save({ ...w, id: 'wird', kind: 'wird' });
 export const wirdStarted = () => !!S.get('wird');
@@ -70,9 +70,11 @@ export function plan(date = today(), w = wird()) {
   const n = g.length, todayIdx = log.rev ? (w.nextGroup - 1 + n) % n : w.nextGroup % n;
   const rev = g[todayIdx];
   const consolidation = dow(date) === +w.consolidationDay;
-  const news = consolidation ? [] : UNITS.slice(w.unit, w.unit + (log.unit === 'ok' ? 0 : Math.max(1, +w.pace || 1)));
+  const halfMode = +w.pace === 0.5;
+  const base = consolidation ? [] : UNITS.slice(w.unit, w.unit + (log.unit === 'ok' ? 0 : halfMode ? 1 : Math.max(1, +w.pace || 1)));
+  const news = halfMode ? base.map(u => ({ ...u, label: `${u.label} · ${w.half ? '2e moitié, puis la page entière' : '1re moitié (haut de la page)'}` })) : base;
   const week = UNITS.slice(Math.max(0, w.unit - 6), w.unit);
-  return { rev, todayIdx, revDone: !!log.rev, news, newDone: log.unit === 'ok', consolidation, week, prev: UNITS[w.unit - 1] || null, groups: g };
+  return { rev, todayIdx, halfMode, half: +w.half || 0, revDone: !!log.rev, news, newDone: log.unit === 'ok', consolidation, week, prev: UNITS[w.unit - 1] || null, groups: g };
 }
 
 const groupLabel = x => `Partie ${x.key} : ${x.from} → ${x.to} (${plural(x.pages, 'page')})`;
@@ -97,17 +99,17 @@ export function renderWird() {
     <div class="acts"><button class="btn" data-action="wird-start" data-g="0">A : An-Nâs → An-Naba'</button><button class="btn ghost" data-action="wird-start" data-g="1">B : Al-Moursalât → Al-Jinn</button></div></div>`;
   const td = today(), w = wird(), p = plan(td, w);
   const left = UNITS.length - w.unit;
-  const perWeek = 6 * Math.max(1, +w.pace || 1);
-  const end = left ? addDays(td, Math.ceil(left / perWeek * 7)) : td;
+  const perWeek = (+w.consolidationDay >= 0 ? 6 : 7) * (+w.pace || 1);
+  const end = left ? addDays(td, Math.ceil((left - (+w.pace === 0.5 && w.half ? 0.5 : 0)) / perWeek * 7)) : td;
   const pct = Math.round(w.unit / UNITS.length * 100);
   const newBlock = p.consolidation
     ? `<section class="panel"><div class="panel-h"><h3>Vendredi : consolidation</h3></div><p class="empty">Pas de nouvelle portion aujourd'hui. Récite de mémoire les portions acquises cette semaine, et reprends celles qui accrochent.</p>
       ${p.week.length ? `<ul class="list">${p.week.map(u => `<li class="row"><span class="jbadge">p. ${u.page}</span><span class="row-main"><span class="row-title">${esc(u.label)}</span></span></li>`).join('')}</ul>` : ''}
       <div><button class="btn${((w.log || {})[td] || {}).conso ? ' ghost' : ''}" data-action="wird-conso">${((w.log || {})[td] || {}).conso ? 'Consolidation faite ✓' : 'Consolidation faite'}</button></div></section>`
     : left ? `<section class="panel"><div class="panel-h"><h3>Nouvelle portion</h3><span class="n">${w.unit + 1}/${UNITS.length}</span></div>
-      ${p.newDone ? `<p class="empty">Acquise aujourd'hui, bravo. Elle fait maintenant partie de ta révision. La suivante demain : <b>${esc(UNITS[w.unit]?.label || '')}</b>.</p><div><button class="link" data-action="wird-undo">Annuler</button></div>`
+      ${p.newDone ? `<p class="empty">${p.halfMode && p.half ? `1re moitié acquise aujourd'hui, bravo. Demain : la 2e moitié de <b>${esc(UNITS[w.unit]?.label || '')}</b>, puis la page entière.` : `Acquise aujourd'hui, bravo. Elle fait maintenant partie de ta révision. La suivante : <b>${esc(UNITS[w.unit]?.label || '')}</b>.`}</p><div><button class="link" data-action="wird-undo">Annuler</button></div>`
         : `<p class="big-portion">${p.news.map(u => `${esc(u.label)} <span class="muted">(p. ${u.page})</span>`).join('<br>')}</p>
-      <ol class="steps"><li>Lis la portion <b>5 fois</b> en regardant, à voix basse, en soignant le tajwîd.</li><li>Récite-la <b>3 fois sans regarder</b>. Corrige chaque erreur sur le mushaf.</li>${p.prev ? `<li>Relie-la à la portion d'hier : récite <b>${esc(p.prev.label)}</b> puis la nouvelle, d'une traite.</li>` : ''}<li>Récite-la dans une prière de la journée (sunna, witr…).</li></ol>
+      <ol class="steps">${p.halfMode && p.half ? '<li>Révise d’abord la 1re moitié d’hier, de mémoire.</li>' : ''}<li>Lis la portion <b>5 fois</b> en regardant, à voix basse, en soignant le tajwîd.</li><li>Récite-la <b>3 fois sans regarder</b>. Corrige chaque erreur sur le mushaf.</li>${p.halfMode && p.half ? '<li>Récite ensuite <b>la page entière</b> d’une traite, 2 fois.</li>' : ''}${p.prev && !(p.halfMode && p.half) ? `<li>Relie-la à la portion précédente : récite <b>${esc(p.prev.label)}</b> puis la nouvelle, d'une traite.</li>` : ''}<li>Récite-la dans une prière de la journée (sunna, witr…).</li></ol>
       <div class="acts"><button class="btn ok" data-action="wird-new" data-r="ok">Acquise</button><button class="btn ghost" data-action="wird-new" data-r="again">À reprendre demain</button></div>`}</section>`
     : `<section class="panel"><p class="empty">Tu as tout réactivé jusqu'à Adh-Dhâriyât. Continue la rotation chaque jour pour garder tout solide.</p></section>`;
   return subnav(TODO_TABS, 'wird') + `
@@ -144,11 +146,15 @@ register({
   },
   'wird-new': async el => {
     let w = wird(); haptic();
-    if (el.dataset.r === 'ok') { const k = Math.max(1, +w.pace || 1); w = setLog(w, { unit: 'ok', from: w.unit }); w.unit = Math.min(UNITS.length, w.unit + k); toast('Portion acquise, elle rejoint ta révision'); }
+    if (el.dataset.r === 'ok') {
+      w = setLog(w, { unit: 'ok', from: w.unit, fromHalf: +w.half || 0 });
+      if (+w.pace === 0.5 && !w.half) { w.half = 1; toast('1re moitié acquise. Demain : la 2e moitié et la page entière.'); }
+      else { w.unit = Math.min(UNITS.length, w.unit + Math.max(1, +w.pace || 1)); w.half = 0; toast('Page acquise, elle rejoint ta révision'); }
+    }
     else { w = setLog(w, { unit: 'again' }); toast('On la reprend demain'); }
     await saveWird(w);
   },
-  'wird-undo': async () => { let w = wird(); const l = (w.log || {})[today()] || {}; if (l.unit === 'ok') { w.unit = l.from ?? Math.max(0, w.unit - 1); w = setLog(w, { unit: null }); await saveWird(w); } },
+  'wird-undo': async () => { let w = wird(); const l = (w.log || {})[today()] || {}; if (l.unit === 'ok') { w.unit = l.from ?? Math.max(0, w.unit - 1); w.half = l.fromHalf ?? 0; w = setLog(w, { unit: null }); await saveWird(w); } },
   'wird-conso': async () => { let w = wird(); const d = !!((w.log || {})[today()] || {}).conso; await saveWird(setLog(w, { conso: !d })); },
   'wird-swap': async () => { const w = wird(), n = groups(w).length; await saveWird({ ...w, nextGroup: (w.nextGroup + 1) % n }); },
   'wird-settings': () => {
@@ -157,12 +163,12 @@ register({
       title: 'Réglages du wird',
       values: { pace: String(w.pace || 1), consolidationDay: String(w.consolidationDay), time: w.time, unit: String(w.unit) },
       fields: [
-        { k: 'pace', label: 'Nouvelles portions par jour', type: 'select', options: [['1', '1 page (rythme normal)'], ['2', '2 pages (vacances)']], full: true },
+        { k: 'pace', label: 'Nouvelles portions par jour', type: 'select', options: [['0.5', 'Une demi-page (recommandé pour reprendre)'], ['1', '1 page'], ['2', '2 pages (vacances)']], full: true },
         { k: 'consolidationDay', label: 'Jour de consolidation (sans nouvelle portion)', type: 'select', full: true, options: [['5', 'Vendredi'], ['6', 'Samedi'], ['0', 'Dimanche'], ['-1', 'Aucun']] },
         { k: 'time', label: 'Me le rappeler à', type: 'time', optional: true, hint: 'Notification si la révision du jour n’est pas cochée.' },
         { k: 'unit', label: 'Où j’en suis (prochaine portion à réactiver)', type: 'select', full: true, options: UNITS.map((u, i) => [String(i), `${u.label} (p. ${u.page})`]).concat([[String(UNITS.length), 'Tout est réactivé']]) },
       ],
-      onSubmit: async v => { await saveWird({ ...w, pace: +v.pace, consolidationDay: +v.consolidationDay, time: v.time || null, unit: +v.unit }); toast('Réglages enregistrés'); },
+      onSubmit: async v => { await saveWird({ ...w, half: +v.pace === 0.5 && +v.unit === w.unit ? (w.half || 0) : 0, pace: +v.pace, consolidationDay: +v.consolidationDay, time: v.time || null, unit: +v.unit }); toast('Réglages enregistrés'); },
     });
   },
 });
