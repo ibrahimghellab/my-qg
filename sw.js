@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors connexion + réception des notifications push.
-const VERSION = 'qg-v1.10.0';
+const VERSION = 'qg-v1.10.1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css',
   './js/app.js', './js/actions.js', './js/alerts.js', './js/config.js', './js/db.js', './js/examples.js', './js/kinds.js',
@@ -21,12 +21,18 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
-      return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
-  );
+  const fromCache = () => caches.match(e.request, { ignoreSearch: true }).then(r => r || (e.request.mode === 'navigate' ? caches.match('./index.html') : undefined));
+  const net = fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(e.request, copy)); }
+    return res;
+  });
+  // Réseau d'abord ; s'il ne répond pas en 6 s (ou s'il échoue), la copie hors connexion prend le relais.
+  e.respondWith(new Promise(resolve => {
+    let done = false;
+    const finish = r => { if (!done && r) { done = true; resolve(r); } };
+    const t = setTimeout(() => fromCache().then(finish), 6000);
+    net.then(r => { clearTimeout(t); finish(r); }).catch(() => { clearTimeout(t); fromCache().then(r => finish(r || Response.error())); });
+  }));
 });
 
 self.addEventListener('push', e => {

@@ -17,7 +17,30 @@
 <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
-<script>window.QG_VERSION = '1.10.0';</script>
+<script>window.QG_VERSION = '1.10.1';
+(function () {
+  var bootErr = null;
+  function repair() {
+    var p = [];
+    try { if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) {}
+    try { if (window.caches) p.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+    Promise.all(p).catch(function () {}).then(function () { location.reload(); });
+  }
+  function fail() {
+    if (window.QG_BOOTED) return;
+    var auto = false;
+    try { auto = !sessionStorage.getItem('qg-repaired'); if (auto) sessionStorage.setItem('qg-repaired', '1'); } catch (e) {}
+    if (auto) return repair();
+    var v = document.getElementById('view'); if (!v) return;
+    var msg = (bootErr || 'Le démarrage a pris trop de temps.').replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; });
+    v.innerHTML = '<div class="welcome"><h3>L’appli n’a pas pu démarrer</h3><p>' + msg + '</p><p class="hint">Tes données ne sont pas perdues : elles sont sur ton compte. Envoie une capture de cet écran si le problème revient.</p><div class="acts"><button class="btn" id="qgRepair">Réparer et relancer</button></div></div>';
+    document.getElementById('qgRepair').onclick = repair;
+  }
+  window.addEventListener('error', function (e) { if (!window.QG_BOOTED) { bootErr = 'Erreur : ' + (e.message || 'script introuvable') + (e.filename ? ' (' + e.filename.split('/').pop() + ')' : ''); } }, true);
+  window.addEventListener('unhandledrejection', function (e) { if (!window.QG_BOOTED) bootErr = 'Erreur : ' + ((e.reason && e.reason.message) || e.reason); });
+  setTimeout(fail, 8000);
+})();
+</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">

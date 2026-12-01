@@ -87,6 +87,7 @@ function doRender() {
     default: html = renderMoreRoute(r.base, r.arg);
   }
   v.innerHTML = html;
+  if (!window.QG_BOOTED) { window.QG_BOOTED = true; try { sessionStorage.removeItem('qg-repaired'); } catch {} }
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch {} } }
   if (r.full === 'etudes/focus') mountFocus();
   if (r.base === 'offres') mountOffersMap();
