@@ -14,6 +14,7 @@ import { renderCalendars, autoRefresh } from './views/calendars.js';
 import { renderOffers, mountOffersMap } from './views/offers.js';
 import { syncCourses } from './courses-sync.js';
 import { renderWird } from './views/wird.js';
+import { renderHealth } from './views/health.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
 import './views/common.js';
@@ -29,7 +30,7 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Offres Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Offres Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé' };
 const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches', wird: 'taches' };
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
@@ -80,6 +81,7 @@ function doRender() {
     case 'calendriers': html = renderCalendars(); break;
     case 'offres': html = renderOffers(); break;
     case 'wird': html = renderWird(); break;
+    case 'sante': html = renderHealth(r.arg); break;
     case 'etudes': html = renderStudy(r.arg); break;
     case 'cours': html = renderCourse(r.arg); break;
     case 'reviser': html = renderReview(r.arg || 'all'); break;
@@ -144,6 +146,7 @@ document.addEventListener('submit', async e => {
   if (!title) return;
   inp.value = '';
   const q = f.dataset.quick;
+  if (q === 'weight') { await actions['quick-weight'](title); return; }
   if (q === 'list') {
     const l = S.get(f.dataset.id);
     if (l) await S.save({ ...l, entries: [...(l.entries || []), { t: title, d: false }] });

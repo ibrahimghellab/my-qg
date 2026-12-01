@@ -7,6 +7,7 @@ import { agendaList } from './calendar.js';
 import { todayEntries, todayProgress, goalsPanel } from './tasks.js';
 import { newOffers } from './offers.js';
 import { eventOccursOn } from '../schedule.js';
+import { healthPanel } from './health.js';
 
 export function renderToday() {
   const td = today(), h = new Date().getHours();
@@ -53,6 +54,8 @@ export function renderToday() {
 
   const gp = goalsPanel();
   if (gp) panels.push(gp);
+  const hp = healthPanel();
+  if (hp) panels.push(hp);
 
   const agenda = agendaList(td, { tasks: false });
   if (agenda) panels.push(`<section class="panel"><div class="panel-h"><h3>Agenda</h3><a class="link" href="#calendrier">Calendrier</a></div>${agenda}</section>`);

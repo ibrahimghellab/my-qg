@@ -1,0 +1,357 @@
+// Santé : calories des repas (photo analysée par Gemini, description ou saisie), sport, poids et objectif.
+import * as S from '../store.js';
+import { esc, icon, today, fmtLong, fmtShort, fmtDM, num, plural, toast, haptic } from '../util.js';
+import { addDays, diffDays } from '../schedule.js';
+import { register } from '../actions.js';
+import { openForm, openSheet, closeSheet, subnav } from '../ui.js';
+
+/* ---------- constantes ---------- */
+export const MEALS = [['petitdej', 'Petit-déjeuner'], ['dejeuner', 'Déjeuner'], ['collation', 'Collation'], ['diner', 'Dîner']];
+const MEAL_L = Object.fromEntries(MEALS);
+const mealNow = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? 'petitdej' : h < 15 ? 'dejeuner' : h < 18 ? 'collation' : 'diner'; };
+// Dépense en METs (Compendium of Physical Activities), pour une intensité « normale ».
+export const SPORTS = {
+  foot: ['Foot', 7], muscu: ['Musculation', 5], course: ['Course à pied', 9.8], marche: ['Marche rapide', 4.3], velo: ['Vélo', 7.5],
+  natation: ['Natation', 7], basket: ['Basket', 6.5], boxe: ['Boxe / sport de combat', 9], tennis: ['Tennis / padel', 7],
+  hiit: ['HIIT / cardio', 8], escalade: ['Escalade', 8], autre: ['Autre', 5],
+};
+const INTENS = { leger: ['Tranquille', 0.75], normal: ['Normale', 1], intense: ['Intense', 1.25] };
+const ACTIVITY = [['1.2', 'Assis la plupart du temps (cours, bureau)'], ['1.35', 'Je marche pas mal dans la journée'], ['1.55', 'Debout / travail physique']];
+const RATES = [['0', 'Garder mon poids'], ['0.25', 'Perdre doucement (−0,25 kg/sem.)'], ['0.5', 'Perdre (−0,5 kg/sem.)'], ['0.75', 'Perdre vite (−0,75 kg/sem.)'], ['-0.25', 'Prendre du poids (+0,25 kg/sem.)']];
+
+/* ---------- calculs ---------- */
+export const profile = () => S.get('health-profile');
+const weights = () => S.all('weight').filter(w => w.date && +w.kg > 0).sort((a, b) => a.date.localeCompare(b.date));
+/** Moyenne lissée (exponentielle, 10 %/jour) : gomme l'eau, le sel, le transit. */
+function trend(ws = weights()) {
+  const out = []; let t = null, prev = null;
+  for (const w of ws) {
+    if (t == null) t = +w.kg;
+    else { const days = Math.max(1, diffDays(prev, w.date)); t = t + (1 - Math.pow(0.9, days)) * (+w.kg - t); }
+    prev = w.date; out.push({ date: w.date, kg: +w.kg, t, id: w.id });
+  }
+  return out;
+}
+export const currentKg = () => { const tr = trend(); return tr.length ? tr[tr.length - 1].t : +(profile()?.startKg) || 0; };
+function age(p) { return p?.birthYear ? new Date().getFullYear() - +p.birthYear : 25; }
+export function targets(p = profile()) {
+  if (!p || !p.heightCm || !p.sex) return null;
+  const kg = currentKg(); if (!kg) return null;
+  const bmr = 10 * kg + 6.25 * +p.heightCm - 5 * age(p) + (p.sex === 'f' ? -161 : 5);
+  const tdee = bmr * (+p.activity || 1.2);
+  const deficit = (+p.rate || 0) * 7700 / 7;
+  const floor = p.sex === 'f' ? 1200 : 1500;
+  const target = Math.max(floor, Math.round((tdee - deficit) / 10) * 10);
+  return { kg, bmr: Math.round(bmr), tdee: Math.round(tdee), deficit: Math.round(deficit), target, floored: target > tdee - deficit + 5, protein: Math.round(kg * 1.6) };
+}
+/** Calories du sport en plus de la dépense de repos (déjà comptée) : (MET − 1) × kg × heures. */
+export function workoutKcal(w, kg = currentKg() || 70) {
+  const met = (SPORTS[w.sport] || SPORTS.autre)[1] * (INTENS[w.intensity] || INTENS.normal)[1];
+  return Math.round(Math.max(0, met - 1) * kg * (+w.minutes || 0) / 60);
+}
+const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
+export function dayTotals(d) {
+  const meals = S.all('meal').filter(m => m.date === d);
+  const wos = S.all('workout').filter(w => w.date === d);
+  return { meals, wos, kcal: sum(meals, 'kcal'), protein: sum(meals, 'protein'), carbs: sum(meals, 'carbs'), fat: sum(meals, 'fat'), sport: sum(wos, 'kcal') };
+}
+
+/* ---------- vues ---------- */
+const TABS = [['sante', 'Journal'], ['sante/poids', 'Poids'], ['sante/profil', 'Objectif']];
+let day = null;
+
+export function renderHealth(arg) {
+  const tab = arg ? `sante/${arg}` : 'sante';
+  const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>${subnav(TABS, tab)}`;
+  if (arg === 'poids') return head + renderWeight();
+  if (arg === 'profil') return head + renderProfile();
+  return head + renderJournal();
+}
+
+function renderJournal() {
+  const td = today();
+  day = day || td;
+  const t = targets(), d = dayTotals(day);
+  const budget = t ? t.target + d.sport : 0, left = budget - d.kcal;
+  const pct = budget ? Math.min(100, d.kcal / budget * 100) : 0;
+  let html = `<div class="dnav"><button class="iconbtn" data-action="h-day" data-d="-1" aria-label="Jour précédent">${icon('chev-l', 18)}</button>
+    <b>${day === td ? "Aujourd'hui" : day === addDays(td, -1) ? 'Hier' : esc(fmtLong(day))}</b>
+    <button class="iconbtn" data-action="h-day" data-d="1" aria-label="Jour suivant"${day >= td ? ' disabled' : ''}>${icon('chev-r', 18)}</button></div>`;
+
+  if (!t) html += `<div class="banner">${icon('flame', 20)}<div><b>Règle ton objectif pour savoir combien manger.</b><span>Taille, âge, poids : 30 secondes.</span></div><a class="btn sm" href="#sante/profil">Régler</a></div>`;
+
+  html += `<section class="panel kcal-hero"><div class="kh-main">
+      <span class="eyebrow">${t ? (left >= 0 ? 'Reste' : 'Dépassé de') : 'Mangé'}</span>
+      <b class="mono">${num(t ? Math.abs(left) : d.kcal, 0)}<small> kcal</small></b></div>
+      ${t ? `<span class="meter big"><i class="${left < 0 ? 'low' : pct > 90 ? 'mid' : 'good'}" style="width:${pct}%"></i></span>` : ''}
+      <div class="stat-row">
+        <div class="stat"><b class="mono">${num(d.kcal, 0)}</b><span>mangées</span></div>
+        <div class="stat"><b class="mono">${num(d.sport, 0)}</b><span>brûlées au sport</span></div>
+        ${t ? `<div class="stat"><b class="mono">${num(t.target, 0)}</b><span>objectif du jour</span></div>` : ''}
+      </div>
+      <p class="macros"><span><b>${num(d.protein, 0)}</b>${t ? ` / ${t.protein}` : ''} g protéines</span><span><b>${num(d.carbs, 0)}</b> g glucides</span><span><b>${num(d.fat, 0)}</b> g lipides</span></p>
+    </section>
+    <div class="h-acts">
+      <label class="btn">${icon('camera', 18)}Photo du repas<input type="file" accept="image/*" data-change="h-photo" hidden></label>
+      <button class="btn ghost" data-action="h-describe">Décrire</button>
+      <button class="btn ghost" data-action="h-manual">Saisir</button>
+      <button class="btn ghost" data-action="h-sport">${icon('flame', 16)}Sport</button>
+    </div>`;
+
+  const byType = MEALS.map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);
+  html += `<section class="panel"><div class="panel-h"><h3>Repas</h3><span class="n">${num(d.kcal, 0)} kcal</span></div>
+    ${byType.length ? byType.map(([l, arr]) => `<h4 class="group-h">${esc(l)}<span class="mono">${num(sum(arr, 'kcal'), 0)}</span></h4><ul class="list">${arr.map(m => `<li class="row"><button class="row-main" data-action="h-meal" data-id="${esc(m.id)}"><span class="row-title">${esc(m.title)}</span>
+      <span class="row-meta">${(m.items || []).map(i => esc(i.name)).slice(0, 4).join(', ')}${m.source === 'photo' ? ' · <span class="tag">photo</span>' : ''}</span></button><span class="amount mono">${num(m.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul>`).join('')
+      : '<p class="empty">Aucun repas noté. Prends ton plat en photo : Gemini estime les calories, tu corriges si besoin.</p>'}</section>`;
+
+  if (d.wos.length) html += `<section class="panel"><div class="panel-h"><h3>Sport</h3><span class="n">${num(d.sport, 0)} kcal</span></div><ul class="list">${d.wos.map(w => `<li class="row"><button class="row-main" data-action="h-sport" data-id="${esc(w.id)}"><span class="row-title">${esc((SPORTS[w.sport] || SPORTS.autre)[0])}${w.note ? ' · ' + esc(w.note) : ''}</span><span class="row-meta">${w.minutes} min · ${esc((INTENS[w.intensity] || INTENS.normal)[0].toLowerCase())}</span></button><span class="amount mono good">−${num(w.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul></section>`;
+
+  // Semaine : moyenne mangée vs objectif
+  const days7 = [...Array(7)].map((_, i) => addDays(day, i - 6)).map(x => ({ x, ...dayTotals(x) })).filter(x => x.meals.length);
+  if (t && days7.length >= 2) {
+    const avg = days7.reduce((a, x) => a + x.kcal - x.sport, 0) / days7.length;
+    html += `<section class="panel"><div class="panel-h"><h3>Sur 7 jours</h3></div><p class="muted">En moyenne ${num(avg, 0)} kcal nettes par jour (repas − sport) sur ${plural(days7.length, 'jour')} noté${days7.length > 1 ? 's' : ''}, pour un objectif de ${num(t.target, 0)}. ${avg <= t.target ? 'Tu es dans les clous.' : `Environ ${num(avg - t.target, 0)} kcal de trop par jour.`}</p></section>`;
+  }
+  return html;
+}
+
+function chart(tr) {
+  const pts = tr.filter(p => diffDays(p.date, today()) <= 90);
+  if (pts.length < 2) return '';
+  const W = 320, H = 140, P = 8;
+  const t0 = pts[0].date, span = Math.max(1, diffDays(t0, pts[pts.length - 1].date));
+  const vals = pts.flatMap(p => [p.kg, p.t]), goal = +(profile()?.goalKg) || null;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (goal && goal >= lo - 3 && goal <= hi + 3) { lo = Math.min(lo, goal); hi = Math.max(hi, goal); }
+  lo -= 0.5; hi += 0.5;
+  const X = d => P + diffDays(t0, d) / span * (W - 2 * P), Y = v => P + (hi - v) / (hi - lo) * (H - 2 * P);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.date).toFixed(1)} ${Y(p.t).toFixed(1)}`).join('');
+  return `<figure class="wchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution du poids sur 90 jours">
+      ${goal && goal >= lo && goal <= hi ? `<line x1="${P}" x2="${W - P}" y1="${Y(goal)}" y2="${Y(goal)}" class="wc-goal"/>` : ''}
+      ${pts.map(p => `<circle cx="${X(p.date).toFixed(1)}" cy="${Y(p.kg).toFixed(1)}" r="3" class="wc-dot"><title>${esc(fmtDM(p.date))} : ${num(p.kg)} kg</title></circle>`).join('')}
+      <path d="${line}" class="wc-trend"/></svg>
+    <figcaption><span class="lg"><i class="lg-dot"></i>Pesées</span><span class="lg"><i class="lg-line"></i>Tendance</span>${goal ? `<span class="lg"><i class="lg-goal"></i>Objectif ${num(goal)} kg</span>` : ''}<span class="spacer"></span><span class="mono muted">${num(hi - 0.5)}–${num(lo + 0.5)} kg</span></figcaption></figure>`;
+}
+
+function renderWeight() {
+  const tr = trend(), p = profile();
+  let html = `<form class="quick" data-quick="weight"><input id="quickWeight" type="text" inputmode="decimal" placeholder="Ton poids ce matin (kg)…" enterkeyhint="done" autocomplete="off" aria-label="Poids du jour en kg"><button class="btn" aria-label="Enregistrer">${icon('plus', 18)}</button></form>`;
+  if (!tr.length) return html + `<section class="panel"><p class="empty">Pèse-toi le matin, à jeun, après être passé aux toilettes, idéalement chaque jour ou presque. Le poids varie de ±1 kg d'un jour à l'autre (eau, sel) : l'appli calcule une tendance lissée, c'est elle qui compte.</p></section>`;
+  const last = tr[tr.length - 1];
+  const at = days => { const ref = [...tr].reverse().find(x => diffDays(x.date, last.date) >= days); return ref ? last.t - ref.t : null; };
+  const d7 = at(7), d30 = at(30);
+  const ref21 = [...tr].reverse().find(x => diffDays(x.date, last.date) >= 14);
+  const perWeek = ref21 ? (last.t - ref21.t) / diffDays(ref21.date, last.date) * 7 : null;
+  const goal = +(p?.goalKg) || null;
+  let eta = '';
+  if (goal && perWeek && Math.sign(goal - last.t) === Math.sign(perWeek) && Math.abs(goal - last.t) > 0.2) {
+    const weeks = (goal - last.t) / perWeek;
+    if (weeks < 260) eta = `À ce rythme, ${num(goal)} kg vers le ${fmtShort(addDays(today(), Math.round(weeks * 7)))}.`;
+  } else if (goal && Math.abs(goal - last.t) <= 0.2) eta = 'Objectif atteint 🎉';
+  const sgn = v => v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v))} kg`;
+  html += `<section class="panel"><div class="stat-row">
+      <div class="stat"><b class="mono">${num(last.t)}</b><span>kg (tendance)</span></div>
+      <div class="stat"><b class="mono">${sgn(d7)}</b><span>en 7 jours</span></div>
+      <div class="stat"><b class="mono">${sgn(d30)}</b><span>en 30 jours</span></div>
+      ${goal ? `<div class="stat"><b class="mono">${sgn(goal - last.t)}</b><span>jusqu'à l'objectif</span></div>` : ''}
+    </div>${eta ? `<p class="muted">${esc(eta)}</p>` : ''}${chart(tr)}
+    <details class="explain"><summary>Pourquoi une tendance ?</summary><ul><li>Ton poids sur la balance bouge de ±1 kg d'un jour à l'autre à cause de l'eau, du sel et de la digestion, pas de la graisse.</li><li>La <b>tendance</b> lisse ces variations : c'est elle qui montre si tu perds vraiment. Ne t'inquiète pas d'une pesée isolée.</li><li>1 kg de graisse ≈ 7 700 kcal : perdre 0,5 kg par semaine demande environ 550 kcal de moins par jour.</li></ul></details></section>`;
+  html += `<section class="panel"><div class="panel-h"><h3>Pesées</h3><span class="n">${tr.length}</span></div><ul class="list">${[...tr].reverse().slice(0, 30).map(x => `<li class="row"><button class="row-main" data-action="h-weight" data-id="${esc(x.id)}"><span class="row-title">${esc(fmtLong(x.date))}</span><span class="row-meta">tendance ${num(x.t)} kg</span></button><span class="amount mono">${num(x.kg)}<small> kg</small></span></li>`).join('')}</ul></section>`;
+  return html;
+}
+
+function renderProfile() {
+  const p = profile(), t = targets();
+  let html = `<section class="panel"><div class="panel-h"><h3>Mon objectif</h3></div>`;
+  if (!p) return html + `<p class="muted">Indique ta taille, ton âge, ton poids et ce que tu veux (perdre, garder, prendre) : l'appli calcule combien manger par jour.</p><div class="acts"><button class="btn" data-action="h-profile">Régler mon objectif</button></div></section>`;
+  const rate = RATES.find(r => +r[0] === +p.rate)?.[1] || '';
+  html += `<p>${esc(rate)}${p.goalKg ? ` · objectif ${num(p.goalKg)} kg` : ''}</p>`;
+  if (t) html += `<div class="stat-row"><div class="stat"><b class="mono">${num(t.target, 0)}</b><span>kcal par jour</span></div><div class="stat"><b class="mono">${t.protein}</b><span>g de protéines</span></div></div>
+    <details class="explain" open><summary>D'où vient ce chiffre ?</summary><ul>
+      <li><b>Métabolisme de base</b> : ${num(t.bmr, 0)} kcal. Ce que ton corps brûle au repos (formule de Mifflin-St Jeor, avec ${num(t.kg)} kg, ${esc(p.heightCm)} cm, ${age(p)} ans).</li>
+      <li><b>Dépense d'une journée sans sport</b> : ${num(t.tdee, 0)} kcal (× ${String(p.activity).replace('.', ',')} selon ton activité).</li>
+      ${t.deficit ? `<li><b>${t.deficit > 0 ? 'Déficit' : 'Surplus'}</b> : ${num(Math.abs(t.deficit), 0)} kcal par jour pour ${t.deficit > 0 ? 'perdre' : 'prendre'} ${num(Math.abs(+p.rate), 2)} kg par semaine (1 kg ≈ 7 700 kcal).</li>` : ''}
+      ${t.floored ? '<li>L\'objectif est relevé au minimum conseillé : descendre plus bas est difficile à tenir et fait perdre du muscle.</li>' : ''}
+      <li><b>Sport</b> : les calories brûlées s'ajoutent à ce que tu peux manger ce jour-là.</li>
+      <li><b>Protéines</b> : 1,6 g par kg pour garder ton muscle pendant que tu perds du gras.</li>
+      <li>Ce sont des estimations (±10 %) : si au bout de 3 semaines la tendance ne bouge pas comme prévu, baisse ou monte l'objectif de 100–200 kcal.</li></ul></details>`;
+  else html += `<p class="muted">Ajoute une pesée (onglet Poids) pour calculer ton objectif.</p>`;
+  return html + `<div class="acts"><button class="btn ghost" data-action="h-profile">Modifier</button></div></section>`;
+}
+
+/* ---------- photo -> JPEG réduit ---------- */
+function shrink(file, max = 1024) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      resolve({ data: c.toDataURL('image/jpeg', 0.8), url });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible')); };
+    img.src = url;
+  });
+}
+async function analyze(body) {
+  if (!S.supa || !S.session) throw new Error('Connecte-toi (Plus > Réglages) pour analyser les photos.');
+  const { data, error } = await S.supa.functions.invoke('food', { body });
+  if (error) { let m = 'L’analyse ne répond pas, réessaie.'; try { const j = await error.context?.json(); if (j?.error) m = j.error; } catch {} throw new Error(m); }
+  return data;
+}
+
+/* ---------- éditeur de repas (après analyse, saisie, modification) ---------- */
+const CONF = { haute: 'Estimation fiable', moyenne: 'Estimation moyenne', basse: 'Estimation incertaine' };
+function mealEditor({ meal = null, result = null, photo = null, text = '' } = {}) {
+  const m = meal || { date: day || today(), mealType: mealNow(), title: result?.title || '', items: result?.items?.length ? result.items : [{ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }], source: photo ? 'photo' : result ? 'texte' : 'manuel' };
+  let items = m.items.map(i => ({ ...i, base: { ...i } }));
+  const row = (i, k) => `<div class="mi-row" data-i="${k}"><input class="mi-name" value="${esc(i.name)}" placeholder="Aliment" aria-label="Aliment"><label class="mi-num"><input class="mi-g" inputmode="decimal" value="${i.grams || ''}" aria-label="Grammes"><span>g</span></label><label class="mi-num"><input class="mi-k" inputmode="decimal" value="${i.kcal || ''}" aria-label="Calories"><span>kcal</span></label><button type="button" class="iconbtn sm" data-m="rm" aria-label="Retirer">${icon('x', 14)}</button></div>`;
+  const sheet = openSheet(`<form class="form meal-form" novalidate><h2>${meal ? 'Modifier le repas' : 'Ajouter le repas'}</h2>
+    ${photo ? `<img class="meal-photo" src="${photo}" alt="">` : ''}
+    ${result ? `<p class="muted">${esc(CONF[result.confidence] || '')}${result.note ? ' · ' + esc(result.note) : ''}</p>` : ''}
+    <div class="fields">
+      <div class="field full"><label for="mTitle">Nom</label><input id="mTitle" value="${esc(m.title)}" placeholder="Ex. Poulet curry et riz"></div>
+      <div class="field"><label for="mType">Repas</label><select id="mType">${MEALS.map(([k, l]) => `<option value="${k}"${k === m.mealType ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label for="mDate">Date</label><input id="mDate" type="date" value="${esc(m.date)}"></div>
+    </div>
+    <div class="mi-list"></div>
+    <div class="mi-foot"><button type="button" class="btn sm ghost" data-m="add">${icon('plus', 14)}Ajouter un aliment</button><span class="spacer"></span><b class="mono" id="mTotal"></b></div>
+    ${photo || result ? `<div class="field full"><label for="mHint">Corriger l'estimation <span class="opt">(optionnel)</span></label><div class="quick-in"><input id="mHint" value="${esc(text)}" placeholder="Ex. 300 g de riz, sans sauce"><button type="button" class="btn sm" data-m="redo">Recalculer</button></div></div>` : ''}
+    <p class="hint">Changer les grammes recalcule les calories de l'aliment.</p>
+    <p class="err" hidden></p>
+    <div class="sheet-foot">${meal ? '<button type="button" class="btn danger" data-m="del">Supprimer</button>' : ''}<span class="spacer"></span><button type="button" class="btn ghost" data-m="cancel">Annuler</button><button class="btn" type="submit">Enregistrer</button></div></form>`, { onClose: () => { if (photo) URL.revokeObjectURL(photo); } });
+  const form = sheet.querySelector('form'), list = form.querySelector('.mi-list');
+  const draw = () => { list.innerHTML = items.map(row).join(''); total(); };
+  const total = () => { form.querySelector('#mTotal').textContent = `${num(items.reduce((a, i) => a + (+i.kcal || 0), 0), 0)} kcal`; };
+  draw();
+  list.addEventListener('input', e => {
+    const r = e.target.closest('[data-i]'); if (!r) return;
+    const it = items[+r.dataset.i], v = +String(e.target.value).replace(',', '.') || 0;
+    if (e.target.classList.contains('mi-name')) it.name = e.target.value;
+    if (e.target.classList.contains('mi-k')) { it.kcal = v; it.base = { ...it }; }
+    if (e.target.classList.contains('mi-g')) {
+      const b = it.base; it.grams = v;
+      if (b && b.grams > 0) { const k = v / b.grams; ['kcal', 'protein', 'carbs', 'fat'].forEach(x => { it[x] = Math.round((+b[x] || 0) * k); }); r.querySelector('.mi-k').value = it.kcal || ''; }
+    }
+    total();
+  });
+  form.addEventListener('click', async e => {
+    const b = e.target.closest('[data-m]'); if (!b) return;
+    const a = b.dataset.m;
+    if (a === 'cancel') closeSheet();
+    if (a === 'add') { items.push({ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0, base: null }); draw(); list.querySelector('.mi-row:last-child .mi-name').focus(); }
+    if (a === 'rm') { items.splice(+b.closest('[data-i]').dataset.i, 1); draw(); }
+    if (a === 'del') { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer'; return; } await S.remove(meal.id); closeSheet(); toast('Repas supprimé'); }
+    if (a === 'redo') {
+      const hint = form.querySelector('#mHint').value.trim();
+      b.disabled = true; b.textContent = 'Analyse…';
+      try {
+        const r = await analyze({ image: sheet._img || undefined, text: hint || (!sheet._img ? form.querySelector('#mTitle').value : '') });
+        items = r.items.map(i => ({ ...i, base: { ...i } }));
+        if (!form.querySelector('#mTitle').value || result) form.querySelector('#mTitle').value = r.title;
+        draw();
+      } catch (err) { toast(err.message); }
+      b.disabled = false; b.textContent = 'Recalculer';
+    }
+  });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const clean = items.filter(i => i.name.trim() || +i.kcal).map(({ base, ...i }) => ({ ...i, name: i.name.trim() || 'Aliment' }));
+    if (!clean.length) { const er = form.querySelector('.err'); er.textContent = 'Ajoute au moins un aliment.'; er.hidden = false; return; }
+    const title = form.querySelector('#mTitle').value.trim() || clean.map(i => i.name).slice(0, 2).join(', ');
+    await S.save({ ...(meal || {}), kind: 'meal', source: m.source, title, mealType: form.querySelector('#mType').value, date: form.querySelector('#mDate').value || today(), items: clean,
+      kcal: sum(clean, 'kcal'), protein: sum(clean, 'protein'), carbs: sum(clean, 'carbs'), fat: sum(clean, 'fat') });
+    haptic(); closeSheet(); toast('Repas enregistré');
+  });
+  return sheet;
+}
+
+function loadingSheet(msg, photo) {
+  return openSheet(`<h2>${esc(msg)}</h2>${photo ? `<img class="meal-photo" src="${photo}" alt="">` : ''}<p class="muted">Quelques secondes…</p><span class="meter"><i class="loading-bar"></i></span>`);
+}
+
+/* ---------- actions ---------- */
+register({
+  'h-day': el => { const td = today(); const n = addDays(day || td, +el.dataset.d); day = n > td ? td : n; },
+  'h-photo': async input => {
+    const f = input.files && input.files[0]; input.value = '';
+    if (!f) return;
+    let img;
+    try { img = await shrink(f); } catch (e) { toast(e.message); return; }
+    loadingSheet('Analyse du plat', img.url);
+    try {
+      const r = await analyze({ image: img.data });
+      const s = mealEditor({ result: r, photo: img.url });
+      s._img = img.data;
+    } catch (e) { closeSheet(); URL.revokeObjectURL(img.url); toast(e.message); }
+  },
+  'h-describe': () => {
+    openForm({ title: 'Décrire un repas', fields: [{ k: 'text', label: 'Ce que tu as mangé', type: 'textarea', required: true, full: true, placeholder: 'Ex. Un grec frites avec un coca, ou 2 œufs, 2 tartines de beurre et un café au lait' }],
+      submitLabel: 'Estimer', onSubmit: async v => {
+        const r = await analyze({ text: v.text });
+        setTimeout(() => mealEditor({ result: r, text: '' }), 0);
+      } });
+  },
+  'h-manual': () => mealEditor(),
+  'h-meal': el => { const m = S.get(el.dataset.id); if (m) mealEditor({ meal: m }); },
+  'h-sport': el => {
+    const w = el.dataset.id ? S.get(el.dataset.id) : null;
+    openForm({ title: w ? 'Modifier la séance' : 'Séance de sport',
+      fields: [
+        { k: 'sport', label: 'Sport', type: 'select', options: Object.entries(SPORTS).map(([k, [l]]) => [k, l]), default: 'foot' },
+        { k: 'minutes', label: 'Durée (minutes)', type: 'number', min: 1, step: '1', required: true, default: 60 },
+        { k: 'intensity', label: 'Intensité', type: 'select', options: Object.entries(INTENS).map(([k, [l]]) => [k, l]), default: 'normal' },
+        { k: 'date', label: 'Date', type: 'date', default: day || today() },
+        { k: 'note', label: 'Note', optional: true, full: true, placeholder: 'Ex. Five avec les potes' },
+      ],
+      values: w || {}, submitLabel: w ? 'Enregistrer' : 'Ajouter',
+      onDelete: w ? async () => { await S.remove(w.id); toast('Séance supprimée'); } : null,
+      onSubmit: async v => {
+        const it = { ...(w || {}), kind: 'workout', ...v, date: v.date || today() };
+        it.kcal = workoutKcal(it);
+        await S.save(it); toast(`≈ ${it.kcal} kcal brûlées`);
+      } });
+  },
+  'h-weight': el => {
+    const w = S.get(el.dataset.id); if (!w) return;
+    openForm({ title: 'Modifier la pesée', fields: [{ k: 'kg', label: 'Poids (kg)', type: 'number', step: '0.1', min: 20, required: true }, { k: 'date', label: 'Date', type: 'date' }],
+      values: w, onDelete: async () => { await S.remove(w.id); }, onSubmit: async v => { await S.save({ ...w, ...v }); } });
+  },
+  'h-profile': () => {
+    const p = profile() || {};
+    openForm({ title: 'Mon objectif',
+      fields: [
+        { k: 'sex', label: 'Sexe (pour la formule)', type: 'select', options: [['', 'Choisir…'], ['h', 'Homme'], ['f', 'Femme']], required: true },
+        { k: 'birthYear', label: 'Année de naissance', type: 'number', min: 1940, step: '1', required: true },
+        { k: 'heightCm', label: 'Taille (cm)', type: 'number', min: 120, step: '1', required: true },
+        { k: 'startKg', label: 'Poids actuel (kg)', type: 'number', step: '0.1', min: 30, required: !weights().length, optional: !!weights().length, hint: weights().length ? 'Déjà connu par tes pesées : laisse vide.' : '' },
+        { k: 'activity', label: 'Activité hors sport', type: 'select', options: ACTIVITY, default: '1.2', full: true, hint: 'Le sport se note à part : ne le compte pas ici.' },
+        { k: 'rate', label: 'Ce que je veux', type: 'select', options: RATES, default: '0.5', full: true },
+        { k: 'goalKg', label: 'Poids visé (kg)', type: 'number', step: '0.1', min: 30, optional: true },
+      ],
+      values: { ...p, activity: p.activity != null ? String(p.activity) : undefined, rate: p.rate != null ? String(p.rate) : undefined },
+      onSubmit: async v => {
+        if (!v.sex) return 'Choisis le sexe : la formule n’est pas la même.';
+        await S.save({ ...p, id: 'health-profile', kind: 'healthprofile', ...v, activity: +v.activity, rate: +v.rate });
+        if (v.startKg && !weights().length) await S.save({ kind: 'weight', kg: +v.startKg, date: today() });
+      } });
+  },
+  'quick-weight': async text => {
+    const kg = +String(text).replace(',', '.').replace(/[^\d.]/g, '');
+    if (!(kg > 20 && kg < 400)) { toast('Indique ton poids en kg, par exemple 78,4'); return; }
+    const td = today(), ex = S.all('weight').find(w => w.date === td);
+    await S.save({ ...(ex || {}), kind: 'weight', kg, date: td });
+    haptic(); toast(ex ? 'Pesée du jour mise à jour' : 'Pesée enregistrée');
+  },
+});
+
+/** Petit panneau pour « Aujourd'hui ». */
+export function healthPanel() {
+  const t = targets(), td = today(), d = dayTotals(td);
+  if (!t && !d.meals.length) return '';
+  const budget = t ? t.target + d.sport : 0, left = budget - d.kcal;
+  return `<section class="panel"><div class="panel-h"><h3>Calories</h3><a class="link" href="#sante">Journal</a></div>
+    ${t ? `<p><b class="mono">${num(d.kcal, 0)}</b> / ${num(budget, 0)} kcal · <span class="${left < 0 ? 'late' : ''}">${left >= 0 ? `reste ${num(left, 0)}` : `${num(-left, 0)} de trop`}</span></p><span class="meter"><i class="${left < 0 ? 'low' : 'good'}" style="width:${Math.min(100, d.kcal / budget * 100)}%"></i></span>` : `<p><b class="mono">${num(d.kcal, 0)}</b> kcal mangées</p>`}
+    <div class="acts"><label class="btn sm">${icon('camera', 14)}Photo du repas<input type="file" accept="image/*" data-change="h-photo" hidden></label></div></section>`;
+}

@@ -49,6 +49,10 @@ La fonction [`completude-watch`](supabase/functions/completude-watch/index.ts) s
 
 La fonction [`bank`](supabase/functions/bank/index.ts) lit tes comptes en lecture seule via Enable Banking (mode « restreint », gratuit pour tes propres comptes) : soldes et opérations, importées dans le Budget 2 fois par jour avec une catégorie automatique, virements entre tes comptes exclus des totaux. Secrets : `EB_APP_ID` (nom du fichier .pem), `EB_PRIVATE_KEY` (contenu du .pem), `QG_OWNER_ID`. URL de redirection à déclarer chez Enable Banking : `https://VOTRE-PROJET.supabase.co/functions/v1/bank`.
 
+### Calories en photo (facultatif)
+
+La fonction [`food`](supabase/functions/food/index.ts) estime les calories d'un plat à partir d'une photo ou d'une description, avec l'API Gemini (offre gratuite). Crée une clé sur aistudio.google.com puis ajoute-la dans les secrets Supabase sous le nom `GEMINI_API_KEY` (et `QG_OWNER_ID`). `GEMINI_MODEL` permet d'imposer un modèle précis. Les photos ne sont pas stockées ; sur l'offre gratuite, Google peut les utiliser pour améliorer ses modèles.
+
 ### 4. Lancer la vérification chaque minute
 
 **SQL Editor > New query** : colle [`supabase/cron.sql`](supabase/cron.sql), remplace `VOTRE-PROJET` et `VOTRE-SECRET` (la même valeur que `CRON_SECRET`), puis **Run**.
