@@ -17,6 +17,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 type Offer = Record<string, any>;
+const approx = (x: unknown) => typeof x === 'number' && isFinite(x) ? Math.round(x * 100) / 100 : null;
+let home: { lat: number | null; lng: number | null } | null = null;
 // Heure de Paris (0-23). formatToParts évite le « 22 h » du format français, qui donnait NaN.
 const parisHour = () => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).find(p => p.type === 'hour')!.value % 24;
 
@@ -45,6 +47,7 @@ async function fetchOffers(): Promise<Offer[]> {
   const adresses = await get('intervenant/adresses');
   const a = (adresses || []).find((x: any) => x.AdresseContrat) ?? adresses?.[0];
   if (!a) throw new Error('Aucune adresse dans ton espace intervenant.');
+  home = { lat: approx(a.Latitude), lng: approx(a.Longitude) };
   const session = await get('cap/session/init');
   const dLat = 50 / 111, dLng = 50 / (111 * Math.cos(a.Latitude * Math.PI / 180));
   const r = await fetch(`${API}/cap/search`, {
@@ -65,6 +68,7 @@ const pick = (o: Offer) => ({
   debut: o.DebutCours, lancement: o.DateLancement ?? null, semaine: !!o.AdequatSemaine, weekend: !!o.AdequatWeekend, vacances: !!o.AdequatVacance,
   incompatible: !!o.EstIncompatible, affectable: o.EstOffreAffectable !== false, chien: o.Chien ?? null, chat: o.Chat ?? null,
   eleve: o.EstFille === true ? 'Élève fille' : o.EstFille === false ? 'Élève garçon' : null,
+  lat: approx(o.Latitude), lng: approx(o.Longitude),
 });
 const label = (o: ReturnType<typeof pick>) => `${o.matiere} · ${o.niveau} à ${o.ville} (${String(o.distanceKm).replace('.', ',')} km)`;
 
@@ -145,6 +149,6 @@ Deno.serve(async (req) => {
     if (fresh.length <= 4) for (const p of fresh) await notify('Nouvelle offre Complétude', `${label(p)} · ${p.frequence}, ${p.duree} · ${p.prix.split(' soit')[0]}`, `cpl-${p.idDemande}`);
     else await notify(`${fresh.length} nouvelles offres Complétude`, fresh.slice(0, 3).map(label).join(' · ') + '…', 'cpl-batch');
   }
-  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length });
+  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length, home });
   return json({ offers: raw.length, new: fresh.length, firstRun });
 });

@@ -10,7 +10,7 @@ import { renderStudy, renderCourse, renderReview, mountFocus, checkTimer, resetR
 import { renderDaily } from './views/daily.js';
 import { renderCalendar, calSelected } from './views/calendar.js';
 import { renderCalendars, autoRefresh } from './views/calendars.js';
-import { renderOffers } from './views/offers.js';
+import { renderOffers, mountOffersMap } from './views/offers.js';
 import { syncCourses } from './courses-sync.js';
 import { renderWird } from './views/wird.js';
 import { renderMoreRoute, authDo } from './views/more.js';
@@ -89,6 +89,7 @@ function doRender() {
   v.innerHTML = html;
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch {} } }
   if (r.full === 'etudes/focus') mountFocus();
+  if (r.base === 'offres') mountOffersMap();
 
   const n = updateAppBadge();
   const b = $('#badge'); b.hidden = !n; b.textContent = n;
@@ -155,7 +156,8 @@ document.addEventListener('keydown', e => {
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSheet(); });
 
-window.addEventListener('hashchange', () => { resetReview(); closeNotifs(); render(); window.scrollTo(0, 0); });
+const scrollTop = () => { const m = document.querySelector('main'); if (m) m.scrollTop = 0; window.scrollTo(0, 0); };
+window.addEventListener('hashchange', () => { resetReview(); closeNotifs(); render(); scrollTop(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkTimer(); render(); autoRefresh(); } });
 
 /* ---------- horloge : rafraîchit l'affichage toutes les 30 s ---------- */
