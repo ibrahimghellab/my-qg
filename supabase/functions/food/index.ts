@@ -1,5 +1,6 @@
 // Estimation des calories d'un repas (photo et/ou description) avec l'API Gemini.
 // Secrets : GEMINI_API_KEY (clé créée sur aistudio.google.com), QG_OWNER_ID, GEMINI_MODEL (facultatif).
+// - POST { barcode: '3017620422003' } -> { product } (fiche Open Food Facts)
 // - POST { image?: base64 (jpeg), mime?: 'image/jpeg', text?: 'description ou précision' }
 //   -> { title, items: [{ name, portion, grams, kcal, protein, carbs, fat }], confidence, note, model }
 // La photo n'est jamais stockée : elle est envoyée à Gemini puis oubliée.
@@ -67,9 +68,17 @@ Deno.serve(async req => {
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const { data: { user } } = await sb.auth.getUser(token);
   if (!user || user.id !== OWNER) return json({ error: 'interdit' }, 401);
+  const body = await req.json().catch(() => ({}));
+  // Code-barres : relais vers Open Food Facts si l'appli n'arrive pas à le joindre directement.
+  if (typeof body.barcode === 'string') {
+    if (!/^\d{8,14}$/.test(body.barcode)) return json({ error: 'Code-barres invalide.' }, 400);
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${body.barcode}.json?fields=product_name,product_name_fr,brands,nutriments,serving_size,serving_quantity,product_quantity`, { headers: { 'User-Agent': 'MonQG/1.0 (usage personnel)' } });
+    if (r.status === 404) return json({ product: null });
+    if (!r.ok) return json({ error: `Open Food Facts : erreur ${r.status}` }, 502);
+    return json({ product: (await r.json()).product ?? null });
+  }
   if (!Deno.env.get('GEMINI_API_KEY')) return json({ error: 'Ajoute GEMINI_API_KEY dans les secrets Supabase (clé créée sur aistudio.google.com).' }, 400);
 
-  const body = await req.json().catch(() => ({}));
   const image = typeof body.image === 'string' ? body.image.replace(/^data:[^,]+,/, '') : '';
   const text = typeof body.text === 'string' ? body.text.slice(0, 500).trim() : '';
   if (!image && !text) return json({ error: 'Envoie une photo ou une description du repas.' }, 400);

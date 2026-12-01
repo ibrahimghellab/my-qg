@@ -93,6 +93,7 @@ function renderJournal() {
     </section>
     <div class="h-acts">
       <label class="btn">${icon('camera', 18)}Photo du repas<input type="file" accept="image/*" data-change="h-photo" hidden></label>
+      <button class="btn ghost" data-action="h-scan">Code-barres</button>
       <button class="btn ghost" data-action="h-describe">Décrire</button>
       <button class="btn ghost" data-action="h-manual">Saisir</button>
       <button class="btn ghost" data-action="h-sport">${icon('flame', 16)}Sport</button>
@@ -101,7 +102,7 @@ function renderJournal() {
   const byType = MEALS.map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);
   html += `<section class="panel"><div class="panel-h"><h3>Repas</h3><span class="n">${num(d.kcal, 0)} kcal</span></div>
     ${byType.length ? byType.map(([l, arr]) => `<h4 class="group-h">${esc(l)}<span class="mono">${num(sum(arr, 'kcal'), 0)}</span></h4><ul class="list">${arr.map(m => `<li class="row"><button class="row-main" data-action="h-meal" data-id="${esc(m.id)}"><span class="row-title">${esc(m.title)}</span>
-      <span class="row-meta">${(m.items || []).map(i => esc(i.name)).slice(0, 4).join(', ')}${m.source === 'photo' ? ' · <span class="tag">photo</span>' : ''}</span></button><span class="amount mono">${num(m.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul>`).join('')
+      <span class="row-meta">${(m.items || []).map(i => esc(i.name)).slice(0, 4).join(', ')}${m.source === 'photo' ? ' · <span class="tag">photo</span>' : m.source === 'code-barres' ? ' · <span class="tag">code-barres</span>' : ''}</span></button><span class="amount mono">${num(m.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul>`).join('')
       : '<p class="empty">Aucun repas noté. Prends ton plat en photo : Gemini estime les calories, tu corriges si besoin.</p>'}</section>`;
 
   if (d.wos.length) html += `<section class="panel"><div class="panel-h"><h3>Sport</h3><span class="n">${num(d.sport, 0)} kcal</span></div><ul class="list">${d.wos.map(w => `<li class="row"><button class="row-main" data-action="h-sport" data-id="${esc(w.id)}"><span class="row-title">${esc((SPORTS[w.sport] || SPORTS.autre)[0])}${w.note ? ' · ' + esc(w.note) : ''}</span><span class="row-meta">${w.minutes} min · ${esc((INTENS[w.intensity] || INTENS.normal)[0].toLowerCase())}</span></button><span class="amount mono good">−${num(w.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul></section>`;
@@ -203,13 +204,13 @@ async function analyze(body) {
 
 /* ---------- éditeur de repas (après analyse, saisie, modification) ---------- */
 const CONF = { haute: 'Estimation fiable', moyenne: 'Estimation moyenne', basse: 'Estimation incertaine' };
-function mealEditor({ meal = null, result = null, photo = null, text = '' } = {}) {
-  const m = meal || { date: day || today(), mealType: mealNow(), title: result?.title || '', items: result?.items?.length ? result.items : [{ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }], source: photo ? 'photo' : result ? 'texte' : 'manuel' };
+function mealEditor({ meal = null, result = null, photo = null, text = '', source = null } = {}) {
+  const m = meal || { date: day || today(), mealType: mealNow(), title: result?.title || '', items: result?.items?.length ? result.items : [{ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }], source: source || (photo ? 'photo' : result ? 'texte' : 'manuel') };
   let items = m.items.map(i => ({ ...i, base: { ...i } }));
   const row = (i, k) => `<div class="mi-row" data-i="${k}"><input class="mi-name" value="${esc(i.name)}" placeholder="Aliment" aria-label="Aliment"><label class="mi-num"><input class="mi-g" inputmode="decimal" value="${i.grams || ''}" aria-label="Grammes"><span>g</span></label><label class="mi-num"><input class="mi-k" inputmode="decimal" value="${i.kcal || ''}" aria-label="Calories"><span>kcal</span></label><button type="button" class="iconbtn sm" data-m="rm" aria-label="Retirer">${icon('x', 14)}</button></div>`;
   const sheet = openSheet(`<form class="form meal-form" novalidate><h2>${meal ? 'Modifier le repas' : 'Ajouter le repas'}</h2>
     ${photo ? `<img class="meal-photo" src="${photo}" alt="">` : ''}
-    ${result ? `<p class="muted">${esc(CONF[result.confidence] || '')}${result.note ? ' · ' + esc(result.note) : ''}</p>` : ''}
+    ${result && (CONF[result.confidence] || result.note) ? `<p class="muted">${[CONF[result.confidence], result.note].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
     <div class="fields">
       <div class="field full"><label for="mTitle">Nom</label><input id="mTitle" value="${esc(m.title)}" placeholder="Ex. Poulet curry et riz"></div>
       <div class="field"><label for="mType">Repas</label><select id="mType">${MEALS.map(([k, l]) => `<option value="${k}"${k === m.mealType ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -217,7 +218,7 @@ function mealEditor({ meal = null, result = null, photo = null, text = '' } = {}
     </div>
     <div class="mi-list"></div>
     <div class="mi-foot"><button type="button" class="btn sm ghost" data-m="add">${icon('plus', 14)}Ajouter un aliment</button><span class="spacer"></span><b class="mono" id="mTotal"></b></div>
-    ${photo || result ? `<div class="field full"><label for="mHint">Corriger l'estimation <span class="opt">(optionnel)</span></label><div class="quick-in"><input id="mHint" value="${esc(text)}" placeholder="Ex. 300 g de riz, sans sauce"><button type="button" class="btn sm" data-m="redo">Recalculer</button></div></div>` : ''}
+    ${(photo || result) && source !== 'code-barres' ? `<div class="field full"><label for="mHint">Corriger l'estimation <span class="opt">(optionnel)</span></label><div class="quick-in"><input id="mHint" value="${esc(text)}" placeholder="Ex. 300 g de riz, sans sauce"><button type="button" class="btn sm" data-m="redo">Recalculer</button></div></div>` : ''}
     <p class="hint">Changer les grammes recalcule les calories de l'aliment.</p>
     <p class="err" hidden></p>
     <div class="sheet-foot">${meal ? '<button type="button" class="btn danger" data-m="del">Supprimer</button>' : ''}<span class="spacer"></span><button type="button" class="btn ghost" data-m="cancel">Annuler</button><button class="btn" type="submit">Enregistrer</button></div></form>`, { onClose: () => { if (photo) URL.revokeObjectURL(photo); } });
@@ -271,6 +272,103 @@ function loadingSheet(msg, photo) {
   return openSheet(`<h2>${esc(msg)}</h2>${photo ? `<img class="meal-photo" src="${photo}" alt="">` : ''}<p class="muted">Quelques secondes…</p><span class="meter"><i class="loading-bar"></i></span>`);
 }
 
+/* ---------- code-barres : lecture (ZXing, local) + Open Food Facts ---------- */
+let zx = null;
+const loadZX = () => zx ??= import('../../vendor/zxing/reader/index.js').then(m => {
+  m.prepareZXingModule({ overrides: { locateFile: (p, prefix) => p.endsWith('.wasm') ? new URL('vendor/zxing/zxing_reader.wasm', location.href).href : prefix + p } });
+  return m;
+});
+const RETAIL = { formats: ['EAN-13', 'EAN-8', 'UPC-A', 'UPC-E'], tryHarder: true, maxNumberOfSymbols: 1 };
+const validCode = s => /^\d{8,14}$/.test(s);
+
+async function lookup(code) {
+  const pick = p => {
+    const n = p.nutriments || {};
+    const kcal = n['energy-kcal_100g'] ?? (n.energy_100g != null ? n.energy_100g / 4.184 : null);
+    return { name: [p.product_name_fr || p.product_name, p.brands?.split(',')[0]].filter(Boolean).join(' · ') || `Produit ${code}`,
+      kcal100: kcal, p100: n.proteins_100g, c100: n.carbohydrates_100g, f100: n.fat_100g,
+      serving: +p.serving_quantity || null, servingLabel: p.serving_size || '', pack: +p.product_quantity || null };
+  };
+  const fields = 'product_name,product_name_fr,brands,nutriments,serving_size,serving_quantity,product_quantity';
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${fields}`);
+    if (r.ok || r.status === 404) { const j = await r.json(); return j.product ? pick(j.product) : null; }
+    throw new Error('off ' + r.status);
+  } catch (e) {
+    if (!S.supa || !S.session) throw new Error('Open Food Facts ne répond pas. Réessaie plus tard.');
+    const { data, error } = await S.supa.functions.invoke('food', { body: { barcode: code } });
+    if (error) throw new Error('Open Food Facts ne répond pas. Réessaie plus tard.');
+    return data.product ? pick(data.product) : null;
+  }
+}
+
+async function onCode(code) {
+  closeSheet();
+  toast('Recherche du produit…');
+  let p;
+  try { p = await lookup(code); } catch (e) { toast(e.message); return; }
+  if (!p || p.kcal100 == null) {
+    toast(p ? 'Calories absentes pour ce produit : saisis-les.' : 'Produit inconnu d’Open Food Facts : saisis-le à la main.');
+    mealEditor({ result: { title: p?.name || '', items: [{ name: p?.name || '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }] }, source: 'code-barres' });
+    return;
+  }
+  const g = p.serving || 100, k = g / 100, r0 = x => Math.round((+x || 0) * k);
+  const note = `${Math.round(p.kcal100)} kcal pour 100 g${p.serving ? ` · portion conseillée : ${p.servingLabel || p.serving + ' g'}` : ''}${p.pack ? ` · paquet : ${p.pack} g` : ''}. Mets les grammes que tu as mangés.`;
+  mealEditor({ result: { title: p.name, note, items: [{ name: p.name, grams: g, kcal: r0(p.kcal100), protein: r0(p.p100), carbs: r0(p.c100), fat: r0(p.f100) }] }, source: 'code-barres' });
+}
+
+function openScanner() {
+  let stream = null, stop = false, busy = false;
+  const sheet = openSheet(`<h2>Scanner un code-barres</h2>
+    <div class="scan-box"><video playsinline muted autoplay></video><span class="scan-line"></span></div>
+    <p class="muted scan-msg">Vise le code-barres du paquet, bien à plat et éclairé.</p>
+    <form class="quick-in scan-manual"><input inputmode="numeric" pattern="[0-9]*" placeholder="Ou tape les chiffres sous le code" aria-label="Chiffres du code-barres"><button class="btn sm">OK</button></form>
+    <label class="link scan-file">Ou prendre une photo du code<input type="file" accept="image/*" hidden></label>
+    <div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-s="close">Fermer</button></div>`,
+    { onClose: () => { stop = true; stream?.getTracks().forEach(t => t.stop()); } });
+  const video = sheet.querySelector('video'), msg = sheet.querySelector('.scan-msg');
+  const found = code => { if (stop) return; stop = true; haptic(); stream?.getTracks().forEach(t => t.stop()); onCode(code); };
+  sheet.querySelector('[data-s=close]').addEventListener('click', closeSheet);
+  sheet.querySelector('.scan-manual').addEventListener('submit', e => {
+    e.preventDefault(); const v = e.target.querySelector('input').value.replace(/\D/g, '');
+    if (validCode(v)) found(v); else toast('Un code-barres fait 8 à 13 chiffres.');
+  });
+  sheet.querySelector('.scan-file input').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    msg.textContent = 'Lecture de la photo…';
+    try { const m = await loadZX(); const r = (await m.readBarcodesFromImageFile(f, RETAIL)).find(x => x.isValid); if (r) found(r.text); else msg.textContent = 'Aucun code-barres lisible sur la photo. Réessaie de plus près.'; }
+    catch (err) { msg.textContent = 'Lecture impossible : ' + err.message; }
+  });
+  (async () => {
+    const native = 'BarcodeDetector' in window ? await BarcodeDetector.getSupportedFormats?.().then(f => f.includes('ean_13') ? new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] }) : null).catch(() => null) : null;
+    const m = native ? null : loadZX();
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+    catch (err) { sheet.querySelector('.scan-box').hidden = true; msg.textContent = 'Caméra inaccessible : autorise-la dans les réglages, ou tape les chiffres / prends une photo du code.'; return; }
+    if (stop) { stream.getTracks().forEach(t => t.stop()); return; }
+    video.srcObject = stream; await video.play().catch(() => {});
+    const zxm = m && await m;
+    const c = document.createElement('canvas'), ctx = c.getContext('2d', { willReadFrequently: true });
+    const tick = async () => {
+      if (stop) return;
+      if (!busy && video.readyState >= 2 && video.videoWidth) {
+        busy = true;
+        try {
+          if (native) { const r = await native.detect(video); if (r[0]?.rawValue) return found(r[0].rawValue); }
+          else {
+            const vw = video.videoWidth, vh = video.videoHeight, w = Math.round(vw * 0.9), h = Math.round(vh * 0.5);
+            c.width = w; c.height = h; ctx.drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, w, h);
+            const r = (await zxm.readBarcodesFromImageData(ctx.getImageData(0, 0, w, h), RETAIL)).find(x => x.isValid);
+            if (r) return found(r.text);
+          }
+        } catch (e) { console.warn(e); }
+        busy = false;
+      }
+      setTimeout(tick, 120);
+    };
+    tick();
+  })();
+}
+
 /* ---------- actions ---------- */
 register({
   'h-day': el => { const td = today(); const n = addDays(day || td, +el.dataset.d); day = n > td ? td : n; },
@@ -294,6 +392,7 @@ register({
       } });
   },
   'h-manual': () => mealEditor(),
+  'h-scan': () => openScanner(),
   'h-meal': el => { const m = S.get(el.dataset.id); if (m) mealEditor({ meal: m }); },
   'h-sport': el => {
     const w = el.dataset.id ? S.get(el.dataset.id) : null;

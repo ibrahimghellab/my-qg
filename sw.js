@@ -1,7 +1,7 @@
 // Service worker : appli disponible hors connexion + réception des notifications push.
-const VERSION = 'qg-v1.11.0';
+const VERSION = 'qg-v1.12.0';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css',
+  './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/zxing/share.js', './vendor/zxing/reader/index.js', './vendor/zxing/zxing_reader.wasm',
   './js/app.js', './js/actions.js', './js/alerts.js', './js/config.js', './js/db.js', './js/examples.js', './js/kinds.js',
   './js/push.js', './js/schedule.js', './js/store.js', './js/ui.js', './js/util.js',
   './js/views/calendar.js', './js/views/calendars.js', './js/views/offers.js', './js/views/wird.js', './js/views/health.js', './js/ics.js', './js/courses-sync.js', './js/views/common.js', './js/views/daily.js', './js/views/more.js', './js/views/study.js', './js/views/tasks.js', './js/views/today.js',
