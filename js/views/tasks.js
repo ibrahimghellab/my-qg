@@ -6,6 +6,7 @@ import { addDays, diffDays, reminderDueOn, habitDueOn, dow, toMin } from '../sch
 import { taskRow, remRow, sortTasks, emptyBox, newBtn, streak, exChip, PR, goalRow, activeGoals } from './common.js';
 import { goalProgress } from '../schedule.js';
 import { wirdRows, wirdStarted, wirdHabit } from './wird.js';
+import { medRows } from './health.js';
 import { subnav } from '../ui.js';
 import { register } from '../actions.js';
 
@@ -52,6 +53,7 @@ export function todayEntries({ withLate = false, respectCat = false } = {}) {
     S.all('deadline').filter(d => !d.done && d.date && d.date < td).forEach(d => add(false, -1, deadlineRow(d), 0));
   }
   wirdRows(td).forEach(x => add(x.done, x.t, x.html, x.rank));
+  medRows(td).forEach(x => add(x.done, x.t, x.html, 1.5));
   S.all('routine').forEach(r => { const n = (r.steps || []).length, k = ((r.log || {})[td] || []).length; add(n > 0 && k === n, toMin(r.time), routineRow(r, td), 2); });
   S.all('reminder').filter(r => reminderDueOn(r, td)).forEach(r => add(r.lastDone === td, toMin(r.time), remRow(r), 3));
   S.all('task').filter(t => t.due === td && okCat(t)).forEach(t => add(!!t.done, toMin(t.time), taskRow(t), 4 + (PR[t.priority] ?? 1) / 10));
@@ -87,7 +89,7 @@ function renderAll() {
   let html = `<form class="quick" data-quick="today"><input id="quickTodo" placeholder="Ajouter une tâche pour aujourd'hui…" enterkeyhint="done" autocomplete="off" aria-label="Nouvelle tâche pour aujourd'hui"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
     ${cats.length ? `<div class="toolbar"><select id="catFilter" data-change="task-cat" aria-label="Catégorie"><option value="all">Toutes les catégories</option>${cats.map(c => `<option${c === ui.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>` : ''}`;
 
-  const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal', 'wird'].some(k => S.all(k).length);
+  const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal', 'wird', 'med'].some(k => S.all(k).length);
   if (!any) return html + emptyBox('Rien à faire pour l’instant', 'Ajoute une tâche ci-dessus. Tes rappels, habitudes, routines et papiers à faire apparaîtront aussi ici, rangés par jour.', newBtn('task', 'Nouvelle tâche'));
 
   const late = [

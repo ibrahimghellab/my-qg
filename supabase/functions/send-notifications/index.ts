@@ -22,7 +22,7 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const RELEVANT = ['settings', 'task', 'reminder', 'course', 'exam', 'deadline', 'subscription', 'habit', 'routine', 'event', 'goal', 'wird'];
+const RELEVANT = ['settings', 'task', 'reminder', 'course', 'exam', 'deadline', 'subscription', 'habit', 'routine', 'event', 'goal', 'wird', 'med'];
 
 type Sub = { id: number; user_id: string; endpoint: string; p256dh: string; auth: string };
 type Note = { key: string; title: string; body: string; url: string };

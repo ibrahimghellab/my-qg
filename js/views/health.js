@@ -1,7 +1,7 @@
 // Santé : calories des repas (photo analysée par Gemini, description ou saisie), sport, poids et objectif.
 import * as S from '../store.js';
 import { esc, icon, today, fmtLong, fmtShort, fmtDM, num, plural, toast, haptic } from '../util.js';
-import { addDays, diffDays } from '../schedule.js';
+import { addDays, diffDays, medDueOn, medTaken, VERB, toMin } from '../schedule.js';
 import { register } from '../actions.js';
 import { openForm, openSheet, closeSheet, subnav } from '../ui.js';
 
@@ -57,13 +57,14 @@ export function dayTotals(d) {
 }
 
 /* ---------- vues ---------- */
-const TABS = [['sante', 'Journal'], ['sante/poids', 'Poids'], ['sante/profil', 'Objectif']];
+const TABS = [['sante', 'Journal'], ['sante/medicaments', 'Médicaments'], ['sante/poids', 'Poids'], ['sante/profil', 'Objectif']];
 let day = null;
 
 export function renderHealth(arg) {
   const tab = arg ? `sante/${arg}` : 'sante';
   const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>${subnav(TABS, tab)}`;
   if (arg === 'poids') return head + renderWeight();
+  if (arg === 'medicaments') return head + renderMeds();
   if (arg === 'profil') return head + renderProfile();
   return head + renderJournal();
 }
@@ -178,6 +179,77 @@ function renderProfile() {
       <li>Ce sont des estimations (±10 %) : si au bout de 3 semaines la tendance ne bouge pas comme prévu, baisse ou monte l'objectif de 100–200 kcal.</li></ul></details>`;
   else html += `<p class="muted">Ajoute une pesée (onglet Poids) pour calculer ton objectif.</p>`;
   return html + `<div class="acts"><button class="btn ghost" data-action="h-profile">Modifier</button></div></section>`;
+}
+
+/* ---------- médicaments ---------- */
+const ACTIONS = [['prendre', 'À avaler (comprimé, gélule…)'], ['inhaler', 'À inhaler'], ['appliquer', 'À appliquer sur la peau'], ['autre', 'Autre']];
+const PER_DAY = [['1', '1 fois par jour'], ['2', '2 fois par jour'], ['3', '3 fois par jour'], ['4', '4 fois par jour']];
+const DEF_TIMES = { 1: ['08:00'], 2: ['08:00', '20:00'], 3: ['08:00', '13:00', '20:00'], 4: ['08:00', '12:00', '16:00', '20:00'] };
+const medsSorted = () => S.all('med').sort((a, b) => (a.active === false) - (b.active === false) || (a.title || '').localeCompare(b.title || '', 'fr'));
+const medEnded = (m, td) => m.until && m.until < td;
+const medLeft = (m, td) => m.until ? diffDays(td, m.until) : null;
+
+/** Lignes « à cocher » pour la liste du jour (Aujourd'hui / À faire). */
+export function medRows(td = today()) {
+  const out = [];
+  S.all('med').filter(m => medDueOn(m, td)).forEach(m => m.times.forEach(t => {
+    const done = medTaken(m, td, t);
+    out.push({ done, t: toMin(t), html: `<li class="row${done ? ' done' : ''}"><span class="time">${esc(t)}</span><button class="check${done ? ' on' : ''}" data-action="med-take" data-id="${esc(m.id)}" data-t="${esc(t)}" aria-label="${done ? 'Annuler la prise' : 'Pris'}">${icon('check', 14)}</button>
+      <a class="row-main" href="#sante/medicaments"><span class="row-title">${esc(VERB[m.action] || 'Prendre')} : ${esc(m.title)}</span><span class="row-meta"><span class="tag">Médicament</span>${m.dose ? `<span>${esc(m.dose)}</span>` : ''}${m.until ? `<span>${medLeft(m, td) === 0 ? 'dernier jour' : `encore ${plural(medLeft(m, td) + 1, 'jour')}`}</span>` : ''}</span></a></li>` });
+  }));
+  return out;
+}
+
+function renderMeds() {
+  const td = today(), ms = medsSorted();
+  const cur = ms.filter(m => !medEnded(m, td)), old = ms.filter(m => medEnded(m, td));
+  let html = `<div class="toolbar"><button class="btn" data-action="med-edit">${icon('plus', 16)}Ajouter un médicament</button></div>`;
+  if (!ms.length) return html + `<section class="panel"><p class="empty">Ajoute tes traitements avec leurs heures de prise : tu reçois une notification à chaque prise (et une relance 30 min après si tu n'as pas coché), et la prise apparaît dans « Aujourd'hui ».</p></section>`;
+  const card = m => {
+    const due = medDueOn(m, td), taken = due ? m.times.filter(t => medTaken(m, td, t)).length : 0;
+    const days = m.start ? Object.keys(m.log || {}).filter(d => d >= m.start && d < td) : [];
+    const span = m.start ? Math.max(0, diffDays(m.start, td)) : 0;
+    const full = days.filter(d => (m.log[d] || []).length >= m.times.length).length;
+    const left = medLeft(m, td);
+    return `<li class="row${m.active === false || medEnded(m, td) ? ' off' : ''}"><button class="row-main" data-action="med-edit" data-id="${esc(m.id)}"><span class="row-title">${esc(m.title)}${m.dose ? ` <span class="muted">· ${esc(m.dose)}</span>` : ''}</span>
+      <span class="row-meta"><span>${esc(m.times.join(' · '))}</span>${m.until ? `<span${left != null && left <= 1 && left >= 0 ? ' class="late"' : ''}>${medEnded(m, td) ? `terminé le ${esc(fmtShort(m.until))}` : left === 0 ? "dernier jour aujourd'hui" : `jusqu'au ${esc(fmtShort(m.until))} (encore ${plural(left + 1, 'jour')})`}</span>` : '<span>traitement de fond</span>'}${span ? `<span>${full}/${span} jour${span > 1 ? 's' : ''} complet${full > 1 ? 's' : ''}</span>` : ''}${m.note ? `<span>${esc(m.note)}</span>` : ''}</span></button>
+      ${due ? `<span class="pill${taken === m.times.length ? ' ok' : ''}">${taken}/${m.times.length}</span>` : ''}</li>`;
+  };
+  const today_ = medRows(td).sort((a, b) => a.t - b.t);
+  if (today_.length) html += `<section class="panel"><div class="panel-h"><h3>Aujourd'hui</h3><span class="n">${today_.filter(x => x.done).length}/${today_.length}</span></div><ul class="list">${today_.map(x => x.html).join('')}</ul></section>`;
+  if (cur.length) html += `<section class="panel"><div class="panel-h"><h3>Mes traitements</h3></div><ul class="list">${cur.map(card).join('')}</ul></section>`;
+  if (old.length) html += `<section class="panel"><details><summary>Terminés (${old.length})</summary><ul class="list">${old.map(card).join('')}</ul></details></section>`;
+  return html + `<p class="hint">Mon QG te rappelle les prises : il ne remplace pas l'ordonnance ni l'avis de ton médecin ou pharmacien.</p>`;
+}
+
+function editMed(m = null) {
+  const n = m ? String(Math.min(4, m.times.length)) : '1';
+  const tf = [1, 2, 3, 4].map(i => ({ k: `t${i}`, label: `${i === 1 ? '1re' : i + 'e'} prise`, type: 'time', default: DEF_TIMES[+n][i - 1] || '', showIf: v => +v.perDay >= i }));
+  const vals = m ? { ...m, perDay: n, ...Object.fromEntries(m.times.map((t, i) => [`t${i + 1}`, t])) } : { start: today() };
+  openForm({ title: m ? 'Modifier le médicament' : 'Nouveau médicament', submitLabel: m ? 'Enregistrer' : 'Ajouter',
+    fields: [
+      { k: 'title', label: 'Nom', required: true, full: true, placeholder: 'Ex. Symbicort' },
+      { k: 'action', label: 'Comment', type: 'select', options: ACTIONS, default: 'prendre' },
+      { k: 'dose', label: 'Dose', optional: true, placeholder: 'Ex. 2 bouffées, 1 comprimé' },
+      { k: 'perDay', label: 'Combien de fois', type: 'select', options: PER_DAY, default: n },
+      ...tf,
+      { k: 'start', label: 'À partir du', type: 'date', default: today() },
+      { k: 'until', label: "Jusqu'au (inclus)", type: 'date', optional: true, hint: 'Laisse vide pour un traitement de fond.' },
+      { k: 'note', label: 'Note', optional: true, full: true, placeholder: 'Ex. pendant le repas' },
+    ],
+    values: vals,
+    onDelete: m ? async () => { await S.remove(m.id); toast('Médicament supprimé'); } : null,
+    onSubmit: async v => {
+      const times = [...new Set([1, 2, 3, 4].slice(0, +v.perDay).map(i => v[`t${i}`]).filter(Boolean))].sort();
+      if (!times.length) return 'Indique au moins une heure de prise.';
+      if (v.until && v.start && v.until < v.start) return 'La date de fin est avant la date de début.';
+      const it = { ...(m || {}), kind: 'med', title: v.title, action: v.action, dose: v.dose, times, start: v.start || today(), until: v.until, note: v.note, log: m?.log || {} };
+      await S.save(it);
+    } });
+  // Quand on change le nombre de prises, propose des heures par défaut pour les nouvelles cases vides.
+  const form = document.querySelector('#modal form');
+  const sel = form?.querySelector('[data-k=perDay] select');
+  sel?.addEventListener('change', () => { const d = DEF_TIMES[+sel.value]; [1, 2, 3, 4].forEach(i => { const inp = form.querySelector(`[data-k=t${i}] input`); if (inp && d[i - 1] && (!m || !inp.value || i > m.times.length)) inp.value = d[i - 1]; }); });
 }
 
 /* ---------- photo -> JPEG réduit ---------- */
@@ -392,6 +464,14 @@ register({
       } });
   },
   'h-manual': () => mealEditor(),
+  'med-edit': el => editMed(el.dataset.id ? S.get(el.dataset.id) : null),
+  'med-take': async el => {
+    const m = S.get(el.dataset.id); if (!m) return;
+    const td = today(), t = el.dataset.t, log = { ...(m.log || {}) }, cur = new Set(log[td] || []);
+    if (cur.has(t)) cur.delete(t); else { cur.add(t); haptic(); }
+    log[td] = [...cur].sort();
+    await S.save({ ...m, log });
+  },
   'h-scan': () => openScanner(),
   'h-meal': el => { const m = S.get(el.dataset.id); if (m) mealEditor({ meal: m }); },
   'h-sport': el => {

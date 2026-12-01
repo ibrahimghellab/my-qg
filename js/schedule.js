@@ -148,13 +148,18 @@ export function localNow(tz, at = new Date()) {
   return { date: `${g('year')}-${g('month')}-${g('day')}`, min: (+g('hour') % 24) * 60 + +g('minute') };
 }
 
+/** Médicament à prendre ce jour-là (entre le début et la fin du traitement, inclus). */
+export const medDueOn = (m, date) => m.active !== false && (m.times || []).length > 0 && (!m.start || date >= m.start) && (!m.until || date <= m.until);
+export const medTaken = (m, date, t) => ((m.log || {})[date] || []).includes(t);
+
 export const DEFAULT_NOTIF = {
-  digest: true, events: true, goals: true, wird: true, reminders: true, tasks: true, courses: true, courseLead: 15,
+  meds: true, digest: true, events: true, goals: true, wird: true, reminders: true, tasks: true, courses: true, courseLead: 15,
   exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true
 };
 
 const plural = (n, w, p) => `${n} ${n > 1 ? (p || w + 's') : w}`;
 const MORNING = 9 * 60;
+export const VERB = { prendre: 'Prendre', inhaler: 'Inhaler', appliquer: 'Appliquer', autre: 'Prendre' };
 
 /**
  * Notifications à envoyer maintenant.
@@ -251,6 +256,20 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
   if (n.habits) of('habit').forEach(h => {
     if (h.time && habitDueOn(h, date) && !(h.log || {})[date]) push(`hab:${h.id}:${date}`, toMin(h.time), h.title, 'Habitude du jour', '/#quotidien');
   });
+
+  // Médicaments : une notification par heure de prise (regroupe ce qui se prend en même temps), relance 30 min après si rien n'est coché.
+  if (n.meds) {
+    const byTime = {};
+    of('med').filter(m => medDueOn(m, date)).forEach(m => m.times.forEach(t => (byTime[t] ||= []).push(m)));
+    Object.entries(byTime).forEach(([t, ms]) => {
+      const left = ms.filter(m => !medTaken(m, date, t));
+      if (!left.length) return;
+      const body = left.map(m => `${m.title}${m.dose ? ' · ' + m.dose : ''}`).join('\n');
+      const title = left.length === 1 ? `${VERB[left[0].action] || 'Prendre'} : ${left[0].title}` : `Médicaments de ${t}`;
+      push(`med:${date}:${t}`, toMin(t), title, body, '/#aujourdhui');
+      push(`medlate:${date}:${t}`, toMin(t) + 30, `Pas encore coché : ${left.map(m => m.title).join(', ')}`, `Prise de ${t}. Coche-la dans Mon QG une fois faite.`, '/#aujourdhui');
+    });
+  }
 
   if (n.routines) of('routine').forEach(r => {
     const steps = r.steps || [];

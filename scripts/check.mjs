@@ -102,4 +102,17 @@ assert.deepEqual(gk('2026-12-06', '10:00'), ['goal:g1:2026-12-06 Il te reste : R
 assert.deepEqual(gk('2026-12-05', '10:00'), []);
 assert.deepEqual(gk('2027-01-28', '10:00'), ["goal:g2:2027-01-28 Encore 8 fois (d'ici la fin du mois, dans 3 jours)"]);
 
+// Médicaments : regroupés par heure, relance 30 min après, rien hors période ni une fois coché
+{
+  const meds = [
+    { id: 'm1', kind: 'med', title: 'Symbicort', action: 'inhaler', dose: '2 bouffées', times: ['08:00'], start: '2026-12-01' },
+    { id: 'm2', kind: 'med', title: 'Pyostacine', times: ['08:00', '13:00', '20:00'], start: '2026-12-01', until: '2026-12-07', log: { '2026-12-02': ['08:00'] } },
+  ];
+  const at = (date, hm) => S.computeDue(meds, {}, { date, min: S.toMin(hm) }).map(n => n.key + '|' + n.title);
+  assert.deepEqual(at('2026-12-01', '08:00'), ['med:2026-12-01:08:00|Médicaments de 08:00']);
+  assert.deepEqual(at('2026-12-02', '08:00'), ['med:2026-12-02:08:00|Inhaler : Symbicort']);
+  assert.deepEqual(at('2026-12-02', '13:30'), ['medlate:2026-12-02:13:00|Pas encore coché : Pyostacine']);
+  assert.deepEqual(at('2026-12-08', '13:00'), []);
+  assert.deepEqual(at('2026-11-30', '08:00'), []);
+}
 console.log('Toutes les vérifications passent.');

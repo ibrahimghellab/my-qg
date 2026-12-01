@@ -20,7 +20,7 @@ export function renderMore() {
   const ht = targets(), hd = dayTotals(td);
   return `<div class="menu">
     ${S.get('completude-status') || nOff ? item('offres', 'search', `Offres Complétude${nNew ? ` <span class="pill warn">${nNew} nouvelle${nNew > 1 ? 's' : ''}</span>` : ''}`, nOff ? `${plural(nOff, 'offre')} en ce moment` : 'Aucune offre en ce moment') : ''}
-    ${item('sante', 'flame', 'Santé et calories', hd.meals.length || ht ? `${Math.round(hd.kcal)} kcal aujourd'hui${ht ? ` sur ${ht.target + hd.sport}` : ''}` : 'Repas en photo, sport, poids')}
+    ${item('sante', 'flame', 'Santé et calories', hd.meals.length || ht ? `${Math.round(hd.kcal)} kcal aujourd'hui${ht ? ` sur ${ht.target + hd.sport}` : ''}` : 'Repas en photo, médicaments, sport, poids')}
     ${item('papiers', 'file', 'Papiers et échéances', dl ? `${plural(dl, 'échéance')} dans les 30 jours` : 'Impôts, CAF, papiers à renouveler')}
     ${item('abonnements', 'repeat', 'Abonnements', S.all('subscription').length ? `${eur(monthly)} par mois` : 'Ce que tu paies chaque mois')}
     ${item('budget', 'wallet', 'Budget', `${eur(spent)} dépensés en ${fmtMonth(monthKey(td)).split(' ')[0]}`)}
@@ -175,7 +175,7 @@ function renderSettings() {
     <div class="row"><span class="row-main"><span class="row-title">Notifications sur cet appareil</span><span class="row-meta">${esc(ps.label)}</span></span>
       ${ps.canEnable ? '<button class="btn sm" data-action="push-enable">Activer</button>' : ''}${ps.enabled && S.session ? '<button class="btn sm ghost" data-action="push-test">Tester</button>' : ''}</div>
     <div class="field"><label for="digestTime">Résumé du matin à</label><input id="digestTime" type="time" value="${esc(st.digestTime)}" data-change="digest-time"></div>
-    <div class="toggles">${toggle('digest', 'Résumé de la journée')}${toggle('events', 'Rendez-vous')}${toggle('goals', 'Objectifs (rappel le dernier jour)')}${toggle('wird', 'Wird (à l’heure choisie)')}${toggle('reminders', 'Rappels')}${toggle('tasks', 'Tâches avec une heure')}${toggle('courses', 'Cours (15 min avant)')}${toggle('exams', 'Examens (J-7 et veille)')}${toggle('deadlines', 'Papiers et échéances')}${toggle('subs', 'Prélèvements (la veille)')}${toggle('habits', 'Habitudes')}${toggle('routines', 'Routines')}${toggle('review', 'Bilan du dimanche soir')}</div></section>
+    <div class="toggles">${toggle('digest', 'Résumé de la journée')}${toggle('events', 'Rendez-vous')}${toggle('goals', 'Objectifs (rappel le dernier jour)')}${toggle('meds', 'Médicaments (à chaque prise)')}${toggle('wird', 'Wird (à l’heure choisie)')}${toggle('reminders', 'Rappels')}${toggle('tasks', 'Tâches avec une heure')}${toggle('courses', 'Cours (15 min avant)')}${toggle('exams', 'Examens (J-7 et veille)')}${toggle('deadlines', 'Papiers et échéances')}${toggle('subs', 'Prélèvements (la veille)')}${toggle('habits', 'Habitudes')}${toggle('routines', 'Routines')}${toggle('review', 'Bilan du dimanche soir')}</div></section>
   <section class="panel"><div class="panel-h"><h3>Apparence</h3></div>
     <div class="seg" role="group" aria-label="Thème">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-action="theme" data-v="${v}" aria-pressed="${(ls.get('qg-theme', 'auto')) === v}">${l}</button>`).join('')}</div></section>
   <section class="panel"><div class="panel-h"><h3>Installer sur iPhone</h3></div>
