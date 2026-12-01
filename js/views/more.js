@@ -308,7 +308,7 @@ export function openPasswordForm(recovery = false) {
 }
 
 function authErr(m) { const e = document.getElementById('authErr'); if (e) { e.textContent = m; e.hidden = false; } else toast(m); }
-const FR_ERR = { 'Invalid login credentials': 'E-mail ou mot de passe incorrect.', 'Email not confirmed': 'Confirme d’abord ton adresse grâce à l’e-mail reçu, puis reviens te connecter.', 'User already registered': 'Un compte existe déjà avec cet e-mail. Connecte-toi.' };
+const FR_ERR = { 'Invalid login credentials': 'E-mail ou mot de passe incorrect.', 'Email not confirmed': 'Confirme d’abord ton adresse grâce à l’e-mail reçu, puis reviens te connecter.', 'User already registered': 'Un compte existe déjà avec cet e-mail. Connecte-toi.', 'Signups not allowed for this instance': 'Les inscriptions sont fermées : Mon QG est réservé à son propriétaire. Connecte-toi avec ton compte.' };
 export async function authDo(mode) {
   const email = document.getElementById('authEmail')?.value.trim(), pass = document.getElementById('authPass')?.value;
   if (!email || !pass) return authErr('Saisis ton e-mail et ton mot de passe.');
