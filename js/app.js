@@ -9,6 +9,7 @@ import { renderTasks, taskCat } from './views/tasks.js';
 import { renderStudy, renderCourse, renderReview, mountFocus, checkTimer, resetReview } from './views/study.js';
 import { renderDaily } from './views/daily.js';
 import { renderCalendar, calSelected } from './views/calendar.js';
+import { openPasswordForm } from './views/more.js';
 import { renderCalendars, autoRefresh } from './views/calendars.js';
 import { renderOffers, mountOffersMap } from './views/offers.js';
 import { syncCourses } from './courses-sync.js';
@@ -176,6 +177,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.addEventListener('message', ev => { if (ev.data?.type === 'navigate' && ev.data.url) location.hash = new URL(ev.data.url, location.href).hash; });
 }
 
+window.addEventListener('qg-recovery', () => { location.hash = 'reglages'; setTimeout(() => openPasswordForm(true), 200); });
 S.subscribe(render);
 checkTimer();
 S.init().then(() => { render(); setTimeout(() => { syncCourses(); autoRefresh(); }, 3000); });

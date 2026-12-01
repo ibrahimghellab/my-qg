@@ -128,6 +128,11 @@ export async function signUp(email, password) {
   if (error) throw error;
   return data;
 }
+/** Change le mot de passe du compte connecté (aussi utilisé après le lien « mot de passe oublié »). */
+export async function changePassword(password) {
+  const { error } = await supa.auth.updateUser({ password });
+  if (error) throw error;
+}
 export async function resetPassword(email) {
   const { error } = await supa.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '#reglages' });
   if (error) throw error;
@@ -151,7 +156,7 @@ export async function init() {
   if (!supa) return;
   const { data } = await supa.auth.getSession();
   await onSession(data.session);
-  supa.auth.onAuthStateChange((_ev, s) => { onSession(s); });
+  supa.auth.onAuthStateChange((ev, s) => { onSession(s); if (ev === 'PASSWORD_RECOVERY') setTimeout(() => window.dispatchEvent(new CustomEvent('qg-recovery')), 300); });
   window.addEventListener('online', () => scheduleSync(0));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(0); });
   setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 60000);

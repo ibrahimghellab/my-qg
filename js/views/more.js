@@ -154,7 +154,7 @@ function renderSettings() {
       <p class="err" id="authErr" hidden></p>
       <div class="acts"><button class="btn" data-auth="in">Se connecter</button><button class="btn ghost" type="button" data-action="auth-up">Créer mon compte</button><button class="link" type="button" data-action="auth-reset">Mot de passe oublié</button></div></form>`;
   else acc = `<div class="row"><span class="row-main"><span class="row-title">${esc(S.session.user.email)}</span><span class="row-meta">${syncLabel()}</span></span><button class="btn sm ghost" data-action="sync-now">Synchroniser</button></div>
-      <div><button class="btn sm danger" data-action="auth-out">Se déconnecter</button></div>`;
+      <div class="acts"><button class="btn sm ghost" data-action="auth-password">Changer mon mot de passe</button><button class="btn sm danger" data-action="auth-out">Se déconnecter</button></div>`;
   const toggle = (k, label) => `<label class="toggle-row"><span>${label}</span><button class="switch" role="switch" aria-checked="${!!n[k]}" data-action="notif-toggle" data-k="${k}"></button></label>`;
   return `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>
   <section class="panel"><div class="panel-h"><h3>Compte et synchronisation</h3></div>${acc}</section>
@@ -250,6 +250,7 @@ register({
     if (!email) return authErr('Saisis ton e-mail, puis touche « Mot de passe oublié ».');
     try { await S.resetPassword(email); toast('E-mail de réinitialisation envoyé'); } catch (e) { authErr(e.message); }
   },
+  'auth-password': () => openPasswordForm(),
   'auth-out': async () => { if (await confirmSheet('Se déconnecter ?', 'Les données de ce téléphone seront effacées. Elles restent sur ton compte et reviendront à la prochaine connexion.', 'Se déconnecter')) { await S.signOut(); toast('Déconnecté'); } },
   'sync-now': () => S.sync(),
   'push-enable': async () => { try { await enablePush(); toast('Notifications activées sur cet appareil'); } catch (e) { toast(e.message || String(e)); } },
@@ -283,6 +284,28 @@ register({
     await S.removeMany(S.all().filter(i => i.example).map(i => i.id)); toast('Exemples supprimés');
   },
 });
+
+const PW_ERR = {
+  'New password should be different from the old password.': 'Le nouveau mot de passe doit être différent de l’ancien.',
+  'Auth session missing!': 'Ta session a expiré : reconnecte-toi, puis recommence.',
+};
+export function openPasswordForm(recovery = false) {
+  openForm({
+    title: recovery ? 'Choisis un nouveau mot de passe' : 'Changer mon mot de passe',
+    intro: '<p class="hint">Au moins 10 caractères. Idéalement une phrase facile à retenir pour toi, que tu n’utilises nulle part ailleurs.</p>',
+    fields: [
+      { k: 'pw', label: 'Nouveau mot de passe', type: 'password', required: true, full: true },
+      { k: 'pw2', label: 'Confirme le nouveau mot de passe', type: 'password', required: true, full: true },
+    ],
+    submitLabel: 'Enregistrer',
+    onSubmit: async v => {
+      if ((v.pw || '').length < 10) return 'Le mot de passe doit faire au moins 10 caractères.';
+      if (v.pw !== v.pw2) return 'Les deux mots de passe ne sont pas identiques.';
+      try { await S.changePassword(v.pw); } catch (e) { const m = String(e.message || e); return PW_ERR[m] || (/at least (\d+)/.test(m) ? `Le mot de passe doit faire au moins ${m.match(/at least (\d+)/)[1]} caractères.` : m); }
+      toast('Mot de passe modifié');
+    },
+  });
+}
 
 function authErr(m) { const e = document.getElementById('authErr'); if (e) { e.textContent = m; e.hidden = false; } else toast(m); }
 const FR_ERR = { 'Invalid login credentials': 'E-mail ou mot de passe incorrect.', 'Email not confirmed': 'Confirme d’abord ton adresse grâce à l’e-mail reçu, puis reviens te connecter.', 'User already registered': 'Un compte existe déjà avec cet e-mail. Connecte-toi.' };

@@ -114,7 +114,7 @@ function fieldHTML(f, v) {
     default: {
       const t = f.type || 'text';
       const extra = (f.step ? ` step="${f.step}"` : '') + (f.min != null ? ` min="${f.min}"` : '') + (t === 'number' ? ' inputmode="decimal"' : '') + (f.list ? ` list="${id}-l"` : '');
-      input = `<input id="${id}" type="${t}" value="${esc(v ?? f.default ?? '')}"${ph}${extra} autocomplete="off">` +
+      input = `<input id="${id}" type="${t}" value="${esc(v ?? f.default ?? '')}"${ph}${extra} autocomplete="${t === 'password' ? 'new-password' : 'off'}">` +
         (f.list ? `<datalist id="${id}-l">${(typeof f.list === 'function' ? f.list() : f.list).map(o => `<option value="${esc(o)}">`).join('')}</datalist>` : '');
     }
   }
@@ -137,7 +137,7 @@ function readField(f, root) {
     case 'lines': return w.querySelector('textarea').value.split('\n').map(s => s.trim()).filter(Boolean);
     case 'slots': return $$('[data-slot]', w).map(r => { const i = $$('input', r); return { day: +r.querySelector('select').value, start: i[0].value, end: i[1].value || i[0].value }; }).filter(s => s.start);
     case 'number': { const v = w.querySelector('input').value.replace(',', '.'); return v === '' ? null : Number(v); }
-    default: { const el = w.querySelector('input,select,textarea'); const v = el.value.trim(); return v === '' ? null : v; }
+    default: { const el = w.querySelector('input,select,textarea'); const v = f.type === 'password' ? el.value : el.value.trim(); return v === '' ? null : v; }
   }
 }
 function applyVisibility(fields, root) {
