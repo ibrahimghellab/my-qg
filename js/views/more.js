@@ -223,9 +223,17 @@ register({
   'bank-manage': () => {
     const conns = S.all('bankconn');
     const sheet = openSheet(`<h2>Mes banques connectées</h2><ul class="list">${conns.map(c => `<li class="row"><span class="row-main"><span class="row-title">${esc(c.aspsp?.name || 'Banque')}</span><span class="row-meta">${plural((c.accounts || []).length, 'compte')} · accord jusqu’au ${esc(new Date(c.validUntil).toLocaleDateString('fr-FR'))}</span></span><button class="btn sm danger" data-disc="${esc(c.id)}">Déconnecter</button></li>`).join('')}</ul>
-      <p class="hint">Déconnecter révoque l’accès chez Enable Banking. Les opérations déjà importées restent dans ton budget.</p><div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-c="close">Fermer</button></div>`);
+      <div><button class="btn sm ghost" data-hist="1">Récupérer l’historique le plus ancien possible</button></div>
+      <p class="hint">Déconnecter révoque l’accès chez Enable Banking. Les opérations déjà importées restent dans ton budget. L’historique disponible dépend de ta banque (souvent plus long juste après avoir donné ton accord).</p><div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-c="close">Fermer</button></div>`);
     sheet.addEventListener('click', async e => {
       if (e.target.closest('[data-c]')) return closeSheet();
+      const h = e.target.closest('[data-hist]');
+      if (h) {
+        h.disabled = true; h.textContent = 'Récupération… (jusqu’à une minute)';
+        try { const r = await bankCall({ action: 'history' }); const parts = Object.entries(r).map(([n, x]) => `${n} : +${x.added}${x.oldest ? `, depuis le ${new Date(x.oldest + 'T12:00').toLocaleDateString('fr-FR')}` : ''}`); toast(parts.join(' · ') || 'Rien de plus'); await S.sync(); }
+        catch (err) { toast(err.message); }
+        h.disabled = false; h.textContent = 'Récupérer l’historique le plus ancien possible'; return;
+      }
       const b = e.target.closest('[data-disc]'); if (!b) return;
       if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer'; return; }
       try { await bankCall({ action: 'disconnect', id: b.dataset.disc }); closeSheet(); toast('Banque déconnectée'); await S.sync(); } catch (err) { toast(err.message); }

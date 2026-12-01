@@ -76,11 +76,13 @@ const pickBalance = (list: any[]) => {
 };
 
 /** Importe soldes et opérations d'une connexion. Ne réécrit jamais une opération déjà importée (tes modifications restent). */
-async function syncConn(conn: { id: string; data: any }) {
+async function syncConn(conn: { id: string; data: any }, history = false) {
   const c = conn.data;
   if (new Date(c.validUntil) < new Date()) { await put([{ id: conn.id, kind: 'bankconn', data: { ...c, error: 'Accord expiré : reconnecte ta banque.' } }]); return 0; }
   const ownIbans = new Set((await byKind('bankconn')).flatMap(x => (x.data.accounts ?? []).map((a: any) => a.iban)).filter(Boolean));
-  const from = c.lastSync ? new Date(Date.parse(c.lastSync) - 10 * 864e5) : new Date(Date.now() - 90 * 864e5);
+  const longest = history || !c.lastSync; // première synchro ou demande explicite : le plus d'historique possible
+  const from = longest ? new Date(Date.now() - 730 * 864e5) : new Date(Date.parse(c.lastSync) - 10 * 864e5);
+  let oldest: string | null = c.oldest ?? null;
   let added = 0;
   const accounts = [];
   for (const a of c.accounts ?? []) {
@@ -92,11 +94,11 @@ async function syncConn(conn: { id: string; data: any }) {
       const txs: any[] = [];
       let key: string | null = null, pages = 0;
       do {
-        const q = new URLSearchParams({ date_from: from.toISOString().slice(0, 10), ...(key ? { continuation_key: key } : {}) });
+        const q = new URLSearchParams({ date_from: from.toISOString().slice(0, 10), ...(longest ? { strategy: 'longest' } : {}), ...(key ? { continuation_key: key } : {}) });
         const r = await eb(`/accounts/${a.uid}/transactions?${q}`);
         txs.push(...(r.transactions ?? []));
         key = r.continuation_key ?? null;
-      } while (key && ++pages < 20);
+      } while (key && ++pages < 60);
       const rows = txs.filter(t => (t.status ?? 'BOOK') === 'BOOK').map(t => {
         const out = t.credit_debit_indicator === 'DBIT';
         const party = (out ? t.creditor?.name : t.debtor?.name) ?? '';
@@ -111,6 +113,7 @@ async function syncConn(conn: { id: string; data: any }) {
           internal: (counterIban && ownIbans.has(counterIban)) || INTERNAL.test(text), note: info.slice(0, 200) || null, createdAt: Date.now(),
         } };
       }).filter(r => r.data.date && r.data.amount);
+      rows.forEach(r => { if (!oldest || r.data.date < oldest) oldest = r.data.date; });
       if (rows.length) {
         const { data: existing } = await sb.from('items').select('id').eq('user_id', OWNER).in('id', rows.map(r => r.id));
         const have = new Set((existing ?? []).map(e => e.id));
@@ -121,7 +124,7 @@ async function syncConn(conn: { id: string; data: any }) {
     } catch (e) { error = (e as Error).message; }
     accounts.push({ ...a, balance, error });
   }
-  await put([{ id: conn.id, kind: 'bankconn', data: { ...c, accounts, lastSync: new Date().toISOString(), error: accounts.find(x => x.error)?.error ?? null } }]);
+  await put([{ id: conn.id, kind: 'bankconn', data: { ...c, accounts, oldest, lastSync: new Date().toISOString(), ...(longest ? { historyAt: new Date().toISOString() } : {}), error: accounts.find(x => x.error)?.error ?? null } }]);
   return added;
 }
 
@@ -185,6 +188,11 @@ Deno.serve(async (req) => {
         let added = 0;
         for (const c of await byKind('bankconn')) added += await syncConn(c);
         return json({ added });
+      }
+      case 'history': {
+        const out: Record<string, unknown> = {};
+        for (const c of await byKind('bankconn')) { const n = await syncConn(c, true); const fresh = (await byKind('bankconn')).find(x => x.id === c.id); out[c.data.aspsp?.name ?? c.id] = { added: n, oldest: fresh?.data.oldest ?? null }; }
+        return json(out);
       }
       case 'disconnect': {
         const c = (await byKind('bankconn')).find(x => x.id === body.id);
