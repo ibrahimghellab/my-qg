@@ -205,8 +205,9 @@ export const KINDS = {
       { k: 'category', label: 'Catégorie', type: 'select', options: EXP_OUT.map(c => [c, c]), showIf: v => v.type !== 'in' },
       { k: 'categoryIn', label: 'Catégorie', type: 'select', options: EXP_IN.map(c => [c, c]), showIf: v => v.type === 'in' },
       { k: 'date', label: 'Date', type: 'date', default: today() },
+      { k: 'internal', label: 'Virement entre mes comptes (ni dépense ni rentrée)', type: 'checkbox' },
     ],
-    map: v => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined }),
+    map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, internalManual: item.internalManual || (!!v.internal !== !!item.internal) }),
     unmap: it => ({ ...it, categoryIn: it.type === 'in' ? it.category : null }),
   },
   list: {

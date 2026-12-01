@@ -65,7 +65,26 @@ const RULES: [RegExp, string][] = [
   [/cin[ée]ma|ugc|path[ée]|mk2|fnac spectacles|steam|playstation|xbox|nintendo|fifa/i, 'Loisirs'],
 ];
 const IN_RULES: [RegExp, string][] = [[/compl[ée]tude|salaire|paie|urssaf/i, 'Salaire'], [/caf\b|allocation/i, 'Aides'], [/crous|bourse/i, 'Bourse'], [/rembours/i, 'Remboursement']];
-const INTERNAL = /revolut|top.?up|recharge|virement (?:de|à|vers) (?:mon|ma)|vir(?:ement)? interne|transfer to own|own account|caisse d.?[ée]pargne/i;
+/* ---------- virements entre tes propres comptes (ni dépense ni rentrée) ---------- */
+const norm = (x: string) => (x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+/** Tes noms (réglages privés + titulaires des comptes connectés) : on les reconnaît dans la contrepartie. */
+async function ownNames(): Promise<string[][]> {
+  const settings = (await sb.from('items').select('data').eq('user_id', OWNER).eq('id', 'settings').maybeSingle()).data?.data ?? {};
+  const holders = (await byKind('bankconn')).flatMap(c => (c.data.accounts ?? []).map((a: any) => a.holder)).filter(Boolean);
+  const extra = (await sb.from('items').select('data').eq('user_id', OWNER).eq('id', 'bank-owner').maybeSingle()).data?.data?.names ?? [];
+  return [...(settings.bankOwnNames ?? []), ...extra, ...holders].map((n: string) => norm(n).split(' ').filter(t => t.length > 1 && !['MR', 'MME', 'ME', 'MLLE', 'OU', 'M'].includes(t))).filter(t => t.length >= 2);
+}
+/** Tous les mots d'un de tes noms (ex. IBRAHIM + GHELLAB) présents dans le texte : c'est toi. */
+const isMe = (text: string, names: string[][]) => { const words = new Set(norm(text).split(' ')); return names.some(n => n.every(t => words.has(t) || [...words].some(w => w.startsWith(t) && t.length >= 5))); };
+function isInternal(o: { party: string; info: string; bank: string; counterIban: string }, names: string[][], ownIbans: Set<string>) {
+  if (o.counterIban && ownIbans.has(o.counterIban)) return true;
+  const info = norm(o.info), party = norm(o.party), revolutSide = /REVOLUT/i.test(o.bank);
+  if (/\bTOP UP\b/.test(info)) return true;                                   // rechargement de Revolut avec ta carte
+  if (!revolutSide && /\bREVOLUT\b/.test(`${party} ${info}`)) return true;     // côté banque : envoi vers / depuis ton Revolut
+  // côté Revolut, « Envoyé depuis Revolut To X » : interne seulement si X, c'est toi
+  const who = party || (info.match(/\bTO (.+)$/)?.[1] ?? '') || info;
+  return isMe(who, names) || (!party && isMe(info, names));
+}
 const guess = (text: string, out: boolean) => { for (const [re, c] of out ? RULES : IN_RULES) if (re.test(text)) return c; return 'Autre'; };
 
 function hash(s: string) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
@@ -80,6 +99,7 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
   const c = conn.data;
   if (new Date(c.validUntil) < new Date()) { await put([{ id: conn.id, kind: 'bankconn', data: { ...c, error: 'Accord expiré : reconnecte ta banque.' } }]); return 0; }
   const ownIbans = new Set((await byKind('bankconn')).flatMap(x => (x.data.accounts ?? []).map((a: any) => a.iban)).filter(Boolean));
+  const names = await ownNames();
   const longest = history || !c.lastSync; // première synchro ou demande explicite : le plus d'historique possible
   const from = longest ? new Date(Date.now() - 730 * 864e5) : new Date(Date.parse(c.lastSync) - 10 * 864e5);
   let oldest: string | null = c.oldest ?? null;
@@ -110,7 +130,7 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
         return { id, kind: 'expense', data: {
           title: clean(party || info) || (out ? 'Dépense' : 'Rentrée'), amount: Math.abs(+t.transaction_amount.amount), type: out ? 'out' : 'in',
           category: guess(text, out), date, source: 'bank', bank: c.aspsp.name, account: a.label,
-          internal: (counterIban && ownIbans.has(counterIban)) || INTERNAL.test(text), note: info.slice(0, 200) || null, createdAt: Date.now(),
+          internal: isInternal({ party, info, bank: c.aspsp.name, counterIban }, names, ownIbans), party: party || null, counterIban: counterIban || null, note: info.slice(0, 200) || null, createdAt: Date.now(),
         } };
       }).filter(r => r.data.date && r.data.amount);
       rows.forEach(r => { if (!oldest || r.data.date < oldest) oldest = r.data.date; });
@@ -146,7 +166,7 @@ Deno.serve(async (req) => {
       const conn = { id: `bankconn-${s.session_id}`, data: {
         aspsp: s.aspsp, sessionId: s.session_id, validUntil: s.access?.valid_until ?? pend.data.validUntil, createdAt: Date.now(),
         accounts: (s.accounts ?? []).filter((a: any) => a.uid).map((a: any) => ({
-          uid: a.uid, hash: a.identification_hash, iban: a.account_id?.iban ?? null, currency: a.currency,
+          uid: a.uid, hash: a.identification_hash, iban: a.account_id?.iban ?? null, currency: a.currency, holder: a.name ?? null,
           label: a.details || a.product || a.name || `Compte ${String(a.account_id?.iban ?? '').slice(-4)}`,
         })),
       } };
@@ -193,6 +213,18 @@ Deno.serve(async (req) => {
         const out: Record<string, unknown> = {};
         for (const c of await byKind('bankconn')) { const n = await syncConn(c, true); const fresh = (await byKind('bankconn')).find(x => x.id === c.id); out[c.data.aspsp?.name ?? c.id] = { added: n, oldest: fresh?.data.oldest ?? null }; }
         return json(out);
+      }
+      case 'reclassify': {
+        const names = await ownNames();
+        const ownIbans = new Set((await byKind('bankconn')).flatMap(x => (x.data.accounts ?? []).map((a: any) => a.iban)).filter(Boolean));
+        const rows = (await sb.from('items').select('id,data').eq('user_id', OWNER).eq('kind', 'expense').eq('deleted', false)).data ?? [];
+        const changed = rows.filter(r => r.data.source === 'bank' && !r.data.internalManual).map(r => {
+          const d = r.data, party = d.party ?? (d.title && d.note && d.title !== d.note ? d.title : '');
+          const internal = isInternal({ party, info: d.note ?? d.title ?? '', bank: d.bank ?? '', counterIban: d.counterIban ?? '' }, names, ownIbans);
+          return internal === !!d.internal ? null : { id: r.id, kind: 'expense', data: { ...d, internal } };
+        }).filter(Boolean) as { id: string; kind: string; data: unknown }[];
+        for (let i = 0; i < changed.length; i += 200) await put(changed.slice(i, i + 200));
+        return json({ changed: changed.length, names: names.length });
       }
       case 'disconnect': {
         const c = (await byKind('bankconn')).find(x => x.id === body.id);

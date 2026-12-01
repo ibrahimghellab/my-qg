@@ -312,6 +312,10 @@ a.stat:active { transform: scale(.98); }
 
 /* ---------- wird ---------- */
 .streak { color: var(--ok); font-weight: 600; }
+.explain { font-size: 14px; color: var(--muted); }
+.explain summary { color: var(--accent); font-weight: 500; }
+.explain ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.explain b { color: var(--ink); }
 .bank-list { max-height: 50vh; overflow-y: auto; }
 .big-portion { margin: 0; font: 600 17px/1.45 var(--f-body); }
 

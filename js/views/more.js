@@ -94,6 +94,7 @@ function renderBudget() {
   const st = S.settings();
   const ex = S.all('expense').filter(e => monthKey(e.date || '') === month).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
   const real = ex.filter(e => !e.internal);
+  const moved = ex.filter(e => e.internal && e.type !== 'in').reduce((a, e) => a + (+e.amount || 0), 0);
   const out = real.filter(e => e.type !== 'in'), inn = real.filter(e => e.type === 'in');
   const sOut = out.reduce((a, e) => a + (+e.amount || 0), 0), sIn = inn.reduce((a, e) => a + (+e.amount || 0), 0);
   const budget = +st.monthlyBudget || 0;
@@ -110,6 +111,14 @@ function renderBudget() {
       <div class="stat"><b class="mono">${eur(sOut)}</b><span>dépenses</span></div>
       <div class="stat"><b class="mono">${eur(sIn)}</b><span>rentrées</span></div>
       <div class="stat"><b class="mono ${sIn - sOut < 0 ? 'low' : 'good'}">${eur(sIn - sOut)}</b><span>solde du mois</span></div></div>
+    <details class="explain"><summary>Comment lire ces chiffres ?</summary>
+      <ul>
+        <li><b>Dépenses</b> : tout l'argent sorti ce mois-ci, tous comptes confondus (courses, envois à des amis, abonnements…).</li>
+        <li><b>Rentrées</b> : tout l'argent reçu ce mois-ci (salaire, virements de la famille, remboursements…).</li>
+        <li><b>Solde du mois</b> = rentrées − dépenses. Positif : tu as mis de côté ce mois-ci. Négatif : tu as dépensé plus que tu n'as reçu. Ce n'est pas l'argent sur tes comptes : ça, c'est le total de « Mes comptes » plus haut.</li>
+        <li><b>Virements entre tes comptes</b> (Caisse d'Épargne ↔ Revolut, rechargements Top-Up) : l'argent ne fait que changer de poche, il n'est compté ni en dépense ni en rentrée${moved ? ` (ce mois-ci : ${eur(moved)} déplacés)` : ''}.</li>
+        <li>Une opération mal classée ? Touche-la et coche ou décoche « Virement entre mes comptes ».</li>
+      </ul></details>
     <section class="panel"><div class="panel-h"><h3>Budget mensuel</h3><button class="link" data-action="set-budget">${budget ? 'Modifier' : 'Définir'}</button></div>
       ${budget ? `<span class="meter big"><i class="${pct >= 100 ? 'low' : pct >= 80 ? 'mid' : 'good'}" style="width:${pct}%"></i></span><p class="empty">${eur(sOut)} sur ${eur(budget)} · ${sOut <= budget ? `il reste ${eur(budget - sOut)}` : `dépassé de ${eur(sOut - budget)}`}</p>` : '<p class="empty">Fixe un plafond de dépenses pour le mois et suis où tu en es.</p>'}
       ${subsM ? `<p class="hint">Tes abonnements représentent ${eur(subsM)} par mois (non comptés ici s’ils ne sont pas saisis comme dépenses).</p>` : ''}</section>
