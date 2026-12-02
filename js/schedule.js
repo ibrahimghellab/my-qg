@@ -171,6 +171,19 @@ export function budgetLevels(expenses, settings, date) {
   return out;
 }
 
+/* ---------- Sport : MET (Compendium of Physical Activities) ---------- */
+export const SPORTS = {
+  foot: ['Foot', 7], muscu: ['Musculation', 5], course: ['Course à pied', 9.8], marche: ['Marche rapide', 4.3], velo: ['Vélo', 7.5],
+  natation: ['Natation', 7], basket: ['Basket', 6.5], boxe: ['Boxe / sport de combat', 9], grappling: ['Grappling / JJB / lutte', 8], tennis: ['Tennis / padel', 7],
+  hiit: ['HIIT / cardio', 8], escalade: ['Escalade', 8], autre: ['Autre', 5],
+};
+export const INTENS = { leger: ['Tranquille', 0.75], normal: ['Normale', 1], intense: ['Intense', 1.25] };
+/** Calories du sport en plus de la dépense de repos (déjà comptée) : (MET − 1) × kg × heures. */
+export function sportKcal(w, kg) {
+  const met = (SPORTS[w.sport] || SPORTS.autre)[1] * (INTENS[w.intensity] || INTENS.normal)[1];
+  return Math.round(Math.max(0, met - 1) * (kg || 70) * (+w.minutes || 0) / 60);
+}
+
 /* ---------- Calories : objectif, bilan du jour et conseils (appli + notification du soir) ---------- */
 /** Moyenne lissée du poids (exponentielle, 10 %/jour) : gomme l'eau, le sel, le transit. */
 export function weightTrend(ws) {
@@ -200,8 +213,12 @@ export function calDay(items, date, t) {
   const wos = items.filter(i => i.kind === 'workout' && !i.deleted && i.date === date);
   const apple = items.find(i => i.kind === 'healthday' && !i.deleted && i.date === date) || null;
   const appleExtra = apple && apple.activeKcal != null && t ? Math.max(0, Math.round(apple.activeKcal - (t.tdee - t.bmr))) : 0;
-  const workouts = sumK(wos, 'kcal');
-  return { meals, wos, apple, appleExtra, workouts, kcal: sumK(meals, 'kcal'), protein: sumK(meals, 'protein'), carbs: sumK(meals, 'carbs'), fat: sumK(meals, 'fat'), sport: workouts + appleExtra };
+  // Séances de sport de l'agenda (rendez-vous de type Sport) : comptées automatiquement,
+  // sauf si une séance du même sport a déjà été notée à la main ce jour-là.
+  const planned = items.filter(i => i.kind === 'event' && !i.deleted && i.type === 'sport' && i.sport && i.start && i.end && eventOccursOn(i, date) && !wos.some(w => w.sport === i.sport))
+    .map(e => { const minutes = Math.max(0, toMin(e.end) - toMin(e.start)); return { id: e.id, title: e.title, sport: e.sport, minutes, kcal: sportKcal({ ...e, minutes }, t ? t.kg : 70) }; });
+  const workouts = sumK(wos, 'kcal') + sumK(planned, 'kcal');
+  return { meals, wos, planned, apple, appleExtra, workouts, kcal: sumK(meals, 'kcal'), protein: sumK(meals, 'protein'), carbs: sumK(meals, 'carbs'), fat: sumK(meals, 'fat'), sport: workouts + appleExtra };
 }
 const r10 = v => Math.round(v / 10) * 10;
 /**
@@ -249,7 +266,7 @@ export function calReview(items, date, { live = false } = {}) {
     if (steps < 5000) tips.push(`${steps} pas seulement : une marche de 20 à 30 min demain ferait du bien.`);
     else if (steps >= 10000) tips.push(`${steps} pas : très bien.`);
   }
-  if (d.wos.length) tips.push(`Sport : ${d.workouts} kcal brûlées, déjà ajoutées à ton budget du jour.`);
+  if (d.workouts) tips.push(`Sport : ${d.workouts} kcal brûlées, déjà ajoutées à ton budget du jour.`);
   // Les 7 derniers jours notés : c'est la tendance qui compte, pas un jour isolé.
   const week = [...Array(7)].map((_, i) => calDay(items, addDays(date, i - 6), t)).filter(x => x.meals.length);
   let weekLine = null;

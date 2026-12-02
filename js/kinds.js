@@ -2,10 +2,10 @@
 import * as S from './store.js';
 import { openForm } from './ui.js';
 import { today, toast, COLORS, fmtShort, COURSE_COLOR } from './util.js';
-import { normRule } from './schedule.js';
+import { normRule, SPORTS, INTENS } from './schedule.js';
 
 export const CATS = ['Perso', 'Administratif', 'Études', 'Santé', 'Maison', 'Finances', 'Travail'];
-export const EV_TYPES = { rdv: ['Rendez-vous', '#3348D8'], cours: ['Cours', '#178A5A'], sante: ['Santé', '#C2373B'], travail: ['Travail', '#C27A12'], perso: ['Perso', '#8A3FC4'], autre: ['Autre', '#5B6478'] };
+export const EV_TYPES = { rdv: ['Rendez-vous', '#3348D8'], cours: ['Cours', '#178A5A'], sante: ['Santé', '#C2373B'], travail: ['Travail', '#C27A12'], perso: ['Perso', '#8A3FC4'], sport: ['Sport', '#0E8A7E'], autre: ['Autre', '#5B6478'] };
 
 /* ---------- champs de répétition, communs aux tâches et aux rendez-vous ---------- */
 const FREQ = [['none', 'Ne se répète pas'], ['daily', 'Chaque jour'], ['weekly', 'Chaque semaine'], ['monthly', 'Chaque mois'], ['yearly', 'Chaque année']];
@@ -73,6 +73,8 @@ export const KINDS = {
     fields: () => [
       { k: 'title', label: 'Quoi', required: true, full: true, placeholder: 'Ex. Dentiste, Cours de piano, Dîner chez Sarah' },
       { k: 'type', label: 'Type', type: 'select', options: Object.entries(EV_TYPES).map(([k, [l]]) => [k, l]), default: 'rdv' },
+      { k: 'sport', label: 'Sport (compté dans tes calories)', type: 'select', options: [['', 'Ne pas compter'], ...Object.entries(SPORTS).map(([k, [l]]) => [k, l])], default: '', showIf: v => v.type === 'sport', optional: true },
+      { k: 'intensity', label: 'Intensité', type: 'select', options: Object.entries(INTENS).map(([k, [l]]) => [k, l]), default: 'normal', showIf: v => v.type === 'sport' && v.sport },
       { k: 'date', label: 'Date', type: 'date', required: true, default: today() },
       { k: 'allDay', label: 'Toute la journée', type: 'checkbox' },
       { k: 'start', label: 'Début', type: 'time', default: '10:00', showIf: v => !v.allDay },

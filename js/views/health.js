@@ -1,7 +1,7 @@
 // Santé : calories des repas (photo analysée par Gemini, description ou saisie), sport, poids et objectif.
 import * as S from '../store.js';
 import { esc, icon, today, fmtLong, fmtShort, fmtDM, num, plural, toast, haptic } from '../util.js';
-import { addDays, diffDays, medDueOn, medTaken, VERB, toMin, weightTrend, calTargets, calDay, calReview } from '../schedule.js';
+import { addDays, diffDays, medDueOn, medTaken, VERB, toMin, weightTrend, calTargets, calDay, calReview, SPORTS, INTENS, sportKcal } from '../schedule.js';
 import { register } from '../actions.js';
 import { SUPABASE_URL } from '../config.js';
 import { openForm, openSheet, closeSheet, subnav } from '../ui.js';
@@ -11,12 +11,7 @@ export const MEALS = [['petitdej', 'Petit-déjeuner'], ['dejeuner', 'Déjeuner']
 const MEAL_L = Object.fromEntries(MEALS);
 const mealNow = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? 'petitdej' : h < 15 ? 'dejeuner' : h < 18 ? 'collation' : 'diner'; };
 // Dépense en METs (Compendium of Physical Activities), pour une intensité « normale ».
-export const SPORTS = {
-  foot: ['Foot', 7], muscu: ['Musculation', 5], course: ['Course à pied', 9.8], marche: ['Marche rapide', 4.3], velo: ['Vélo', 7.5],
-  natation: ['Natation', 7], basket: ['Basket', 6.5], boxe: ['Boxe / sport de combat', 9], tennis: ['Tennis / padel', 7],
-  hiit: ['HIIT / cardio', 8], escalade: ['Escalade', 8], autre: ['Autre', 5],
-};
-const INTENS = { leger: ['Tranquille', 0.75], normal: ['Normale', 1], intense: ['Intense', 1.25] };
+export { SPORTS };
 const ACTIVITY = [['1.2', 'Assis la plupart du temps (cours, bureau)'], ['1.35', 'Je marche pas mal dans la journée'], ['1.55', 'Debout / travail physique']];
 const RATES = [['0', 'Garder mon poids'], ['0.25', 'Perdre doucement (−0,25 kg/sem.)'], ['0.5', 'Perdre (−0,5 kg/sem.)'], ['0.75', 'Perdre vite (−0,75 kg/sem.)'], ['-0.25', 'Prendre du poids (+0,25 kg/sem.)']];
 
@@ -29,12 +24,9 @@ export const currentKg = () => { const tr = trend(); return tr.length ? tr[tr.le
 const age = p => p?.birthYear ? new Date().getFullYear() - +p.birthYear : 25;
 export const targets = (p = profile()) => calTargets(p, currentKg(), new Date().getFullYear());
 /** Calories du sport en plus de la dépense de repos (déjà comptée) : (MET − 1) × kg × heures. */
-export function workoutKcal(w, kg = currentKg() || 70) {
-  const met = (SPORTS[w.sport] || SPORTS.autre)[1] * (INTENS[w.intensity] || INTENS.normal)[1];
-  return Math.round(Math.max(0, met - 1) * kg * (+w.minutes || 0) / 60);
-}
+export const workoutKcal = (w, kg = currentKg() || 70) => sportKcal(w, kg);
 const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
-const calItems = () => ['healthprofile', 'weight', 'meal', 'workout', 'healthday'].flatMap(k => S.all(k).map(x => ({ ...x, kind: k })));
+const calItems = () => ['healthprofile', 'weight', 'meal', 'workout', 'healthday', 'event'].flatMap(k => S.all(k).map(x => ({ ...x, kind: k })));
 export const dayTotals = d => calDay(calItems(), d, targets());
 
 /* ---------- vues ---------- */
@@ -89,7 +81,7 @@ function renderJournal() {
       <span class="row-meta">${(m.items || []).map(i => esc(i.name)).slice(0, 4).join(', ')}${m.source === 'photo' ? ' · <span class="tag">photo</span>' : m.source === 'code-barres' ? ' · <span class="tag">code-barres</span>' : m.dishId ? ' · <span class="tag">mes plats</span>' : ''}</span></button><span class="amount mono">${num(m.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul>`).join('')
       : '<p class="empty">Aucun repas noté. Prends ton plat en photo : Gemini estime les calories, tu corriges si besoin.</p>'}</section>`;
 
-  if (d.wos.length) html += `<section class="panel"><div class="panel-h"><h3>Sport</h3><span class="n">${num(d.sport, 0)} kcal</span></div><ul class="list">${d.wos.map(w => `<li class="row"><button class="row-main" data-action="h-sport" data-id="${esc(w.id)}"><span class="row-title">${esc((SPORTS[w.sport] || SPORTS.autre)[0])}${w.note ? ' · ' + esc(w.note) : ''}</span><span class="row-meta">${w.minutes} min · ${esc((INTENS[w.intensity] || INTENS.normal)[0].toLowerCase())}</span></button><span class="amount mono good">−${num(w.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul></section>`;
+  if (d.wos.length || d.planned.length) html += `<section class="panel"><div class="panel-h"><h3>Sport</h3><span class="n">${num(d.sport, 0)} kcal</span></div><ul class="list">${d.planned.map(p => `<li class="row"><a class="row-main" href="#calendrier"><span class="row-title">${esc(p.title)}</span><span class="row-meta">${p.minutes} min · <span class="tag">agenda</span> · compté automatiquement</span></a><span class="amount mono good">−${num(p.kcal, 0)}<small> kcal</small></span></li>`).join('')}${d.wos.map(w => `<li class="row"><button class="row-main" data-action="h-sport" data-id="${esc(w.id)}"><span class="row-title">${esc((SPORTS[w.sport] || SPORTS.autre)[0])}${w.note ? ' · ' + esc(w.note) : ''}</span><span class="row-meta">${w.minutes} min · ${esc((INTENS[w.intensity] || INTENS.normal)[0].toLowerCase())}</span></button><span class="amount mono good">−${num(w.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul></section>`;
 
   return html;
 }

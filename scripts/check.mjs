@@ -150,3 +150,17 @@ console.log('Toutes les vérifications passent.');
   console.log('calories ok');
 }
 
+// Séance de sport de l'agenda comptée dans les calories (sauf jour sauté ou séance notée à la main)
+{
+  const prof = { kind: 'healthprofile', sex: 'm', heightCm: 178, birthYear: 2004, activity: 1.2, rate: 0.5 };
+  const ev = { kind: 'event', id: 'g', title: 'Grappling', type: 'sport', sport: 'grappling', date: '2026-12-03', start: '20:00', end: '21:30', rule: { freq: 'weekly', interval: 1, days: [1, 4], until: '2027-07-01' }, skip: ['2026-12-24'] };
+  const t = S.calTargets(prof, 80, 2026);
+  assert.equal(S.calDay([ev], '2026-12-03', t).workouts, 840); // (8 − 1) × 80 kg × 1,5 h
+  assert.equal(S.calDay([ev], '2026-12-07', t).workouts, 840);
+  assert.equal(S.calDay([ev], '2026-12-08', t).workouts, 0);
+  assert.equal(S.calDay([ev], '2026-12-24', t).workouts, 0);
+  assert.equal(S.calDay([ev], '2027-07-05', t).workouts, 0);
+  assert.equal(S.calDay([ev, { kind: 'workout', date: '2026-12-03', sport: 'grappling', kcal: 500 }], '2026-12-03', t).workouts, 500);
+  console.log('sport agenda ok');
+}
+
