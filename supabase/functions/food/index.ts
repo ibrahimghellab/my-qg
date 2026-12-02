@@ -49,7 +49,7 @@ const SCHEMA = {
 };
 
 const PARSE_PROMPT = (today: string, wd: string, now: string) => `Tu transformes une phrase en français tapée dans une appli d'organisation personnelle en un élément structuré.
-Nous sommes le ${wd} ${today}, il est ${now} (heure de Paris). Calcule les dates relatives (demain, jeudi, la semaine prochaine, le 15…) à partir de cette date ; un jour de semaine sans précision = sa prochaine occurrence (aujourd'hui compris si l'heure n'est pas passée).
+Nous sommes le ${wd} ${today}, il est ${now} (heure de Paris). Attention : « jeudi » ne veut pas dire aujourd'hui sauf si aujourd'hui est jeudi ; calcule la date exacte. Calcule les dates relatives (demain, jeudi, la semaine prochaine, le 15…) à partir de cette date ; un jour de semaine sans précision = sa prochaine occurrence (aujourd'hui compris si l'heure n'est pas passée).
 Types possibles :
 - "event" : rendez-vous à un moment précis : médecin, dentiste, coiffeur, entretien, réunion, cours, match, sortie, dîner… Dès qu'il y a un lieu/une personne + un jour ou une heure, c'est un event. Remplis date, time, endTime si donnée, place.
 - "task" : action à faire, qui commence presque toujours par un verbe (acheter, envoyer, appeler, réviser, payer…), avec éventuellement une échéance (date) et une heure de rappel (time).

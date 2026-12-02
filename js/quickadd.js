@@ -47,9 +47,9 @@ export async function smartAdd(text) {
       if (!error && data && data.type) r = data;
     } catch { /* hors ligne ou Gemini indisponible : analyse locale seule */ }
   }
-  // Ce que Gemini n'a pas trouvé, l'analyse locale le complète.
+  // L'analyse locale est fiable pour les dates et heures écrites (« jeudi », « 14h ») : elle a priorité ; Gemini complète le reste.
   if (!r) r = { type: L.time && !L.verb ? 'event' : 'task', title: L.title };
-  r.date = r.date || L.date; r.time = r.time || L.time;
+  r.date = L.date || r.date; r.time = L.time || r.time;
   if (r.type === 'task' && r.time && !L.verb && !['meal', 'weight', 'workout', 'expense'].includes(r.type)) r.type = 'event';
   if (!r.title || r.title.toLowerCase() === text.toLowerCase()) r.title = L.title;
   const rule = r.recurrence && r.recurrence !== 'none' ? { freq: r.recurrence, interval: 1, days: r.recurrence === 'weekly' ? r.days : [], by: r.recurrence === 'monthly' ? 'date' : null, until: null } : null;
