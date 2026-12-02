@@ -152,8 +152,27 @@ export function localNow(tz, at = new Date()) {
 export const medDueOn = (m, date) => m.active !== false && (m.times || []).length > 0 && (!m.start || date >= m.start) && (!m.until || date <= m.until);
 export const medTaken = (m, date, t) => ((m.log || {})[date] || []).includes(t);
 
+/** Dépenses réelles (hors virements entre comptes) par catégorie, du 1er du mois jusqu'à `upto` inclus. */
+export function catSpend(expenses, upto) {
+  const from = upto.slice(0, 7) + '-01', out = { _total: 0 };
+  expenses.forEach(e => {
+    if (e.deleted || e.type === 'in' || e.internal || !e.date || e.date < from || e.date > upto) return;
+    const c = e.category || 'Autre', v = +e.amount || 0;
+    out[c] = (out[c] || 0) + v; out._total += v;
+  });
+  return out;
+}
+/** Plafonds franchis (80 % puis 100 %) : [{ cat, thr, spent, cap }] pour le mois de `date`. */
+export function budgetLevels(expenses, settings, date) {
+  const caps = { ...(settings.catBudgets || {}) };
+  if (+settings.monthlyBudget > 0) caps._total = +settings.monthlyBudget;
+  const s = catSpend(expenses, date), out = [];
+  Object.entries(caps).forEach(([cat, cap]) => { cap = +cap; if (!(cap > 0)) return; const v = s[cat] || 0; const thr = v >= cap ? 100 : v >= cap * 0.8 ? 80 : 0; if (thr) out.push({ cat, thr, spent: v, cap }); });
+  return out;
+}
+
 export const DEFAULT_NOTIF = {
-  meds: true, digest: true, events: true, goals: true, wird: true, reminders: true, tasks: true, courses: true, courseLead: 15,
+  budget: true, meds: true, digest: true, events: true, goals: true, wird: true, reminders: true, tasks: true, courses: true, courseLead: 15,
   exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true
 };
 
@@ -271,6 +290,19 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
     });
   }
 
+  // Budget : à 19 h, si une catégorie a franchi 80 % ou 100 % de son plafond depuis hier.
+  if (n.budget && inWin(19 * 60) && (settings.catBudgets || +settings.monthlyBudget > 0)) {
+    const ex = of('expense'), y = addDays(date, -1);
+    const before = date.slice(8) === '01' ? [] : budgetLevels(ex, settings, y);
+    budgetLevels(ex, settings, date).forEach(b => {
+      const was = before.find(x => x.cat === b.cat)?.thr || 0;
+      if (b.thr <= was) return;
+      const name = b.cat === '_total' ? 'Budget du mois' : b.cat;
+      const eu = v => Math.round(v) + ' €';
+      push(`budget:${b.cat}:${date}:${b.thr}`, 19 * 60, b.thr === 100 ? `${name} : plafond dépassé` : `${name} : 80 % du plafond`, `${eu(b.spent)} dépensés sur ${eu(b.cap)} ce mois-ci.`, '/#budget');
+    });
+  }
+
   if (n.routines) of('routine').forEach(r => {
     const steps = r.steps || [];
     const done = ((r.log || {})[date] || []).length;
@@ -292,7 +324,18 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
     if (left === 0 || (g.period === 'month' && left === 3)) push(`goal:${g.id}:${date}`, 10 * 60, g.title, `${what} (${when})`, '/#taches');
   });
 
-  if (n.review && dow(date) === 0) push(`review:${date}`, 19 * 60, 'Bilan de la semaine', 'Prends 5 minutes pour faire le point.', '/#quotidien/bilan');
+  if (n.review && dow(date) === 0 && inWin(19 * 60)) {
+    // Petit résumé chiffré de la semaine (lundi → aujourd'hui) dans la notification du dimanche soir.
+    const mon = addDays(date, -6), inW = d => d && d.slice(0, 10) >= mon && d.slice(0, 10) <= date;
+    let done = 0; tasks.forEach(t => { if (t.done && inW(t.doneAt)) done++; (t.doneLog || []).forEach(x => { if (inW(x)) done++; }); });
+    const parts = [plural(done, 'tâche faite', 'tâches faites')];
+    const wl = (of('wird')[0] || {}).log;
+    if (wl) { let k = 0; for (let i = 0; i < 7; i++) if ((wl[addDays(mon, i)] || {}).rev) k++; parts.push(`wird ${k}/7 jours`); }
+    let md = 0, mo = 0;
+    of('med').forEach(m => { for (let i = 0; i < 7; i++) { const d = addDays(mon, i); if (medDueOn(m, d)) m.times.forEach(t => { md++; if (medTaken(m, d, t)) mo++; }); } });
+    if (md) parts.push(`médicaments ${Math.round(mo / md * 100)} %`);
+    push(`review:${date}`, 19 * 60, 'Bilan de la semaine', parts.join(' · ') + '. Ouvre ton bilan pour le reste.', '/#quotidien/bilan');
+  }
 
   return out;
 }

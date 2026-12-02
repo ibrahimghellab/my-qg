@@ -17,7 +17,7 @@
 <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
-<script>window.QG_VERSION = '1.14.1';
+<script>window.QG_VERSION = '1.15.0';
 (function () {
   var bootErr = null;
   function repair() {
@@ -43,6 +43,8 @@
 </script>
 </head>
 <body>
+<div id="lock" hidden><div class="lock-box"><img src="icons/icon-192.png" alt="" width="72" height="72"><h2>Mon QG est verrouillé</h2><p id="lockMsg" class="muted">Déverrouille avec Face ID.</p><button class="btn" id="lockBtn">Déverrouiller</button></div></div>
+<script>try { if (localStorage.getItem('qg-lock')) { var t = +sessionStorage.getItem('qg-unlocked') || 0; if (Date.now() - t > 60000) { document.getElementById('lock').hidden = false; document.documentElement.classList.add('locked-app'); } } } catch (e) {}</script>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
   <symbol id="i-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>

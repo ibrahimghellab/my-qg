@@ -357,6 +357,13 @@ a.stat:active { transform: scale(.98); }
 .lg-line { width: 16px; height: 2px; border-radius: 1px; background: var(--accent); }
 .lg-goal { width: 16px; height: 0; border-top: 2px dashed var(--ok); }
 @media (max-width: 380px) { .mi-row { grid-template-columns: minmax(0, 1fr) 64px 76px 34px; } }
+.steps { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.steps code, .hint code { font: 500 12.5px var(--f-mono); background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+#lock { position: fixed; inset: 0; z-index: 1000; background: var(--bg); display: grid; place-items: center; padding: 24px; }
+#lock[hidden] { display: none !important; }
+.lock-box { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.lock-box img { border-radius: 18px; }
+.lock-box h2 { margin: 8px 0 0; }
 .explain { font-size: 14px; color: var(--muted); }
 .explain summary { color: var(--accent); font-weight: 500; }
 .explain ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }

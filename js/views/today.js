@@ -30,7 +30,7 @@ export function renderToday() {
   if (slots.length) parts.push(`<strong>${slots.length}</strong> cours`);
 
   let html = `<div class="hello"><span class="eyebrow">${esc(fmtLong(td))} · semaine ${isoWeek(td).week}</span><h2>${hello}.</h2><p>${parts.join(', ')}.</p></div>
-    <form class="quick" data-quick="today"><input id="quickToday" placeholder="Ajouter une tâche pour aujourd'hui…" enterkeyhint="done" autocomplete="off" aria-label="Nouvelle tâche pour aujourd'hui"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>`;
+    <form class="quick" data-quick="today"><input id="quickToday" placeholder="Ajoute n'importe quoi : « dentiste jeudi 14h »…" enterkeyhint="done" autocomplete="off" aria-label="Ajout rapide : tâche, rendez-vous, rappel, repas, sport, dépense"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>`;
 
   if (S.supa && !S.session && !localStorage.getItem('qg-hide-login')) {
     html += `<div class="banner">${icon('cloud', 20)}<div><b>Connecte-toi pour activer la synchro et les notifications.</b><span>Tes données restent sur ce téléphone en attendant.</span></div><a class="btn sm" href="#reglages">Se connecter</a></div>`;

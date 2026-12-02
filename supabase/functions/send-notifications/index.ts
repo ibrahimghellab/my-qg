@@ -73,6 +73,10 @@ Deno.serve(async (req) => {
     try {
       const { data: rows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).in('kind', RELEVANT);
       const items = (rows ?? []).map(r => ({ ...r.data, id: r.id, kind: r.kind }));
+      // Dépenses du mois en cours (et de la fin du mois précédent) pour les alertes de budget.
+      const since = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
+      const { data: exRows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).eq('kind', 'expense').gte('data->>date', since);
+      for (const r of exRows ?? []) items.push({ ...r.data, id: r.id, kind: r.kind });
       const settings = items.find(i => i.kind === 'settings') ?? {};
       const now = localNow(settings.tz || 'Europe/Paris');
       const due: Note[] = computeDue(items, settings, now);

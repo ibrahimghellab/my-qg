@@ -115,4 +115,18 @@ assert.deepEqual(gk('2027-01-28', '10:00'), ["goal:g2:2027-01-28 Encore 8 fois (
   assert.deepEqual(at('2026-12-08', '13:00'), []);
   assert.deepEqual(at('2026-11-30', '08:00'), []);
 }
+// Budget : alerte le soir où une catégorie franchit 80 % puis 100 %, virements internes ignorés
+{
+  const ex = [
+    { kind: 'expense', type: 'out', category: 'Restaurants', amount: 70, date: '2026-12-02' },
+    { kind: 'expense', type: 'out', category: 'Restaurants', amount: 30, date: '2026-12-03' },
+    { kind: 'expense', type: 'out', category: 'Autre', amount: 500, date: '2026-12-03', internal: true },
+  ];
+  const st = { catBudgets: { Restaurants: 120 } };
+  const at = date => S.computeDue(ex, st, { date, min: 19 * 60 }).map(n => n.key + '|' + n.title);
+  assert.deepEqual(at('2026-12-02'), []);
+  assert.deepEqual(at('2026-12-03'), ['budget:Restaurants:2026-12-03:80|Restaurants : 80 % du plafond']);
+  assert.deepEqual(at('2026-12-04'), []);
+  assert.deepEqual(S.computeDue(ex, st, { date: '2026-12-03', min: 18 * 60 }), []);
+}
 console.log('Toutes les vérifications passent.');

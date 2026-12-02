@@ -1,6 +1,7 @@
 import * as S from '../store.js';
 import { esc, icon, today, fmtShort, fmtDM, fmtDMY, fmtMonth, monthKey, eur, plural, toast, ls } from '../util.js';
 import { addDays, addMonths, diffDays, nextOccurrence, nextAfter } from '../schedule.js';
+import { EXP_OUT } from '../kinds.js';
 import { emptyBox, newBtn, jLabel, exChip } from './common.js';
 import { openForm, confirmSheet, openSheet, closeSheet } from '../ui.js';
 import { register } from '../actions.js';
@@ -8,6 +9,7 @@ import { enablePush, pushState, sendTest } from '../push.js';
 import { loadExamples } from '../examples.js';
 import { activeOffers, newOffers } from './offers.js';
 import { targets, dayTotals } from './health.js';
+import { lockOn, enableLock, disableLock } from '../lock.js';
 
 /* ---------- menu ---------- */
 export function renderMore() {
@@ -52,17 +54,54 @@ function renderPapers() {
   return html;
 }
 
+/* ---------- détection des abonnements dans les opérations bancaires ---------- */
+const merchant = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/\b(prlv|sepa|prelevement|carte|cb|paiement|achat|vir|virement|inst|facture|x\d+|du|le|de)\b/g, ' ')
+  .replace(/\d{2}[\/.]\d{2}([\/.]\d{2,4})?/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(w => w.length > 1).slice(0, 3).join(' ');
+const SUB_GUESS = [[/netflix|spotify|deezer|disney|canal|prime|youtube|crunchyroll|apple ?tv/, 'Streaming'], [/free|sfr|orange|bouygues|sosh|red|b ?and ?you/, 'Téléphone et internet'], [/basic|fitness|neoness|on air|keepcool/, 'Sport'], [/icloud|apple|google|microsoft|adobe|chatgpt|openai|notion|claude|anthropic/, 'Logiciels'], [/assur|maif|macif|axa|alan|mutuelle/, 'Assurance']];
+export function detectSubs() {
+  const td = today(), since = addMonths(td.slice(0, 7) + '-01', -5);
+  const ign = new Set(S.settings().subIgnore || []);
+  const have = S.all('subscription').map(s => merchant(s.title)).filter(Boolean);
+  const groups = {};
+  S.all('expense').filter(e => e.source === 'bank' && e.type !== 'in' && !e.internal && e.date >= since && +e.amount > 0 && !/^\s*VIR\b/i.test(e.title || '')).forEach(e => {
+    const k = merchant(e.party || e.title); if (!k) return;
+    (groups[k] ||= []).push(e);
+  });
+  const out = [];
+  Object.entries(groups).forEach(([k, es]) => {
+    if (ign.has(k) || have.some(h => h.includes(k) || k.includes(h))) return;
+    const months = [...new Set(es.map(e => e.date.slice(0, 7)))].sort();
+    if (months.length < 2 || es.length > months.length * 1.5) return; // au plus ~1 fois par mois
+    const amts = es.map(e => +e.amount).sort((a, b) => a - b), med = amts[Math.floor(amts.length / 2)];
+    if (amts.filter(a => Math.abs(a - med) <= Math.max(1, med * 0.15)).length < Math.max(2, es.length * 0.7)) return; // montant stable
+    const last = es.sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (diffDays(last.date, td) > 45) return; // plus prélevé récemment
+    const recent = months.filter(m => m >= addMonths(td.slice(0, 7) + '-01', -3).slice(0, 7)).length;
+    if (recent < 2) return;
+    if (months.length < 3 && !/PRLV|PRELEVEMENT/i.test(last.title || '')) return; // 2 mois seulement : il faut un vrai prélèvement
+    out.push({ key: k, title: last.title, amount: Math.round(med * 100) / 100, day: +last.date.slice(8), anchor: last.date, months: months.length, cat: (SUB_GUESS.find(([r]) => r.test(k)) || [0, 'Autre'])[1] });
+  });
+  return out.sort((a, b) => b.amount - a.amount);
+}
+function detectedPanel() {
+  const d = detectSubs(); if (!d.length) return '';
+  return `<section class="panel"><div class="panel-h"><h3>Détectés sur tes comptes</h3><span class="n">${d.length}</span></div><p class="hint">Ces prélèvements reviennent chaque mois avec le même montant. Ajoute ceux qui sont de vrais abonnements.</p>
+    <ul class="list">${d.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.title)}</span><span class="row-meta"><span>vers le ${x.day} du mois</span><span>vu ${x.months} mois</span><span>${esc(x.cat)}</span></span></span><span class="amount mono">${eur(x.amount)}</span>
+      <button class="btn sm" data-action="sub-detect-add" data-v="${esc(JSON.stringify(x))}">Ajouter</button><button class="iconbtn sm ghost" data-action="sub-detect-ignore" data-k="${esc(x.key)}" aria-label="Ignorer">${icon('x', 16)}</button></li>`).join('')}</ul></section>`;
+}
+
 /* ---------- abonnements ---------- */
 const perMonth = s => s.period === 'yearly' ? (+s.amount || 0) / 12 : s.period === 'weekly' ? (+s.amount || 0) * 52 / 12 : (+s.amount || 0);
 function renderSubs() {
   const td = today();
   const subs = S.all('subscription').map(s => ({ ...s, next: nextOccurrence(s.anchor, s.period || 'monthly', td) })).sort((a, b) => (a.active === false) - (b.active === false) || (a.next || '').localeCompare(b.next || ''));
   let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>`;
-  if (!subs.length) return html + `<div class="toolbar">${newBtn('subscription', 'Nouvel abonnement')}</div>` + emptyBox('Aucun abonnement', 'Forfait mobile, streaming, salle de sport, assurance… Vois combien tu dépenses vraiment chaque mois et sois prévenu la veille de chaque prélèvement.');
+  if (!subs.length) return html + detectedPanel() + `<div class="toolbar">${newBtn('subscription', 'Nouvel abonnement')}</div>` + emptyBox('Aucun abonnement', 'Forfait mobile, streaming, salle de sport, assurance… Vois combien tu dépenses vraiment chaque mois et sois prévenu la veille de chaque prélèvement.');
   const active = subs.filter(s => s.active !== false);
   const m = active.reduce((a, s) => a + perMonth(s), 0);
   html += `<div class="avg-hero"><span class="eyebrow">Total des abonnements actifs</span><b class="mono">${eur(m)}</b><span class="muted">par mois, soit ${eur(m * 12)} par an</span></div>
-    <div class="toolbar">${newBtn('subscription', 'Nouvel abonnement')}</div>
+    ${detectedPanel()}<div class="toolbar">${newBtn('subscription', 'Nouvel abonnement')}</div>
     <section class="panel"><ul class="list">${subs.map(s => `<li class="row${s.active === false ? ' off' : ''}"><button class="row-main" data-action="edit" data-id="${esc(s.id)}"><span class="row-title">${esc(s.title)}</span>
       <span class="row-meta">${s.active === false ? 'En pause' : s.next ? `Prochain prélèvement : ${esc(fmtShort(s.next))}` : ''}${s.category ? ` · ${esc(s.category)}` : ''}${exChip(s)}</span></button>
       <span class="amount mono">${eur(s.amount)}<small>/${s.period === 'yearly' ? 'an' : s.period === 'weekly' ? 'sem.' : 'mois'}</small></span></li>`).join('')}</ul></section>`;
@@ -122,12 +161,18 @@ function renderBudget() {
         <li><b>Virements entre tes comptes</b> (Caisse d'Épargne ↔ Revolut, rechargements Top-Up) : l'argent ne fait que changer de poche, il n'est compté ni en dépense ni en rentrée${moved ? ` (ce mois-ci : ${eur(moved)} déplacés)` : ''}.</li>
         <li>Une opération mal classée ? Touche-la et coche ou décoche « Virement entre mes comptes ».</li>
       </ul></details>
-    <section class="panel"><div class="panel-h"><h3>Budget mensuel</h3><button class="link" data-action="set-budget">${budget ? 'Modifier' : 'Définir'}</button></div>
+    <section class="panel"><div class="panel-h"><h3>Budget mensuel</h3><button class="link" data-action="set-budget">${budget ? 'Modifier' : 'Définir'}</button><button class="link" data-action="set-caps">Par catégorie</button></div>
       ${budget ? `<span class="meter big"><i class="${pct >= 100 ? 'low' : pct >= 80 ? 'mid' : 'good'}" style="width:${pct}%"></i></span><p class="empty">${eur(sOut)} sur ${eur(budget)} · ${sOut <= budget ? `il reste ${eur(budget - sOut)}` : `dépassé de ${eur(sOut - budget)}`}</p>` : '<p class="empty">Fixe un plafond de dépenses pour le mois et suis où tu en es.</p>'}
       ${subsM ? `<p class="hint">Tes abonnements représentent ${eur(subsM)} par mois (non comptés ici s’ils ne sont pas saisis comme dépenses).</p>` : ''}</section>
     <div class="toolbar">${newBtn('expense', 'Ajouter une opération', { date: month === monthKey(td) ? td : month + '-01' })}</div>`;
   if (!ex.length) return html + emptyBox('Rien ce mois-ci', 'Ajoute tes dépenses et tes rentrées au fil de l’eau. Tu verras où part ton argent, catégorie par catégorie.');
-  if (cats.length) html += `<section class="panel"><div class="panel-h"><h3>Par catégorie</h3></div><div class="bars">${cats.map(([c, v]) => `<div class="barrow"><span>${esc(c)}</span><span class="meter"><i style="width:${v / max * 100}%"></i></span><b class="mono">${eur(v)}</b></div>`).join('')}</div></section>`;
+  const caps = st.catBudgets || {};
+  const capCats = Object.keys(caps).filter(c => +caps[c] > 0 && !byCat[c]).map(c => [c, 0]);
+  const allCats = [...cats, ...capCats];
+  if (allCats.length) html += `<section class="panel"><div class="panel-h"><h3>Par catégorie</h3><button class="link" data-action="set-caps">Plafonds</button></div><div class="bars">${allCats.map(([c, v]) => {
+    const cap = +caps[c] || 0, p = cap ? v / cap * 100 : v / max * 100;
+    return `<div class="barrow"><span>${esc(c)}</span><span class="meter"><i class="${cap ? (p >= 100 ? 'low' : p >= 80 ? 'mid' : 'good') : ''}" style="width:${Math.min(100, p)}%"></i></span><b class="mono">${eur(v)}${cap ? `<small> / ${eur(cap)}</small>` : ''}</b></div>`;
+  }).join('')}</div>${Object.keys(caps).length ? '' : '<p class="hint">Fixe un plafond par catégorie (ex. Restaurants 120 €) : tu es prévenu à 80 % puis en cas de dépassement.</p>'}</section>`;
   html += `<section class="panel"><div class="panel-h"><h3>Opérations</h3><span class="n">${ex.length}</span></div><ul class="list">${ex.map(e => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtDM(e.date))} · ${esc(e.internal ? 'Entre tes comptes' : e.category || 'Autre')}${e.bank ? ` · <span class="tag">${esc(e.bank)}</span>` : ''}${exChip(e)}</span></button><span class="amount mono ${e.type === 'in' ? 'good' : ''}">${e.type === 'in' ? '+' : '−'}${eur(e.amount)}</span></li>`).join('')}</ul></section>`;
   return html;
 }
@@ -175,7 +220,9 @@ function renderSettings() {
     <div class="row"><span class="row-main"><span class="row-title">Notifications sur cet appareil</span><span class="row-meta">${esc(ps.label)}</span></span>
       ${ps.canEnable ? '<button class="btn sm" data-action="push-enable">Activer</button>' : ''}${ps.enabled && S.session ? '<button class="btn sm ghost" data-action="push-test">Tester</button>' : ''}</div>
     <div class="field"><label for="digestTime">Résumé du matin à</label><input id="digestTime" type="time" value="${esc(st.digestTime)}" data-change="digest-time"></div>
-    <div class="toggles">${toggle('digest', 'Résumé de la journée')}${toggle('events', 'Rendez-vous')}${toggle('goals', 'Objectifs (rappel le dernier jour)')}${toggle('meds', 'Médicaments (à chaque prise)')}${toggle('wird', 'Wird (à l’heure choisie)')}${toggle('reminders', 'Rappels')}${toggle('tasks', 'Tâches avec une heure')}${toggle('courses', 'Cours (15 min avant)')}${toggle('exams', 'Examens (J-7 et veille)')}${toggle('deadlines', 'Papiers et échéances')}${toggle('subs', 'Prélèvements (la veille)')}${toggle('habits', 'Habitudes')}${toggle('routines', 'Routines')}${toggle('review', 'Bilan du dimanche soir')}</div></section>
+    <div class="toggles">${toggle('digest', 'Résumé de la journée')}${toggle('events', 'Rendez-vous')}${toggle('goals', 'Objectifs (rappel le dernier jour)')}${toggle('meds', 'Médicaments (à chaque prise)')}${toggle('budget', 'Budget (80 % et dépassement)')}${toggle('wird', 'Wird (à l’heure choisie)')}${toggle('reminders', 'Rappels')}${toggle('tasks', 'Tâches avec une heure')}${toggle('courses', 'Cours (15 min avant)')}${toggle('exams', 'Examens (J-7 et veille)')}${toggle('deadlines', 'Papiers et échéances')}${toggle('subs', 'Prélèvements (la veille)')}${toggle('habits', 'Habitudes')}${toggle('routines', 'Routines')}${toggle('review', 'Bilan du dimanche soir')}</div></section>
+  <section class="panel"><div class="panel-h"><h3>Verrouillage</h3></div>
+    <label class="toggle-row"><span>Demander Face ID à l'ouverture<br><small class="muted">Sur cet appareil. Pas de nouvelle demande si tu reviens en moins d'une minute.</small></span><button class="switch" role="switch" aria-checked="${lockOn()}" data-action="lock-toggle"></button></label></section>
   <section class="panel"><div class="panel-h"><h3>Apparence</h3></div>
     <div class="seg" role="group" aria-label="Thème">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-action="theme" data-v="${v}" aria-pressed="${(ls.get('qg-theme', 'auto')) === v}">${l}</button>`).join('')}</div></section>
   <section class="panel"><div class="panel-h"><h3>Installer sur iPhone</h3></div>
@@ -260,6 +307,20 @@ register({
     } else await S.save({ ...d, done: !d.done, doneAt: d.done ? null : new Date().toISOString() });
   },
   'month': el => { const d = +el.dataset.d; month = addMonths((month || monthKey(today())) + '-01', d).slice(0, 7); },
+  'sub-detect-add': async el => {
+    const x = JSON.parse(el.dataset.v);
+    const title = x.title.replace(/\b(PRLV SEPA|PRLV|CB|CARTE)\b/gi, '').replace(/\s+/g, ' ').trim();
+    await S.save({ kind: 'subscription', title, amount: x.amount, period: 'monthly', anchor: x.anchor, category: x.cat, active: true });
+    toast(`${title} ajouté aux abonnements`);
+  },
+  'sub-detect-ignore': async el => { const st = S.settings(); await S.updateSettings({ subIgnore: [...new Set([...(st.subIgnore || []), el.dataset.k])] }); },
+  'set-caps': () => {
+    const caps = S.settings().catBudgets || {};
+    openForm({ title: 'Plafonds par catégorie', intro: '<p class="muted">Laisse vide pour ne pas fixer de plafond. Notification à 80 % puis en cas de dépassement (le soir, à 19 h).</p>',
+      values: Object.fromEntries(EXP_OUT.map(c => [c, caps[c] || ''])),
+      fields: EXP_OUT.map(c => ({ k: c, label: `${c} (€/mois)`, type: 'number', step: '10', min: 0, optional: true })),
+      onSubmit: async v => { await S.updateSettings({ catBudgets: Object.fromEntries(Object.entries(v).filter(([, x]) => +x > 0).map(([k, x]) => [k, +x])) }); toast('Plafonds enregistrés'); } });
+  },
   'set-budget': () => openForm({ title: 'Budget mensuel', values: { monthlyBudget: S.settings().monthlyBudget || '' }, fields: [{ k: 'monthlyBudget', label: 'Plafond de dépenses par mois (€)', type: 'number', step: '10', min: 0, full: true }], onSubmit: async v => { await S.updateSettings({ monthlyBudget: v.monthlyBudget || 0 }); } }),
   'list-toggle': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).slice(); const i = +el.dataset.i; e[i] = { ...e[i], d: !e[i].d }; await S.save({ ...l, entries: e }); },
   'list-rm': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).filter((_, i) => i !== +el.dataset.i); await S.save({ ...l, entries: e }); },
@@ -271,6 +332,7 @@ register({
     try { await S.resetPassword(email); toast('E-mail de réinitialisation envoyé'); } catch (e) { authErr(e.message); }
   },
   'auth-password': () => openPasswordForm(),
+  'lock-toggle': async () => { if (lockOn()) await disableLock(); else await enableLock(); },
   'auth-out': async () => { if (await confirmSheet('Se déconnecter ?', 'Les données de ce téléphone seront effacées. Elles restent sur ton compte et reviendront à la prochaine connexion.', 'Se déconnecter')) { await S.signOut(); toast('Déconnecté'); } },
   'sync-now': () => S.sync(),
   'push-enable': async () => { try { await enablePush(); toast('Notifications activées sur cet appareil'); } catch (e) { toast(e.message || String(e)); } },

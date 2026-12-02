@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.food]
 verify_jwt = false
+
+[functions.health-import]
+verify_jwt = false

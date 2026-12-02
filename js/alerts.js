@@ -1,7 +1,7 @@
 // Alertes affichées dans l'appli (cloche) et pastille sur l'icône.
 import * as S from './store.js';
 import { today, nowMin, fmtDM, ls } from './util.js';
-import { toMin, reminderDueOn, slotsOn, diffDays, eventOccursOn } from './schedule.js';
+import { toMin, reminderDueOn, slotsOn, diffDays, eventOccursOn, budgetLevels } from './schedule.js';
 import { newOffers } from './views/offers.js';
 
 export function computeAlerts() {
@@ -27,6 +27,7 @@ export function computeAlerts() {
     const d = e.date ? diffDays(td, e.date) : -1;
     if (d === 0 || d === 1) out.push({ key: `exam:${e.id}:${td}`, lvl: 'warn', title: e.title, sub: d === 0 ? `Examen aujourd'hui${e.time ? ' à ' + e.time : ''}` : `Examen demain${e.time ? ' à ' + e.time : ''}` });
   });
+  budgetLevels(S.all('expense'), S.settings(), td).forEach(b => out.push({ key: `budget:${b.cat}:${td.slice(0, 7)}:${b.thr}`, lvl: b.thr === 100 ? 'crit' : 'warn', title: `${b.cat === '_total' ? 'Budget du mois' : b.cat} : ${b.thr === 100 ? 'plafond dépassé' : '80 % du plafond'}`, sub: `${Math.round(b.spent)} € sur ${Math.round(b.cap)} €`, href: '#budget' }));
   S.all('deadline').filter(d => !d.done && d.date).forEach(d => {
     const n = diffDays(td, d.date);
     if (n < 0) out.push({ key: `dl:${d.id}:${d.date}`, lvl: 'crit', title: d.title, sub: 'Échéance dépassée depuis le ' + fmtDM(d.date) });

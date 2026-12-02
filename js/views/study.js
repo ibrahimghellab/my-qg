@@ -13,8 +13,17 @@ const TABS = [['etudes', 'Emploi du temps'], ['etudes/notes', 'Notes'], ['etudes
 const courses = () => S.all('course').sort((a, b) => a.title.localeCompare(b.title, 'fr'));
 
 /* ---------- moyennes ---------- */
+/** Semestre universitaire d'une date : S1 = septembre → janvier, S2 = février → août. Ex. « S1 2026-2027 ». */
+export function semesterOf(d) {
+  if (!d) return null;
+  const y = +d.slice(0, 4), m = +d.slice(5, 7);
+  const start = m >= 9 ? y : y - 1;
+  return { key: `${start}-${m >= 9 || m === 1 ? 1 : 2}`, label: `S${m >= 9 || m === 1 ? 1 : 2} ${start}-${start + 1}` };
+}
+let sem = null; // semestre affiché dans l'onglet Notes (null = semestre en cours)
+const inSem = g => !sem || sem === 'all' || semesterOf(g.date)?.key === sem;
 export function courseAvg(cid) {
-  const g = S.all('grade').filter(x => x.courseId === cid && x.value != null);
+  const g = S.all('grade').filter(x => x.courseId === cid && x.value != null && inSem(x));
   let w = 0, s = 0;
   g.forEach(x => { const c = x.coef ?? 1; s += (x.value / (x.outOf || 20)) * 20 * c; w += c; });
   return w ? s / w : null;
@@ -136,22 +145,80 @@ function gradeRow(g) {
   return `<li class="row"><span class="grade mono ${avgClass(v)}">${num(g.value, 2)}<small>/${g.outOf || 20}</small></span>
     <button class="row-main" data-action="edit" data-id="${esc(g.id)}"><span class="row-title">${esc(g.title)}</span><span class="row-meta">${g.date ? esc(fmtShort(g.date)) : ''}${(g.coef ?? 1) !== 1 ? ` · coef. ${num(g.coef)}` : ''}${exChip(g)}</span></button></li>`;
 }
+/* ---------- planning de révision ---------- */
+const toM = t => t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null;
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/** Créneaux occupés d'une journée (cours, rendez-vous, tâches avec heure), en minutes. */
+function busyOn(d, extra = []) {
+  const b = [];
+  slotsOn(S.all('course'), d).forEach(({ s }) => b.push([toM(s.start), toM(s.end) || toM(s.start) + 60]));
+  S.all('event').filter(e => !e.allDay && e.start && eventOccursOn(e, d)).forEach(e => b.push([toM(e.start), toM(e.end) || toM(e.start) + 60]));
+  [...S.all('task'), ...extra].filter(t => t.due === d && t.time && !t.done).forEach(t => b.push([toM(t.time), toM(t.time) + 60]));
+  return b;
+}
+const free = (busy, st, len = 60) => busy.every(([a, b]) => st + len + 15 <= a || st >= b + 15);
+/** Une heure libre ce jour-là : le soir après les cours, le matin les jours sans cours. */
+function freeSlot(d, extra) {
+  const busy = busyOn(d, extra), hasClass = slotsOn(S.all('course'), d).length || S.all('event').some(e => e.sub && eventOccursOn(e, d));
+  const order = (hasClass ? [18, 19, 20, 17, 21, 13, 12] : [10, 11, 14, 15, 16, 17, 18, 9, 19, 20]).map(h => h * 60);
+  const nowM = d === today() ? new Date().getHours() * 60 + new Date().getMinutes() + 30 : 0;
+  const m = order.find(x => x >= nowM && free(busy, x));
+  return m == null ? null : hhmm(m);
+}
+const revKey = x => x.key;
+const plannedFor = key => S.all('task').some(t => t.examKey === key);
+/** Examens à venir + évaluations repérées dans le calendrier (60 jours). */
+function upcomingTargets() {
+  const td = today(), out = S.all('exam').filter(e => e.date > td).map(e => ({ key: e.id, title: e.title, date: e.date, courseId: e.courseId, notes: e.notes }));
+  for (let i = 1; i <= 60; i++) {
+    const d = addDays(td, i);
+    S.all('event').filter(e => isEvaluation(e) && eventOccursOn(e, d)).forEach(e => {
+      const c = courseOfEvent(e);
+      if (!out.some(x => x.date === d && x.title === e.title)) out.push({ key: `${e.id}@${d}`, title: e.title, date: d, courseId: c?.id || null, ev: e.id });
+    });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+function evalTarget(evId, d) { return upcomingTargets().find(x => x.key === `${evId}@${d}`) || null; }
+/** Séances (tâches) à créer : J-14, J-10, J-7, J-4, J-2, J-1 selon le temps restant, au plus 2 révisions par jour, dans une heure libre. */
+function planRevisions(x, already = []) {
+  const td = today(), n = diffDays(td, x.date);
+  const offs = (n >= 14 ? [14, 10, 7, 4, 2, 1] : n >= 7 ? [7, 4, 2, 1] : [4, 2, 1]).filter(o => o <= n && o >= 1);
+  const out = [];
+  offs.forEach((o, i) => {
+    let d = addDays(x.date, -o);
+    const pending = [...already, ...out];
+    const load = dd => [...S.all('task'), ...pending].filter(t => t.due === dd && t.examKey && !t.done).length;
+    while (d >= td && (load(d) >= 2 || !freeSlot(d, pending))) d = addDays(d, -1);
+    if (d < td || out.some(p => p.due === d)) return;
+    const last = i === offs.length - 1;
+    out.push({ kind: 'task', title: `Réviser : ${x.title}${last ? ' (dernière relecture)' : ''}`, due: d, time: freeSlot(d, pending), priority: last ? 'haute' : 'normale', category: 'Études', courseId: x.courseId || null, examKey: revKey(x), notes: x.notes || null, done: false });
+  });
+  return out;
+}
+
 function examRow(e) {
   const td = today(), d = diffDays(td, e.date), c = e.courseId ? S.get(e.courseId) : null;
   return `<li class="row${d < 0 ? ' done' : ''}"><span class="jbadge${d >= 0 && d <= 3 ? ' hot' : ''}">${jLabel(d)}</span>
     <button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtShort(e.date))}${e.time ? ' · ' + esc(e.time) : ''}${c ? ` · ${esc(c.title)}` : ''}${e.place ? ' · ' + esc(e.place) : ''}${exChip(e)}</span></button>
-    ${d > 0 ? `<button class="btn sm ghost" data-action="plan-revisions" data-id="${esc(e.id)}">Planifier</button>` : ''}</li>`;
+    ${d > 0 ? (plannedFor(e.id) ? '<span class="pill ok">planifié</span>' : `<button class="btn sm ghost" data-action="plan-revisions" data-id="${esc(e.id)}">Planifier</button>`) : ''}</li>`;
 }
 
 /* ---------- onglets ---------- */
 function renderGrades() {
   const cs = courses();
   if (!cs.length) return emptyBox('Ajoute d’abord tes cours', 'Les notes sont rangées par cours, avec un coefficient pour chacun.', newBtn('course', 'Ajouter un cours'));
+  const sems = [...new Map(S.all('grade').map(g => semesterOf(g.date)).filter(Boolean).map(x => [x.key, x])).values()].sort((a, b) => b.key.localeCompare(a.key));
+  const curKey = semesterOf(today()).key;
+  if (sem == null) sem = sems.some(x => x.key === curKey) ? curKey : sems[0]?.key || 'all';
+  const semAvgs = sems.map(x => { const keep = sem; sem = x.key; const a = overallAvg(); sem = keep; return { ...x, a }; });
   const o = overallAvg();
-  return `<div class="avg-hero"><span class="eyebrow">Moyenne générale</span><b class="mono ${avgClass(o)}">${o == null ? '–' : num(o, 2)}</b><span class="muted">/20, pondérée par les coefficients des cours</span></div>
+  const label = sem === 'all' ? 'Moyenne générale (tous semestres)' : `Moyenne du ${sems.find(x => x.key === sem)?.label || semesterOf(today()).label}`;
+  const chips = sems.length > 1 || (sems.length === 1 && sems[0].key !== curKey) ? `<div class="seg" role="group" aria-label="Semestre">${semAvgs.map(x => `<button data-action="sem" data-v="${x.key}" aria-pressed="${sem === x.key}">${esc(x.label)}${x.a != null ? ` · ${num(x.a)}` : ''}</button>`).join('')}<button data-action="sem" data-v="all" aria-pressed="${sem === 'all'}">Tout</button></div>` : '';
+  return `${chips}<div class="avg-hero"><span class="eyebrow">${esc(label)}</span><b class="mono ${avgClass(o)}">${o == null ? '–' : num(o, 2)}</b><span class="muted">/20, pondérée par les coefficients des cours</span></div>
   <div class="toolbar">${newBtn('grade', 'Ajouter une note')}</div>
   <section class="panel"><ul class="list">${cs.map(c => {
-    const a = courseAvg(c.id), n = S.all('grade').filter(g => g.courseId === c.id).length;
+    const a = courseAvg(c.id), n = S.all('grade').filter(g => g.courseId === c.id && inSem(g)).length;
     return `<li class="row"><span class="bar" style="background:${esc(c.color)}"></span><a class="row-main" href="#cours/${esc(c.id)}"><span class="row-title">${esc(c.title)}</span><span class="row-meta">${plural(n, 'note')} · coef. ${num(c.coef ?? 1)}</span></a>
       <span class="meter wide"><i class="${avgClass(a)}" style="width:${a == null ? 0 : a / 20 * 100}%"></i></span><b class="mono avg ${avgClass(a)}">${a == null ? '–' : num(a)}</b></li>`;
   }).join('')}</ul></section>`;
@@ -160,9 +227,12 @@ function renderExams() {
   const td = today();
   const ex = S.all('exam').sort((a, b) => a.date.localeCompare(b.date));
   const up = ex.filter(e => e.date >= td), past = ex.filter(e => e.date < td).reverse();
-  let html = `<div class="toolbar">${newBtn('exam', 'Ajouter un examen')}</div>`;
-  if (!ex.length) return html + emptyBox('Aucun examen', 'Ajoute tes examens : tu vois le compte à rebours, tu es prévenu une semaine avant et la veille, et « Planifier » crée tes séances de révision.');
+  const todo = upcomingTargets().filter(x => !plannedFor(x.key)).length;
+  let html = `<div class="toolbar">${newBtn('exam', 'Ajouter un examen')}${todo > 1 ? `<button class="btn ghost" data-action="plan-all">Tout planifier (${todo})</button>` : ''}</div>`;
+  if (!ex.length && !upcomingTargets().length) return html + emptyBox('Aucun examen', 'Ajoute tes examens : tu vois le compte à rebours, tu es prévenu une semaine avant et la veille, et « Planifier » crée tes séances de révision.');
   html += `<section class="panel"><div class="panel-h"><h3>À venir</h3><span class="n">${up.length}</span></div>${up.length ? `<ul class="list">${up.map(examRow).join('')}</ul>` : '<p class="empty">Aucun examen à venir.</p>'}</section>`;
+  const evs = upcomingTargets().filter(x => x.ev);
+  if (evs.length) html += `<section class="panel"><div class="panel-h"><h3>Évaluations du calendrier</h3><span class="n">${evs.length}</span></div><ul class="list">${evs.map(x => { const d = diffDays(td, x.date), c = x.courseId ? S.get(x.courseId) : null; return `<li class="row"><span class="jbadge${d <= 3 ? ' hot' : ''}">${jLabel(d)}</span><span class="row-main"><span class="row-title">${esc(x.title)}</span><span class="row-meta">${esc(fmtShort(x.date))}${c ? ' · ' + esc(c.title) : ''}</span></span>${plannedFor(x.key) ? '<span class="pill ok">planifié</span>' : `<button class="btn sm ghost" data-action="plan-revisions" data-ev="${esc(x.ev)}" data-date="${esc(x.date)}">Planifier</button>`}</li>`; }).join('')}</ul></section>`;
   if (past.length) html += `<section class="panel"><div class="panel-h"><h3>Passés</h3></div><ul class="list">${past.slice(0, 20).map(examRow).join('')}</ul></section>`;
   return html;
 }
@@ -267,6 +337,7 @@ export function renderStudy(sub) {
 }
 
 register({
+  'sem': el => { sem = el.dataset.v; },
   'tt-mode': el => { tt.mode = el.dataset.m; ls.set('qg-tt', tt); },
   'tt-sel': el => { ttSel = el.dataset.date; },
   'tt-today': () => { ttSel = today(); },
@@ -284,15 +355,23 @@ register({
     } else { rev.i++; rev.show = false; }
   },
   'plan-revisions': async el => {
-    const e = S.get(el.dataset.id); if (!e) return;
-    const td = today(), d = diffDays(td, e.date);
-    const offs = [14, 7, 4, 2, 1].filter(o => o <= d);
-    const dates = [...new Set(offs.map(o => addDays(e.date, -o)).filter(x => x >= td))];
-    if (!dates.length) { toast('L’examen est trop proche pour planifier des séances.'); return; }
-    const ok = await confirmSheet('Planifier les révisions', `Je crée ${plural(dates.length, 'séance')} de révision : ${dates.map(fmtShort).join(', ')}. Elles apparaîtront dans tes tâches.`, 'Créer les séances', false);
+    const x = el.dataset.id ? S.get(el.dataset.id) : evalTarget(el.dataset.ev, el.dataset.date);
+    if (!x) return;
+    const plan = planRevisions(x);
+    if (!plan.length) { toast('L’examen est trop proche pour planifier des séances.'); return; }
+    const ok = await confirmSheet('Planifier les révisions', `Je crée ${plural(plan.length, 'séance')} d'une heure, placées dans tes créneaux libres : ${plan.map(p => `${fmtShort(p.due)} à ${p.time}`).join(', ')}. Tu es prévenu à l'heure de chaque séance.`, 'Créer les séances', false);
     if (!ok) return;
-    await S.saveMany(dates.map((x, i) => ({ kind: 'task', title: `Réviser : ${e.title}${i === dates.length - 1 ? ' (dernière relecture)' : ''}`, due: x, priority: i === dates.length - 1 ? 'haute' : 'normale', category: 'Études', courseId: e.courseId || null, done: false })));
-    toast(`${plural(dates.length, 'séance')} ajoutée${dates.length > 1 ? 's' : ''}`);
+    await S.saveMany(plan);
+    toast(`${plural(plan.length, 'séance')} ajoutée${plan.length > 1 ? 's' : ''}`);
+  },
+  'plan-all': async () => {
+    const all = [];
+    upcomingTargets().filter(x => !plannedFor(x.key)).forEach(x => all.push(...planRevisions(x, all)));
+    if (!all.length) { toast('Tout est déjà planifié.'); return; }
+    const n = new Set(all.map(p => p.examKey)).size;
+    const ok = await confirmSheet('Planifier toutes les révisions', `${plural(all.length, 'séance')} pour ${plural(n, 'examen')}, réparties dans tes créneaux libres (au plus 2 par jour).`, 'Créer les séances', false);
+    if (!ok) return;
+    await S.saveMany(all); toast(`${plural(all.length, 'séance')} ajoutée${all.length > 1 ? 's' : ''}`);
   },
   'focus-course': el => { const s = ls.get('qg-focus-sel', { courseId: '', minutes: 25 }); s.courseId = el.value; ls.set('qg-focus-sel', s); },
   'focus-len': el => { const s = ls.get('qg-focus-sel', { courseId: '', minutes: 25 }); s.minutes = +el.dataset.m; ls.set('qg-focus-sel', s); },

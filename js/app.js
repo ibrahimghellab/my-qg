@@ -17,6 +17,9 @@ import { renderWird } from './views/wird.js';
 import { renderHealth } from './views/health.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
+import { smartAdd } from './quickadd.js';
+import { initLock } from './lock.js';
+initLock();
 import './views/common.js';
 
 /* ---------- thème ---------- */
@@ -147,6 +150,7 @@ document.addEventListener('submit', async e => {
   inp.value = '';
   const q = f.dataset.quick;
   if (q === 'weight') { await actions['quick-weight'](title); return; }
+  if (q === 'today') { await smartAdd(title); return; }
   if (q === 'list') {
     const l = S.get(f.dataset.id);
     if (l) await S.save({ ...l, entries: [...(l.entries || []), { t: title, d: false }] });

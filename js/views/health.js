@@ -3,6 +3,7 @@ import * as S from '../store.js';
 import { esc, icon, today, fmtLong, fmtShort, fmtDM, num, plural, toast, haptic } from '../util.js';
 import { addDays, diffDays, medDueOn, medTaken, VERB, toMin } from '../schedule.js';
 import { register } from '../actions.js';
+import { SUPABASE_URL } from '../config.js';
 import { openForm, openSheet, closeSheet, subnav } from '../ui.js';
 
 /* ---------- constantes ---------- */
@@ -32,6 +33,7 @@ function trend(ws = weights()) {
   }
   return out;
 }
+export const trendAt = d => { const tr = trend().filter(x => x.date <= d); return tr.length ? tr[tr.length - 1].t : null; };
 export const currentKg = () => { const tr = trend(); return tr.length ? tr[tr.length - 1].t : +(profile()?.startKg) || 0; };
 function age(p) { return p?.birthYear ? new Date().getFullYear() - +p.birthYear : 25; }
 export function targets(p = profile()) {
@@ -53,7 +55,12 @@ const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 export function dayTotals(d) {
   const meals = S.all('meal').filter(m => m.date === d);
   const wos = S.all('workout').filter(w => w.date === d);
-  return { meals, wos, kcal: sum(meals, 'kcal'), protein: sum(meals, 'protein'), carbs: sum(meals, 'carbs'), fat: sum(meals, 'fat'), sport: sum(wos, 'kcal') };
+  const apple = S.get(`hd-${d}`);
+  const t = targets();
+  // Apple Santé (téléphone) : on ne compte que l'activité au-delà de ce que le niveau d'activité du profil prévoit déjà.
+  const appleExtra = apple && apple.activeKcal != null && t ? Math.max(0, Math.round(apple.activeKcal - (t.tdee - t.bmr))) : 0;
+  const wsum = sum(wos, 'kcal');
+  return { meals, wos, apple, appleExtra, workouts: wsum, kcal: sum(meals, 'kcal'), protein: sum(meals, 'protein'), carbs: sum(meals, 'carbs'), fat: sum(meals, 'fat'), sport: wsum + appleExtra };
 }
 
 /* ---------- vues ---------- */
@@ -87,9 +94,10 @@ function renderJournal() {
       ${t ? `<span class="meter big"><i class="${left < 0 ? 'low' : pct > 90 ? 'mid' : 'good'}" style="width:${pct}%"></i></span>` : ''}
       <div class="stat-row">
         <div class="stat"><b class="mono">${num(d.kcal, 0)}</b><span>mangées</span></div>
-        <div class="stat"><b class="mono">${num(d.sport, 0)}</b><span>brûlées au sport</span></div>
+        <div class="stat"><b class="mono">${num(d.sport, 0)}</b><span>${d.appleExtra ? 'brûlées (sport + pas)' : 'brûlées au sport'}</span></div>
         ${t ? `<div class="stat"><b class="mono">${num(t.target, 0)}</b><span>objectif du jour</span></div>` : ''}
       </div>
+      ${d.apple ? `<p class="macros">${d.apple.steps != null ? `<span><b>${num(d.apple.steps, 0)}</b> pas</span>` : ''}${d.apple.activeKcal != null ? `<span><b>${num(d.apple.activeKcal, 0)}</b> kcal actives</span>` : ''}${d.apple.sleepHours != null ? `<span><b>${num(d.apple.sleepHours)}</b> h de sommeil</span>` : ''}<span class="muted">Apple Santé</span></p>` : ''}
       <p class="macros"><span><b>${num(d.protein, 0)}</b>${t ? ` / ${t.protein}` : ''} g protéines</span><span><b>${num(d.carbs, 0)}</b> g glucides</span><span><b>${num(d.fat, 0)}</b> g lipides</span></p>
     </section>
     <div class="h-acts">
@@ -166,7 +174,7 @@ function renderWeight() {
 function renderProfile() {
   const p = profile(), t = targets();
   let html = `<section class="panel"><div class="panel-h"><h3>Mon objectif</h3></div>`;
-  if (!p) return html + `<p class="muted">Indique ta taille, ton âge, ton poids et ce que tu veux (perdre, garder, prendre) : l'appli calcule combien manger par jour.</p><div class="acts"><button class="btn" data-action="h-profile">Régler mon objectif</button></div></section>`;
+  if (!p) return html + `<p class="muted">Indique ta taille, ton âge, ton poids et ce que tu veux (perdre, garder, prendre) : l'appli calcule combien manger par jour.</p><div class="acts"><button class="btn" data-action="h-profile">Régler mon objectif</button></div></section>` + applePanel();
   const rate = RATES.find(r => +r[0] === +p.rate)?.[1] || '';
   html += `<p>${esc(rate)}${p.goalKg ? ` · objectif ${num(p.goalKg)} kg` : ''}</p>`;
   if (t) html += `<div class="stat-row"><div class="stat"><b class="mono">${num(t.target, 0)}</b><span>kcal par jour</span></div><div class="stat"><b class="mono">${t.protein}</b><span>g de protéines</span></div></div>
@@ -179,7 +187,28 @@ function renderProfile() {
       <li><b>Protéines</b> : 1,6 g par kg pour garder ton muscle pendant que tu perds du gras.</li>
       <li>Ce sont des estimations (±10 %) : si au bout de 3 semaines la tendance ne bouge pas comme prévu, baisse ou monte l'objectif de 100–200 kcal.</li></ul></details>`;
   else html += `<p class="muted">Ajoute une pesée (onglet Poids) pour calculer ton objectif.</p>`;
-  return html + `<div class="acts"><button class="btn ghost" data-action="h-profile">Modifier</button></div></section>`;
+  return html + `<div class="acts"><button class="btn ghost" data-action="h-profile">Modifier</button></div></section>` + applePanel();
+}
+
+/* ---------- Apple Santé (via un Raccourci iOS) ---------- */
+const IMPORT_URL = () => `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/health-import`;
+const sha256 = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+function applePanel() {
+  const link = S.get('health-link'), tok = (() => { try { return localStorage.getItem('qg-health-token'); } catch { return null; } })();
+  const last = S.all('healthday').sort((a, b) => b.date.localeCompare(a.date))[0];
+  let h = `<section class="panel"><div class="panel-h"><h3>Apple Santé</h3>${link ? `<span class="pill${last ? ' ok' : ''}">${last ? 'reçu le ' + esc(fmtDM(last.date)) : 'en attente'}</span>` : ''}</div>`;
+  if (!link) return h + `<p class="muted">Une web app ne peut pas lire Apple Santé. Un Raccourci iOS automatique peut en revanche envoyer chaque soir tes pas, ton énergie active, ton sommeil et ton poids à Mon QG.</p><div class="acts"><button class="btn" data-action="apple-link">Configurer</button></div></section>`;
+  h += `<details class="explain"${last ? '' : ' open'}><summary>Comment créer le Raccourci</summary><ol class="steps">
+    <li>Ouvre l'app <b>Raccourcis</b> › onglet <b>Automatisation</b> › <b>+</b> › <b>Heure de la journée</b> : 23:30, chaque jour, <b>Exécuter immédiatement</b>.</li>
+    <li>Ajoute l'action <b>Rechercher des échantillons de santé</b> : type <b>Pas</b>, date <b>aujourd'hui</b>, regroupés par <b>jour</b>. Puis <b>Calculer les statistiques</b> › <b>Somme</b>.</li>
+    <li>Refais pareil pour <b>Énergie active</b> (somme), et si tu veux <b>Analyse du sommeil</b> (durée, en heures) et <b>Poids</b> (dernier).</li>
+    <li>Ajoute <b>Obtenir le contenu de l'URL</b> : l'adresse ci-dessous, méthode <b>POST</b>, corps <b>JSON</b> avec les champs <code>token</code> (texte ci-dessous), <code>steps</code>, <code>activeKcal</code>, <code>sleepHours</code>, <code>weightKg</code> (chacun = le résultat de l'étape correspondante).</li>
+    <li>Lance-le une fois à la main : « Apple Santé » ci-dessus doit passer à « reçu ».</li></ol>
+    <div class="field"><label>Adresse</label><div class="quick-in"><input readonly value="${esc(IMPORT_URL())}"><button class="btn sm" data-action="copy" data-v="${esc(IMPORT_URL())}">Copier</button></div></div>
+    ${tok ? `<div class="field"><label>Jeton (secret)</label><div class="quick-in"><input readonly value="${esc(tok)}"><button class="btn sm" data-action="copy" data-v="${esc(tok)}">Copier</button></div><p class="hint">Ne le partage pas : il permet d'écrire dans ton Mon QG. Tu peux en générer un nouveau à tout moment (l'ancien ne marche plus).</p></div>` : '<p class="hint">Le jeton n\'est affiché que sur l\'appareil qui l\'a créé. Génère-en un nouveau si besoin.</p>'}
+    <p class="hint">Astuce : ajoute aussi une automatisation à 13:30 et 19:30 pour que le compteur se mette à jour dans la journée. Sans montre, l'iPhone ne compte que ce que tu fais avec lui en poche : note toujours tes séances de sport.</p></details>
+    <div class="acts"><button class="btn ghost sm" data-action="apple-link">Nouveau jeton</button><button class="btn ghost sm" data-action="apple-unlink">Déconnecter</button></div></section>`;
+  return h;
 }
 
 /* ---------- médicaments ---------- */
@@ -481,6 +510,35 @@ function openScanner() {
   })();
 }
 
+/** Formulaire de séance (existante, ou nouvelle avec des valeurs proposées). */
+export function openWorkout(w = null, preset = {}) {
+  openForm({ title: w ? 'Modifier la séance' : 'Séance de sport',
+    fields: [
+      { k: 'sport', label: 'Sport', type: 'select', options: Object.entries(SPORTS).map(([k, [l]]) => [k, l]), default: 'foot' },
+      { k: 'minutes', label: 'Durée (minutes)', type: 'number', min: 1, step: '1', required: true, default: 60 },
+      { k: 'intensity', label: 'Intensité', type: 'select', options: Object.entries(INTENS).map(([k, [l]]) => [k, l]), default: 'normal' },
+      { k: 'date', label: 'Date', type: 'date', default: day || today() },
+      { k: 'note', label: 'Note', optional: true, full: true, placeholder: 'Ex. Five avec les potes' },
+    ],
+    values: w || preset, submitLabel: w ? 'Enregistrer' : 'Ajouter',
+    onDelete: w ? async () => { await S.remove(w.id); toast('Séance supprimée'); } : null,
+    onSubmit: async v => {
+      const it = { ...(w || {}), kind: 'workout', ...v, date: v.date || today() };
+      it.kcal = workoutKcal(it);
+      await S.save(it); toast(`≈ ${it.kcal} kcal brûlées`);
+    } });
+}
+/** Estime un repas décrit en texte puis ouvre la fiche à valider. */
+export async function describeMeal(text) {
+  loadingSheet('Estimation du repas');
+  try { const r = await analyze({ text }); mealEditor({ result: r }); } catch (e) { closeSheet(); toast(e.message); }
+}
+export async function saveWeight(kg) {
+  const td = today(), ex = S.all('weight').find(w => w.date === td);
+  await S.save({ ...(ex || {}), kind: 'weight', kg, date: td });
+  haptic(); toast(ex ? 'Pesée du jour mise à jour' : `Pesée enregistrée : ${num(kg)} kg`);
+}
+
 /* ---------- actions ---------- */
 register({
   'h-day': el => { const td = today(); const n = addDays(day || td, +el.dataset.d); day = n > td ? td : n; },
@@ -504,6 +562,16 @@ register({
       } });
   },
   'h-manual': () => mealEditor(),
+  'apple-link': async () => {
+    if (!S.supa || !S.session) { toast('Connecte-toi d’abord (Plus › Réglages).'); return; }
+    const tok = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+    await S.save({ ...(S.get('health-link') || {}), id: 'health-link', kind: 'healthlink', hash: await sha256(tok), createdAt: Date.now() });
+    try { localStorage.setItem('qg-health-token', tok); } catch {}
+    await S.sync();
+    toast('Jeton créé : suis les étapes pour créer le Raccourci.');
+  },
+  'apple-unlink': async () => { await S.remove('health-link'); try { localStorage.removeItem('qg-health-token'); } catch {} toast('Apple Santé déconnecté'); },
+  'copy': async el => { try { await navigator.clipboard.writeText(el.dataset.v); toast('Copié'); } catch { toast('Copie impossible : sélectionne le texte.'); } },
   'dish-add': async el => { const d = S.get(el.dataset.id); if (!d) return; if (el.closest('#modal')) closeSheet(); await addDish(d); },
   'dish-open': el => {
     const d = S.get(el.dataset.id); if (!d) return;
@@ -536,24 +604,7 @@ register({
   },
   'h-scan': () => openScanner(),
   'h-meal': el => { const m = S.get(el.dataset.id); if (m) mealEditor({ meal: m }); },
-  'h-sport': el => {
-    const w = el.dataset.id ? S.get(el.dataset.id) : null;
-    openForm({ title: w ? 'Modifier la séance' : 'Séance de sport',
-      fields: [
-        { k: 'sport', label: 'Sport', type: 'select', options: Object.entries(SPORTS).map(([k, [l]]) => [k, l]), default: 'foot' },
-        { k: 'minutes', label: 'Durée (minutes)', type: 'number', min: 1, step: '1', required: true, default: 60 },
-        { k: 'intensity', label: 'Intensité', type: 'select', options: Object.entries(INTENS).map(([k, [l]]) => [k, l]), default: 'normal' },
-        { k: 'date', label: 'Date', type: 'date', default: day || today() },
-        { k: 'note', label: 'Note', optional: true, full: true, placeholder: 'Ex. Five avec les potes' },
-      ],
-      values: w || {}, submitLabel: w ? 'Enregistrer' : 'Ajouter',
-      onDelete: w ? async () => { await S.remove(w.id); toast('Séance supprimée'); } : null,
-      onSubmit: async v => {
-        const it = { ...(w || {}), kind: 'workout', ...v, date: v.date || today() };
-        it.kcal = workoutKcal(it);
-        await S.save(it); toast(`≈ ${it.kcal} kcal brûlées`);
-      } });
-  },
+  'h-sport': el => openWorkout(el.dataset.id ? S.get(el.dataset.id) : null),
   'h-weight': el => {
     const w = S.get(el.dataset.id); if (!w) return;
     openForm({ title: 'Modifier la pesée', fields: [{ k: 'kg', label: 'Poids (kg)', type: 'number', step: '0.1', min: 20, required: true }, { k: 'date', label: 'Date', type: 'date' }],
