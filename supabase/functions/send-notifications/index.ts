@@ -22,7 +22,7 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const RELEVANT = ['settings', 'task', 'reminder', 'course', 'exam', 'deadline', 'subscription', 'habit', 'routine', 'event', 'goal', 'wird', 'med'];
+const RELEVANT = ['settings', 'task', 'reminder', 'course', 'exam', 'deadline', 'subscription', 'habit', 'routine', 'event', 'goal', 'wird', 'med', 'healthprofile', 'weight'];
 
 type Sub = { id: number; user_id: string; endpoint: string; p256dh: string; auth: string };
 type Note = { key: string; title: string; body: string; url: string };
@@ -77,6 +77,10 @@ Deno.serve(async (req) => {
       const since = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
       const { data: exRows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).eq('kind', 'expense').gte('data->>date', since);
       for (const r of exRows ?? []) items.push({ ...r.data, id: r.id, kind: r.kind });
+      // Repas, sport et Apple Santé des 8 derniers jours pour le bilan calories du soir.
+      const since8 = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
+      const { data: hRows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).in('kind', ['meal', 'workout', 'healthday']).gte('data->>date', since8);
+      for (const r of hRows ?? []) items.push({ ...r.data, id: r.id, kind: r.kind });
       const settings = items.find(i => i.kind === 'settings') ?? {};
       const now = localNow(settings.tz || 'Europe/Paris');
       const due: Note[] = computeDue(items, settings, now);

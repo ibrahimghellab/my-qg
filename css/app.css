@@ -511,3 +511,8 @@ a.banner { text-decoration: none; color: var(--ink); }
   .stat b { font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* Bilan calories */
+.review-panel .rv-verdict { font-weight: 600; margin: 0 0 6px; }
+.review-panel.over .rv-verdict { color: var(--crit); }
+.review-panel.ok .rv-verdict { color: var(--ok); }
+.rv-tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: .94em; }

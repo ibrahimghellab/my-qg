@@ -1,7 +1,7 @@
 // Santé : calories des repas (photo analysée par Gemini, description ou saisie), sport, poids et objectif.
 import * as S from '../store.js';
 import { esc, icon, today, fmtLong, fmtShort, fmtDM, num, plural, toast, haptic } from '../util.js';
-import { addDays, diffDays, medDueOn, medTaken, VERB, toMin } from '../schedule.js';
+import { addDays, diffDays, medDueOn, medTaken, VERB, toMin, weightTrend, calTargets, calDay, calReview } from '../schedule.js';
 import { register } from '../actions.js';
 import { SUPABASE_URL } from '../config.js';
 import { openForm, openSheet, closeSheet, subnav } from '../ui.js';
@@ -23,45 +23,19 @@ const RATES = [['0', 'Garder mon poids'], ['0.25', 'Perdre doucement (−0,25 kg
 /* ---------- calculs ---------- */
 export const profile = () => S.get('health-profile');
 const weights = () => S.all('weight').filter(w => w.date && +w.kg > 0).sort((a, b) => a.date.localeCompare(b.date));
-/** Moyenne lissée (exponentielle, 10 %/jour) : gomme l'eau, le sel, le transit. */
-function trend(ws = weights()) {
-  const out = []; let t = null, prev = null;
-  for (const w of ws) {
-    if (t == null) t = +w.kg;
-    else { const days = Math.max(1, diffDays(prev, w.date)); t = t + (1 - Math.pow(0.9, days)) * (+w.kg - t); }
-    prev = w.date; out.push({ date: w.date, kg: +w.kg, t, id: w.id });
-  }
-  return out;
-}
+const trend = (ws = weights()) => weightTrend(ws);
 export const trendAt = d => { const tr = trend().filter(x => x.date <= d); return tr.length ? tr[tr.length - 1].t : null; };
 export const currentKg = () => { const tr = trend(); return tr.length ? tr[tr.length - 1].t : +(profile()?.startKg) || 0; };
-function age(p) { return p?.birthYear ? new Date().getFullYear() - +p.birthYear : 25; }
-export function targets(p = profile()) {
-  if (!p || !p.heightCm || !p.sex) return null;
-  const kg = currentKg(); if (!kg) return null;
-  const bmr = 10 * kg + 6.25 * +p.heightCm - 5 * age(p) + (p.sex === 'f' ? -161 : 5);
-  const tdee = bmr * (+p.activity || 1.2);
-  const deficit = (+p.rate || 0) * 7700 / 7;
-  const floor = p.sex === 'f' ? 1200 : 1500;
-  const target = Math.max(floor, Math.round((tdee - deficit) / 10) * 10);
-  return { kg, bmr: Math.round(bmr), tdee: Math.round(tdee), deficit: Math.round(deficit), target, floored: target > tdee - deficit + 5, protein: Math.round(kg * 1.6) };
-}
+const age = p => p?.birthYear ? new Date().getFullYear() - +p.birthYear : 25;
+export const targets = (p = profile()) => calTargets(p, currentKg(), new Date().getFullYear());
 /** Calories du sport en plus de la dépense de repos (déjà comptée) : (MET − 1) × kg × heures. */
 export function workoutKcal(w, kg = currentKg() || 70) {
   const met = (SPORTS[w.sport] || SPORTS.autre)[1] * (INTENS[w.intensity] || INTENS.normal)[1];
   return Math.round(Math.max(0, met - 1) * kg * (+w.minutes || 0) / 60);
 }
 const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
-export function dayTotals(d) {
-  const meals = S.all('meal').filter(m => m.date === d);
-  const wos = S.all('workout').filter(w => w.date === d);
-  const apple = S.get(`hd-${d}`);
-  const t = targets();
-  // Apple Santé (téléphone) : on ne compte que l'activité au-delà de ce que le niveau d'activité du profil prévoit déjà.
-  const appleExtra = apple && apple.activeKcal != null && t ? Math.max(0, Math.round(apple.activeKcal - (t.tdee - t.bmr))) : 0;
-  const wsum = sum(wos, 'kcal');
-  return { meals, wos, apple, appleExtra, workouts: wsum, kcal: sum(meals, 'kcal'), protein: sum(meals, 'protein'), carbs: sum(meals, 'carbs'), fat: sum(meals, 'fat'), sport: wsum + appleExtra };
-}
+const calItems = () => ['healthprofile', 'weight', 'meal', 'workout', 'healthday'].flatMap(k => S.all(k).map(x => ({ ...x, kind: k })));
+export const dayTotals = d => calDay(calItems(), d, targets());
 
 /* ---------- vues ---------- */
 const TABS = [['sante', 'Journal'], ['sante/medicaments', 'Médicaments'], ['sante/poids', 'Poids'], ['sante/profil', 'Objectif']];
@@ -107,7 +81,7 @@ function renderJournal() {
       <button class="btn ghost" data-action="h-manual">Saisir</button>
       <button class="btn ghost" data-action="h-sport">${icon('flame', 16)}Sport</button>
     </div>`;
-  html += dishPanel();
+  html += reviewPanel(day, td) + dishPanel();
 
   const byType = MEALS.map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);
   html += `<section class="panel"><div class="panel-h"><h3>Repas</h3><span class="n">${num(d.kcal, 0)} kcal</span></div>
@@ -117,13 +91,17 @@ function renderJournal() {
 
   if (d.wos.length) html += `<section class="panel"><div class="panel-h"><h3>Sport</h3><span class="n">${num(d.sport, 0)} kcal</span></div><ul class="list">${d.wos.map(w => `<li class="row"><button class="row-main" data-action="h-sport" data-id="${esc(w.id)}"><span class="row-title">${esc((SPORTS[w.sport] || SPORTS.autre)[0])}${w.note ? ' · ' + esc(w.note) : ''}</span><span class="row-meta">${w.minutes} min · ${esc((INTENS[w.intensity] || INTENS.normal)[0].toLowerCase())}</span></button><span class="amount mono good">−${num(w.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul></section>`;
 
-  // Semaine : moyenne mangée vs objectif
-  const days7 = [...Array(7)].map((_, i) => addDays(day, i - 6)).map(x => ({ x, ...dayTotals(x) })).filter(x => x.meals.length);
-  if (t && days7.length >= 2) {
-    const avg = days7.reduce((a, x) => a + x.kcal - x.sport, 0) / days7.length;
-    html += `<section class="panel"><div class="panel-h"><h3>Sur 7 jours</h3></div><p class="muted">En moyenne ${num(avg, 0)} kcal nettes par jour (repas − sport) sur ${plural(days7.length, 'jour')} noté${days7.length > 1 ? 's' : ''}, pour un objectif de ${num(t.target, 0)}. ${avg <= t.target ? 'Tu es dans les clous.' : `Environ ${num(avg - t.target, 0)} kcal de trop par jour.`}</p></section>`;
-  }
   return html;
+}
+
+/** Bilan du jour : verdict + conseils concrets (même logique que la notification du soir). */
+function reviewPanel(d, td) {
+  const live = d === td && new Date().getHours() < 20;
+  const r = calReview(calItems(), d, { live });
+  if (!r) return '';
+  const lines = [...r.tips, r.weekLine, r.weightLine].filter(Boolean);
+  return `<section class="panel review-panel ${r.level}"><div class="panel-h"><h3>${live ? 'Où tu en es' : 'Bilan du jour'}</h3></div>
+    <p class="rv-verdict">${esc(r.verdict)}</p>${lines.length ? `<ul class="rv-tips">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</section>`;
 }
 
 function chart(tr) {

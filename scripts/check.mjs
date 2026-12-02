@@ -130,3 +130,23 @@ assert.deepEqual(gk('2027-01-28', '10:00'), ["goal:g2:2027-01-28 Encore 8 fois (
   assert.deepEqual(S.computeDue(ex, st, { date: '2026-12-03', min: 18 * 60 }), []);
 }
 console.log('Toutes les vérifications passent.');
+
+// Bilan calories du soir
+{
+  const prof = { kind: 'healthprofile', id: 'health-profile', sex: 'm', heightCm: 178, birthYear: 2004, activity: 1.2, rate: 0.5 };
+  const w = { kind: 'weight', id: 'w1', date: '2026-12-01', kg: 80 };
+  const meal = (date, kcal, protein) => ({ kind: 'meal', id: 'm' + date + kcal, date, kcal, protein });
+  const t = S.calTargets(prof, 80, 2026);
+  assert.equal(t.protein, 128);
+  const none = S.calReview([prof, w], '2026-12-02');
+  assert.equal(none.level, 'none');
+  const over = S.calReview([prof, w, meal('2026-12-02', t.target + 400, 140)], '2026-12-02');
+  assert.equal(over.level, 'over'); assert.match(over.verdict, /400 kcal au-dessus/); assert.match(over.tips[0], /400 kcal de moins demain/);
+  const lowP = S.calReview([prof, w, meal('2026-12-02', t.target - 50, 60)], '2026-12-02');
+  assert.equal(lowP.level, 'ok'); assert.ok(lowP.tips.some(x => /Protéines : 60 \/ 128/.test(x)));
+  const keys = S.computeDue([prof, w, meal('2026-12-02', 1000, 50)], { notif: { digest: false, review: false } }, { date: '2026-12-02', min: 21 * 60 }).map(n => n.key);
+  assert.deepEqual(keys, ['cal:2026-12-02']);
+  assert.deepEqual(S.computeDue([prof, w], { notif: { digest: false, calories: false } }, { date: '2026-12-02', min: 21 * 60 }).map(n => n.key), []);
+  console.log('calories ok');
+}
+

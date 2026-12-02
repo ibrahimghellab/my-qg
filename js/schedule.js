@@ -171,9 +171,108 @@ export function budgetLevels(expenses, settings, date) {
   return out;
 }
 
+/* ---------- Calories : objectif, bilan du jour et conseils (appli + notification du soir) ---------- */
+/** Moyenne lissée du poids (exponentielle, 10 %/jour) : gomme l'eau, le sel, le transit. */
+export function weightTrend(ws) {
+  const out = []; let t = null, prev = null;
+  for (const w of [...ws].filter(w => w.date && +w.kg > 0).sort((a, b) => a.date.localeCompare(b.date))) {
+    if (t == null) t = +w.kg;
+    else { const days = Math.max(1, diffDays(prev, w.date)); t = t + (1 - Math.pow(0.9, days)) * (+w.kg - t); }
+    prev = w.date; out.push({ date: w.date, kg: +w.kg, t, id: w.id });
+  }
+  return out;
+}
+/** Mifflin-St Jeor × niveau d'activité, moins le déficit voulu (7700 kcal ≈ 1 kg), avec un plancher de sécurité. */
+export function calTargets(p, kg, year) {
+  if (!p || !p.heightCm || !p.sex || !kg) return null;
+  const age = p.birthYear ? year - +p.birthYear : 25;
+  const bmr = 10 * kg + 6.25 * +p.heightCm - 5 * age + (p.sex === 'f' ? -161 : 5);
+  const tdee = bmr * (+p.activity || 1.2);
+  const deficit = (+p.rate || 0) * 7700 / 7;
+  const floor = p.sex === 'f' ? 1200 : 1500;
+  const target = Math.max(floor, Math.round((tdee - deficit) / 10) * 10);
+  return { kg, bmr: Math.round(bmr), tdee: Math.round(tdee), deficit: Math.round(deficit), target, floored: target > tdee - deficit + 5, protein: Math.round(kg * 1.6) };
+}
+const sumK = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
+/** Totaux d'une journée. Apple Santé : seule l'activité au-delà de ce que le profil prévoit déjà compte en plus. */
+export function calDay(items, date, t) {
+  const meals = items.filter(i => i.kind === 'meal' && !i.deleted && i.date === date);
+  const wos = items.filter(i => i.kind === 'workout' && !i.deleted && i.date === date);
+  const apple = items.find(i => i.kind === 'healthday' && !i.deleted && i.date === date) || null;
+  const appleExtra = apple && apple.activeKcal != null && t ? Math.max(0, Math.round(apple.activeKcal - (t.tdee - t.bmr))) : 0;
+  const workouts = sumK(wos, 'kcal');
+  return { meals, wos, apple, appleExtra, workouts, kcal: sumK(meals, 'kcal'), protein: sumK(meals, 'protein'), carbs: sumK(meals, 'carbs'), fat: sumK(meals, 'fat'), sport: workouts + appleExtra };
+}
+const r10 = v => Math.round(v / 10) * 10;
+/**
+ * Bilan d'une journée : un verdict et quelques conseils concrets.
+ * live = la journée n'est pas finie (affichage dans l'appli avant le soir) : on parle de ce qu'il reste à manger.
+ */
+export function calReview(items, date, { live = false } = {}) {
+  const p = items.find(i => i.kind === 'healthprofile' && !i.deleted);
+  const tr = weightTrend(items.filter(i => i.kind === 'weight' && !i.deleted && i.date <= date));
+  const kg = tr.length ? tr[tr.length - 1].t : +(p && p.startKg) || 0;
+  const t = calTargets(p, kg, +date.slice(0, 4));
+  if (!t) return null;
+  const d = calDay(items, date, t);
+  const budget = t.target + d.sport, left = Math.round(budget - d.kcal);
+  const tips = [];
+  let verdict, level;
+  if (!d.meals.length) {
+    verdict = live ? 'Rien de noté pour l’instant.' : 'Rien de noté aujourd’hui.'; level = 'none';
+    tips.push('Note au moins tes repas principaux (photo, « Mes plats » ou code-barres) : sans ça, impossible de savoir où tu en es.');
+  } else if (left > 600) {
+    level = 'under';
+    if (live) { verdict = `Il te reste ${left} kcal pour la journée.`; tips.push(`Prévois un vrai repas d'environ ${r10(Math.min(left, 900))} kcal : sauter des repas donne surtout faim plus tard.`); }
+    else {
+      verdict = `${left} kcal sous ton objectif.`;
+      tips.push(d.meals.length <= 2 ? 'Vérifie que tu n’as pas oublié de noter un repas ou un grignotage.' : 'Si tu n’as pas encore dîné, mange un vrai repas. Trop peu manger fait fondre les muscles et fait craquer le lendemain.');
+    }
+  } else if (left > 150) {
+    level = 'ok'; verdict = `Il te reste ${left} kcal : bien joué.`;
+    tips.push(`Tu as de la place pour une collation d'environ ${r10(left)} kcal si tu as faim${d.protein < t.protein - 20 ? ', de préférence protéinée (skyr, œufs, thon, poulet)' : ' (ex. skyr + fruit ≈ 200 kcal)'}.`);
+  } else if (left >= -150) {
+    level = 'ok'; verdict = 'Pile dans ton objectif.';
+    tips.push(live ? 'Ton budget du jour est atteint : si tu as encore faim, choisis quelque chose de léger et protéiné.' : 'Rien à changer : continue comme ça demain.');
+  } else {
+    const over = -left; level = 'over'; verdict = `${over} kcal au-dessus de ton objectif.`;
+    const walk = Math.round(over / (2.5 * kg / 60)); // marche ≈ 3,5 MET, soit 2,5 au-dessus du repos
+    tips.push(over <= 450 ? `Pas grave sur un jour. Pour compenser : environ ${r10(over)} kcal de moins demain${walk <= 90 ? `, ou ${walk} min de marche` : ''}.`
+      : `Pas grave sur un jour : étale-le avec environ ${r10(over / 3)} kcal de moins pendant 3 jours (sans sauter de repas), et une marche de 30 min si tu peux.`);
+  }
+  if (d.meals.length && d.protein < t.protein * 0.8) {
+    const gap = Math.round(t.protein - d.protein);
+    tips.push(`Protéines : ${Math.round(d.protein)} / ${t.protein} g. Il manque environ ${gap} g${live ? '' : ' (pense-y demain)'} : ${r10(gap / 0.31)} g de poulet, ou ${Math.max(1, Math.round(gap / 15))} skyr, ou ${Math.max(1, Math.round(gap / 6.5))} œufs.`);
+  }
+  const steps = d.apple && d.apple.steps;
+  if (steps != null && !live) {
+    if (steps < 5000) tips.push(`${steps} pas seulement : une marche de 20 à 30 min demain ferait du bien.`);
+    else if (steps >= 10000) tips.push(`${steps} pas : très bien.`);
+  }
+  if (d.wos.length) tips.push(`Sport : ${d.workouts} kcal brûlées, déjà ajoutées à ton budget du jour.`);
+  // Les 7 derniers jours notés : c'est la tendance qui compte, pas un jour isolé.
+  const week = [...Array(7)].map((_, i) => calDay(items, addDays(date, i - 6), t)).filter(x => x.meals.length);
+  let weekLine = null;
+  if (week.length >= 3) {
+    const avg = Math.round(week.reduce((a, x) => a + x.kcal - x.sport, 0) / week.length), diff = avg - t.target;
+    weekLine = diff > 100 ? `Sur ${week.length} jours : ${diff} kcal/jour au-dessus de l'objectif en moyenne.`
+      : diff < -400 ? `Sur ${week.length} jours : ${-diff} kcal/jour sous l'objectif. Attention à ne pas trop te restreindre.`
+      : `Sur ${week.length} jours : dans les clous (${avg} kcal nettes par jour en moyenne).`;
+  }
+  // Poids : vitesse réelle sur ~2 semaines comparée à l'objectif.
+  let weightLine = null;
+  const past = tr.filter(x => diffDays(x.date, date) >= 10);
+  if (tr.length >= 3 && past.length) {
+    const a = past[past.length - 1], b = tr[tr.length - 1], wk = (b.t - a.t) / Math.max(1, diffDays(a.date, b.date)) * 7;
+    const goal = -(+p.rate || 0), f = v => (v > 0 ? '+' : '') + v.toFixed(2).replace('.', ',');
+    weightLine = `Poids : ${f(wk)} kg/semaine (objectif ${f(goal)}).` + (goal < 0 && wk > goal / 3 ? ' Ça stagne : vérifie les quantités notées, surtout huile et sauces.' : goal < 0 && wk < goal * 1.6 ? ' Plus rapide que prévu : tu peux manger un peu plus.' : '');
+  }
+  return { t, d, budget, left, level, verdict, tips, weekLine, weightLine, kg };
+}
+
 export const DEFAULT_NOTIF = {
   budget: true, meds: true, digest: true, events: true, goals: true, wird: true, reminders: true, tasks: true, courses: true, courseLead: 15,
-  exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true
+  exams: true, deadlines: true, subs: true, habits: true, routines: true, review: true, calories: true
 };
 
 const plural = (n, w, p) => `${n} ${n > 1 ? (p || w + 's') : w}`;
@@ -300,6 +399,15 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
       const eu = v => Math.round(v) + ' €';
       push(`budget:${b.cat}:${date}:${b.thr}`, 19 * 60, b.thr === 100 ? `${name} : plafond dépassé` : `${name} : 80 % du plafond`, `${eu(b.spent)} dépensés sur ${eu(b.cap)} ce mois-ci.`, '/#budget');
     });
+  }
+
+  // Bilan calories du soir : verdict + conseils pour demain.
+  if (n.calories) {
+    const at = toMin(settings.calReviewTime || '21:00');
+    if (inWin(at)) {
+      const r = calReview(items, date);
+      if (r) push(`cal:${date}`, at, 'Bilan calories', [r.verdict, r.tips[0]].filter(Boolean).join(' '), '/#sante');
+    }
   }
 
   if (n.routines) of('routine').forEach(r => {
