@@ -266,8 +266,8 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
       if (!left.length) return;
       const body = left.map(m => `${m.title}${m.dose ? ' · ' + m.dose : ''}`).join('\n');
       const title = left.length === 1 ? `${VERB[left[0].action] || 'Prendre'} : ${left[0].title}` : `Médicaments de ${t}`;
-      push(`med:${date}:${t}`, toMin(t), title, body, '/#aujourdhui');
-      push(`medlate:${date}:${t}`, toMin(t) + 30, `Pas encore coché : ${left.map(m => m.title).join(', ')}`, `Prise de ${t}. Coche-la dans Mon QG une fois faite.`, '/#aujourdhui');
+      push(`med:${date}:${t}`, toMin(t), title, body, '/#sante/medicaments');
+      push(`medlate:${date}:${t}`, toMin(t) + 30, `Pas encore coché : ${left.map(m => m.title).join(', ')}`, `Prise de ${t}. Coche-la dans Mon QG une fois faite.`, '/#sante/medicaments');
     });
   }
 

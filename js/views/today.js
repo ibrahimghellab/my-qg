@@ -7,7 +7,7 @@ import { agendaList } from './calendar.js';
 import { todayEntries, todayProgress, goalsPanel } from './tasks.js';
 import { newOffers } from './offers.js';
 import { eventOccursOn } from '../schedule.js';
-import { healthPanel } from './health.js';
+import { healthPanel, medPanel } from './health.js';
 
 export function renderToday() {
   const td = today(), h = new Date().getHours();
@@ -52,6 +52,8 @@ export function renderToday() {
     <span class="meter"><i class="good" style="width:${tn ? dn / tn * 100 : 0}%"></i></span>
     ${todo.length ? `<ul class="list">${todo.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`);
 
+  const mp = medPanel();
+  if (mp) panels.unshift(mp);
   const gp = goalsPanel();
   if (gp) panels.push(gp);
   const hp = healthPanel();

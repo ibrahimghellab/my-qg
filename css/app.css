@@ -149,6 +149,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; paddi
 .bar { width: 4px; align-self: stretch; border-radius: 2px; flex: none; min-height: 28px; }
 .time { font: 500 15px var(--f-mono); width: 50px; flex: none; color: var(--amber); }
 .row.done .time { color: var(--muted); }
+.time.late { color: var(--crit); }
 .pill { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 20px; white-space: nowrap; background: var(--surface-2); color: var(--muted); }
 .pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pill.warn { background: var(--amber-soft); color: var(--amber); }

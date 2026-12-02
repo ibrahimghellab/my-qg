@@ -200,6 +200,21 @@ export function medRows(td = today()) {
   return out;
 }
 
+/** Encadré compact pour « Aujourd'hui » : une ligne par heure de prise encore à faire. */
+export function medPanel(td = today()) {
+  const byTime = {};
+  S.all('med').filter(m => medDueOn(m, td)).forEach(m => m.times.forEach(t => (byTime[t] ||= []).push(m)));
+  const all = Object.entries(byTime).sort(([a], [b]) => a.localeCompare(b));
+  if (!all.length) return '';
+  const pending = all.map(([t, ms]) => [t, ms.filter(m => !medTaken(m, td, t))]).filter(([, ms]) => ms.length);
+  if (!pending.length) return '';
+  const now = new Date().getHours() * 60 + new Date().getMinutes();
+  const total = all.reduce((a, [, ms]) => a + ms.length, 0), done = total - pending.reduce((a, [, ms]) => a + ms.length, 0);
+  return `<section class="panel"><div class="panel-h"><h3>Médicaments</h3><span class="n">${done}/${total}</span><a class="link" href="#sante/medicaments">Détails</a></div><ul class="list">${pending.map(([t, ms]) => `<li class="row"><span class="time${toMin(t) <= now ? ' late' : ''}">${esc(t)}</span>
+    <span class="row-main"><span class="row-title">${ms.map(m => esc(m.title)).join(', ')}</span>${ms.some(m => m.dose) ? `<span class="row-meta">${ms.filter(m => m.dose).map(m => `${esc(m.title)} : ${esc(m.dose)}`).join(' · ')}</span>` : ''}</span>
+    <button class="btn sm${toMin(t) <= now ? '' : ' ghost'}" data-action="med-take-all" data-t="${esc(t)}" data-ids="${esc(ms.map(m => m.id).join(','))}">${icon('check', 14)}Pris</button></li>`).join('')}</ul></section>`;
+}
+
 function renderMeds() {
   const td = today(), ms = medsSorted();
   const cur = ms.filter(m => !medEnded(m, td)), old = ms.filter(m => medEnded(m, td));
@@ -465,6 +480,12 @@ register({
   },
   'h-manual': () => mealEditor(),
   'med-edit': el => editMed(el.dataset.id ? S.get(el.dataset.id) : null),
+  'med-take-all': async el => {
+    const td = today(), t = el.dataset.t;
+    const ms = el.dataset.ids.split(',').map(id => S.get(id)).filter(Boolean);
+    await S.saveMany(ms.map(m => ({ ...m, log: { ...(m.log || {}), [td]: [...new Set([...((m.log || {})[td] || []), t])].sort() } })));
+    haptic(); toast(`Prise de ${t} notée`);
+  },
   'med-take': async el => {
     const m = S.get(el.dataset.id); if (!m) return;
     const td = today(), t = el.dataset.t, log = { ...(m.log || {}) }, cur = new Set(log[td] || []);
