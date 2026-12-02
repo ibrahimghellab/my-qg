@@ -99,11 +99,12 @@ function renderJournal() {
       <button class="btn ghost" data-action="h-manual">Saisir</button>
       <button class="btn ghost" data-action="h-sport">${icon('flame', 16)}Sport</button>
     </div>`;
+  html += dishPanel();
 
   const byType = MEALS.map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);
   html += `<section class="panel"><div class="panel-h"><h3>Repas</h3><span class="n">${num(d.kcal, 0)} kcal</span></div>
     ${byType.length ? byType.map(([l, arr]) => `<h4 class="group-h">${esc(l)}<span class="mono">${num(sum(arr, 'kcal'), 0)}</span></h4><ul class="list">${arr.map(m => `<li class="row"><button class="row-main" data-action="h-meal" data-id="${esc(m.id)}"><span class="row-title">${esc(m.title)}</span>
-      <span class="row-meta">${(m.items || []).map(i => esc(i.name)).slice(0, 4).join(', ')}${m.source === 'photo' ? ' · <span class="tag">photo</span>' : m.source === 'code-barres' ? ' · <span class="tag">code-barres</span>' : ''}</span></button><span class="amount mono">${num(m.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul>`).join('')
+      <span class="row-meta">${(m.items || []).map(i => esc(i.name)).slice(0, 4).join(', ')}${m.source === 'photo' ? ' · <span class="tag">photo</span>' : m.source === 'code-barres' ? ' · <span class="tag">code-barres</span>' : m.dishId ? ' · <span class="tag">mes plats</span>' : ''}</span></button><span class="amount mono">${num(m.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul>`).join('')
       : '<p class="empty">Aucun repas noté. Prends ton plat en photo : Gemini estime les calories, tu corriges si besoin.</p>'}</section>`;
 
   if (d.wos.length) html += `<section class="panel"><div class="panel-h"><h3>Sport</h3><span class="n">${num(d.sport, 0)} kcal</span></div><ul class="list">${d.wos.map(w => `<li class="row"><button class="row-main" data-action="h-sport" data-id="${esc(w.id)}"><span class="row-title">${esc((SPORTS[w.sport] || SPORTS.autre)[0])}${w.note ? ' · ' + esc(w.note) : ''}</span><span class="row-meta">${w.minutes} min · ${esc((INTENS[w.intensity] || INTENS.normal)[0].toLowerCase())}</span></button><span class="amount mono good">−${num(w.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul></section>`;
@@ -291,24 +292,25 @@ async function analyze(body) {
 
 /* ---------- éditeur de repas (après analyse, saisie, modification) ---------- */
 const CONF = { haute: 'Estimation fiable', moyenne: 'Estimation moyenne', basse: 'Estimation incertaine' };
-function mealEditor({ meal = null, result = null, photo = null, text = '', source = null } = {}) {
-  const m = meal || { date: day || today(), mealType: mealNow(), title: result?.title || '', items: result?.items?.length ? result.items : [{ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }], source: source || (photo ? 'photo' : result ? 'texte' : 'manuel') };
+function mealEditor({ meal = null, result = null, photo = null, text = '', source = null, dish = null, dishId = null } = {}) {
+  const m = dish ? { title: dish.title, items: dish.items, source: 'plat' } : meal || { date: day || today(), mealType: mealNow(), title: result?.title || '', items: result?.items?.length ? result.items : [{ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }], source: source || (photo ? 'photo' : result ? 'texte' : 'manuel') };
   let items = m.items.map(i => ({ ...i, base: { ...i } }));
   const row = (i, k) => `<div class="mi-row" data-i="${k}"><input class="mi-name" value="${esc(i.name)}" placeholder="Aliment" aria-label="Aliment"><label class="mi-num"><input class="mi-g" inputmode="decimal" value="${i.grams || ''}" aria-label="Grammes"><span>g</span></label><label class="mi-num"><input class="mi-k" inputmode="decimal" value="${i.kcal || ''}" aria-label="Calories"><span>kcal</span></label><button type="button" class="iconbtn sm" data-m="rm" aria-label="Retirer">${icon('x', 14)}</button></div>`;
-  const sheet = openSheet(`<form class="form meal-form" novalidate><h2>${meal ? 'Modifier le repas' : 'Ajouter le repas'}</h2>
+  const sheet = openSheet(`<form class="form meal-form" novalidate><h2>${dish ? 'Modifier le plat' : meal ? 'Modifier le repas' : 'Ajouter le repas'}</h2>
     ${photo ? `<img class="meal-photo" src="${photo}" alt="">` : ''}
     ${result && (CONF[result.confidence] || result.note) ? `<p class="muted">${[CONF[result.confidence], result.note].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
     <div class="fields">
       <div class="field full"><label for="mTitle">Nom</label><input id="mTitle" value="${esc(m.title)}" placeholder="Ex. Poulet curry et riz"></div>
-      <div class="field"><label for="mType">Repas</label><select id="mType">${MEALS.map(([k, l]) => `<option value="${k}"${k === m.mealType ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field"><label for="mDate">Date</label><input id="mDate" type="date" value="${esc(m.date)}"></div>
+      ${dish ? '' : `<div class="field"><label for="mType">Repas</label><select id="mType">${MEALS.map(([k, l]) => `<option value="${k}"${k === m.mealType ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label for="mDate">Date</label><input id="mDate" type="date" value="${esc(m.date)}"></div>`}
     </div>
     <div class="mi-list"></div>
     <div class="mi-foot"><button type="button" class="btn sm ghost" data-m="add">${icon('plus', 14)}Ajouter un aliment</button><span class="spacer"></span><b class="mono" id="mTotal"></b></div>
-    ${(photo || result) && source !== 'code-barres' ? `<div class="field full"><label for="mHint">Corriger l'estimation <span class="opt">(optionnel)</span></label><div class="quick-in"><input id="mHint" value="${esc(text)}" placeholder="Ex. 300 g de riz, sans sauce"><button type="button" class="btn sm" data-m="redo">Recalculer</button></div></div>` : ''}
+    ${(photo || result) && source !== 'code-barres' && source !== 'plat' ? `<div class="field full"><label for="mHint">Corriger l'estimation <span class="opt">(optionnel)</span></label><div class="quick-in"><input id="mHint" value="${esc(text)}" placeholder="Ex. 300 g de riz, sans sauce"><button type="button" class="btn sm" data-m="redo">Recalculer</button></div></div>` : ''}
     <p class="hint">Changer les grammes recalcule les calories de l'aliment.</p>
+    ${dish || meal?.dishId || dishId ? '' : `<label class="checkline"><input type="checkbox" id="mSave"><span>Enregistrer dans « Mes plats » pour le rajouter en un geste la prochaine fois</span></label>`}
     <p class="err" hidden></p>
-    <div class="sheet-foot">${meal ? '<button type="button" class="btn danger" data-m="del">Supprimer</button>' : ''}<span class="spacer"></span><button type="button" class="btn ghost" data-m="cancel">Annuler</button><button class="btn" type="submit">Enregistrer</button></div></form>`, { onClose: () => { if (photo) URL.revokeObjectURL(photo); } });
+    <div class="sheet-foot">${meal || dish ? '<button type="button" class="btn danger" data-m="del">Supprimer</button>' : ''}<span class="spacer"></span><button type="button" class="btn ghost" data-m="cancel">Annuler</button><button class="btn" type="submit">Enregistrer</button></div></form>`, { onClose: () => { if (photo) URL.revokeObjectURL(photo); } });
   const form = sheet.querySelector('form'), list = form.querySelector('.mi-list');
   const draw = () => { list.innerHTML = items.map(row).join(''); total(); };
   const total = () => { form.querySelector('#mTotal').textContent = `${num(items.reduce((a, i) => a + (+i.kcal || 0), 0), 0)} kcal`; };
@@ -330,7 +332,7 @@ function mealEditor({ meal = null, result = null, photo = null, text = '', sourc
     if (a === 'cancel') closeSheet();
     if (a === 'add') { items.push({ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0, base: null }); draw(); list.querySelector('.mi-row:last-child .mi-name').focus(); }
     if (a === 'rm') { items.splice(+b.closest('[data-i]').dataset.i, 1); draw(); }
-    if (a === 'del') { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer'; return; } await S.remove(meal.id); closeSheet(); toast('Repas supprimé'); }
+    if (a === 'del') { if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer'; return; } await S.remove((dish || meal).id); closeSheet(); toast(dish ? 'Plat retiré de « Mes plats »' : 'Repas supprimé'); }
     if (a === 'redo') {
       const hint = form.querySelector('#mHint').value.trim();
       b.disabled = true; b.textContent = 'Analyse…';
@@ -348,11 +350,34 @@ function mealEditor({ meal = null, result = null, photo = null, text = '', sourc
     const clean = items.filter(i => i.name.trim() || +i.kcal).map(({ base, ...i }) => ({ ...i, name: i.name.trim() || 'Aliment' }));
     if (!clean.length) { const er = form.querySelector('.err'); er.textContent = 'Ajoute au moins un aliment.'; er.hidden = false; return; }
     const title = form.querySelector('#mTitle').value.trim() || clean.map(i => i.name).slice(0, 2).join(', ');
-    await S.save({ ...(meal || {}), kind: 'meal', source: m.source, title, mealType: form.querySelector('#mType').value, date: form.querySelector('#mDate').value || today(), items: clean,
-      kcal: sum(clean, 'kcal'), protein: sum(clean, 'protein'), carbs: sum(clean, 'carbs'), fat: sum(clean, 'fat') });
-    haptic(); closeSheet(); toast('Repas enregistré');
+    const tot = { items: clean, kcal: sum(clean, 'kcal'), protein: sum(clean, 'protein'), carbs: sum(clean, 'carbs'), fat: sum(clean, 'fat') };
+    if (dish) { await S.save({ ...dish, title, ...tot }); haptic(); closeSheet(); toast('Plat mis à jour'); return; }
+    let link = meal?.dishId || dishId || null;
+    if (form.querySelector('#mSave')?.checked) {
+      const same = S.all('dish').find(d => norm(d.title) === norm(title));
+      const d = await S.save({ ...(same || { kind: 'dish', uses: 0 }), title, ...tot, uses: (same?.uses || 0) + 1, lastUsed: Date.now() });
+      link = d.id;
+    } else if (dishId && !meal) { const d = S.get(dishId); if (d) await S.save({ ...d, uses: (d.uses || 0) + 1, lastUsed: Date.now() }); }
+    await S.save({ ...(meal || {}), kind: 'meal', source: m.source, dishId: link, title, mealType: form.querySelector('#mType').value, date: form.querySelector('#mDate').value || today(), ...tot });
+    haptic(); closeSheet(); toast(form.querySelector('#mSave')?.checked ? 'Repas enregistré et ajouté à « Mes plats »' : 'Repas enregistré');
   });
   return sheet;
+}
+
+/* ---------- mes plats ---------- */
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+const dishesSorted = () => S.all('dish').sort((a, b) => (b.uses || 0) - (a.uses || 0) || (b.lastUsed || 0) - (a.lastUsed || 0));
+const dishRow = d => `<li class="row"><button class="row-main" data-action="dish-open" data-id="${esc(d.id)}"><span class="row-title">${esc(d.title)}</span><span class="row-meta"><span>${num(d.kcal, 0)} kcal</span>${(d.items || []).length > 1 ? `<span>${(d.items || []).map(i => esc(i.name)).slice(0, 3).join(', ')}</span>` : ''}</span></button>
+  <button class="btn sm" data-action="dish-add" data-id="${esc(d.id)}" aria-label="Ajouter ${esc(d.title)} au journal">${icon('plus', 14)}Ajouter</button></li>`;
+function dishPanel() {
+  const ds = dishesSorted();
+  if (!ds.length) return `<section class="panel"><div class="panel-h"><h3>Mes plats</h3></div><p class="empty">Quand tu ajoutes un repas, coche « Enregistrer dans Mes plats » : la prochaine fois, il s'ajoute en un geste, sans photo.</p></section>`;
+  return `<section class="panel"><div class="panel-h"><h3>Mes plats</h3><span class="n">${ds.length}</span>${ds.length > 5 ? '<button class="link" data-action="dish-all">Tout voir</button>' : ''}</div><ul class="list">${ds.slice(0, 5).map(dishRow).join('')}</ul></section>`;
+}
+async function addDish(d) {
+  await S.save({ kind: 'meal', source: 'plat', dishId: d.id, title: d.title, mealType: mealNow(), date: day || today(), items: d.items, kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat });
+  await S.save({ ...d, uses: (d.uses || 0) + 1, lastUsed: Date.now() });
+  haptic(); toast(`${d.title} ajouté (${num(d.kcal, 0)} kcal)`);
 }
 
 function loadingSheet(msg, photo) {
@@ -479,6 +504,22 @@ register({
       } });
   },
   'h-manual': () => mealEditor(),
+  'dish-add': async el => { const d = S.get(el.dataset.id); if (!d) return; if (el.closest('#modal')) closeSheet(); await addDish(d); },
+  'dish-open': el => {
+    const d = S.get(el.dataset.id); if (!d) return;
+    // Ouvre le plat pour ajuster la portion avant de l'ajouter ; « Modifier le plat » change la fiche enregistrée.
+    const s = mealEditor({ result: { title: d.title, items: d.items }, source: 'plat', dishId: d.id });
+    s.querySelector('.sheet-foot').insertAdjacentHTML('afterbegin', `<button type="button" class="btn ghost sm" data-action="dish-edit" data-id="${esc(d.id)}">Modifier le plat</button>`);
+  },
+  'dish-edit': el => { const d = S.get(el.dataset.id); if (d) mealEditor({ dish: d }); },
+  'dish-all': () => {
+    const sheet = openSheet(`<h2>Mes plats</h2><div class="field"><label for="dishQ">Rechercher</label><input id="dishQ" autocomplete="off" placeholder="Riz, poulet…"></div><ul class="list" id="dishL"></ul>
+      <div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-c="close">Fermer</button></div>`);
+    const draw = q => { sheet.querySelector('#dishL').innerHTML = dishesSorted().filter(d => !q || norm(d.title).includes(norm(q))).map(dishRow).join('') || '<p class="empty">Aucun plat.</p>'; };
+    draw('');
+    sheet.querySelector('#dishQ').addEventListener('input', e => draw(e.target.value));
+    sheet.querySelector('[data-c=close]').addEventListener('click', closeSheet);
+  },
   'med-edit': el => editMed(el.dataset.id ? S.get(el.dataset.id) : null),
   'med-take-all': async el => {
     const td = today(), t = el.dataset.t;
