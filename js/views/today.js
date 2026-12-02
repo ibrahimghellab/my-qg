@@ -53,7 +53,7 @@ export function renderToday() {
     ${todo.length ? `<ul class="list">${todo.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`);
 
   const mp = medPanel();
-  if (mp) panels.unshift(mp);
+  if (mp) panels.push(mp);
   const gp = goalsPanel();
   if (gp) panels.push(gp);
   const hp = healthPanel();
