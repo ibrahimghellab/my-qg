@@ -51,8 +51,9 @@ const SCHEMA = {
 const PARSE_PROMPT = (today: string, wd: string, now: string) => `Tu transformes une phrase en français tapée dans une appli d'organisation personnelle en un élément structuré.
 Nous sommes le ${wd} ${today}, il est ${now} (heure de Paris). Calcule les dates relatives (demain, jeudi, la semaine prochaine, le 15…) à partir de cette date ; un jour de semaine sans précision = sa prochaine occurrence (aujourd'hui compris si l'heure n'est pas passée).
 Types possibles :
-- "event" : rendez-vous, cours, réunion, sortie à un moment précis (souvent avec une heure ou un lieu). Remplis date, time, endTime si donnée, place.
-- "task" : chose à faire (acheter, envoyer, appeler, réviser…), avec éventuellement une échéance (date) et une heure de rappel (time).
+- "event" : rendez-vous à un moment précis : médecin, dentiste, coiffeur, entretien, réunion, cours, match, sortie, dîner… Dès qu'il y a un lieu/une personne + un jour ou une heure, c'est un event. Remplis date, time, endTime si donnée, place.
+- "task" : action à faire, qui commence presque toujours par un verbe (acheter, envoyer, appeler, réviser, payer…), avec éventuellement une échéance (date) et une heure de rappel (time).
+Exemples : « dentiste jeudi 14h » → event, title « Dentiste », date = jeudi prochain, time « 14:00 ». « appeler la CAF lundi » → task, title « Appeler la CAF », date = lundi.
 - "reminder" : « rappelle-moi … tous les jours / chaque lundi … » (rappel qui se répète). Remplis time, repeat et days.
 - "meal" : ce que l'utilisateur a mangé ou bu (mets la description complète dans mealText).
 - "weight" : une pesée (kg).
@@ -72,7 +73,7 @@ const PARSE_SCHEMA = {
     mealText: { type: 'STRING' }, kg: { type: 'NUMBER' }, sport: { type: 'STRING' }, minutes: { type: 'NUMBER' }, intensity: { type: 'STRING' },
     amount: { type: 'NUMBER' }, expenseType: { type: 'STRING' },
   },
-  required: ['type', 'title'],
+  required: ['type', 'title', 'date', 'time'],
 };
 
 /** Appelle Gemini (avec repli sur d'autres modèles) et renvoie le JSON produit, ou une réponse d'erreur prête à renvoyer. */
@@ -100,8 +101,8 @@ async function gemini(system: string, schema: unknown, parts: unknown[], tempera
 }
 
 const n = (x: unknown) => Math.max(0, Math.round(Number(x) || 0));
-const hm = (s: unknown) => /^\d{1,2}:\d{2}$/.test(String(s ?? '')) ? String(s).padStart(5, '0') : null;
-const ymd = (s: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? '')) ? String(s) : null;
+const hm = (s: unknown) => { const m = String(s ?? '').match(/(\d{1,2})\s*[:hH]\s*(\d{2})?/); return m && +m[1] < 24 ? `${m[1].padStart(2, '0')}:${(m[2] ?? '00')}` : null; };
+const ymd = (s: unknown) => { const m = String(s ?? '').match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : null; };
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
