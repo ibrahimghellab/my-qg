@@ -276,7 +276,7 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
     if (h.time && habitDueOn(h, date) && !(h.log || {})[date]) push(`hab:${h.id}:${date}`, toMin(h.time), h.title, 'Habitude du jour', '/#quotidien');
   });
 
-  // Médicaments : une notification par heure de prise (regroupe ce qui se prend en même temps), relance 30 min après si rien n'est coché.
+  // Médicaments : une seule notification par heure de prise (regroupe ce qui se prend en même temps), sans relance.
   if (n.meds) {
     const byTime = {};
     of('med').filter(m => medDueOn(m, date)).forEach(m => m.times.forEach(t => (byTime[t] ||= []).push(m)));
@@ -286,7 +286,6 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
       const body = left.map(m => `${m.title}${m.dose ? ' · ' + m.dose : ''}`).join('\n');
       const title = left.length === 1 ? `${VERB[left[0].action] || 'Prendre'} : ${left[0].title}` : `Médicaments de ${t}`;
       push(`med:${date}:${t}`, toMin(t), title, body, '/#sante/medicaments');
-      push(`medlate:${date}:${t}`, toMin(t) + 30, `Pas encore coché : ${left.map(m => m.title).join(', ')}`, `Prise de ${t}. Coche-la dans Mon QG une fois faite.`, '/#sante/medicaments');
     });
   }
 

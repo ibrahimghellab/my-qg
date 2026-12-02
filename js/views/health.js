@@ -249,7 +249,7 @@ function renderMeds() {
   const td = today(), ms = medsSorted();
   const cur = ms.filter(m => !medEnded(m, td)), old = ms.filter(m => medEnded(m, td));
   let html = `<div class="toolbar"><button class="btn" data-action="med-edit">${icon('plus', 16)}Ajouter un médicament</button></div>`;
-  if (!ms.length) return html + `<section class="panel"><p class="empty">Ajoute tes traitements avec leurs heures de prise : tu reçois une notification à chaque prise (et une relance 30 min après si tu n'as pas coché), et la prise apparaît dans « Aujourd'hui ».</p></section>`;
+  if (!ms.length) return html + `<section class="panel"><p class="empty">Ajoute tes traitements avec leurs heures de prise : tu reçois une notification à l'heure de chaque prise, et la prise apparaît dans « Aujourd'hui ».</p></section>`;
   const card = m => {
     const due = medDueOn(m, td), taken = due ? m.times.filter(t => medTaken(m, td, t)).length : 0;
     const days = m.start ? Object.keys(m.log || {}).filter(d => d >= m.start && d < td) : [];
