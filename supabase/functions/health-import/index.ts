@@ -30,7 +30,9 @@ Deno.serve(async req => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date ?? '')) ? body.date : parisDate();
   const steps = num(body.steps), activeKcal = num(body.activeKcal), sleepHours = num(body.sleepHours), weightKg = num(body.weightKg);
   const clean = (v: number | null, max: number) => v == null || v < 0 || v > max ? null : Math.round(v * 10) / 10;
-  const day = { date, steps: clean(steps, 200000), activeKcal: clean(activeKcal, 10000), sleepHours: clean(sleepHours, 24), at: new Date().toISOString() };
+  // Le sommeil peut arriver en heures, en minutes ou en secondes selon le Raccourci : on ramène tout en heures.
+  const sleepH = sleepHours == null ? null : sleepHours <= 24 ? sleepHours : sleepHours <= 1440 ? sleepHours / 60 : sleepHours / 3600;
+  const day = { date, steps: clean(steps, 200000), activeKcal: clean(activeKcal, 10000), sleepHours: clean(sleepH, 24), at: new Date().toISOString() };
 
   const { data: prev } = await sb.from('items').select('data').eq('user_id', OWNER).eq('id', `hd-${date}`).maybeSingle();
   const merged = { ...(prev?.data ?? {}), ...Object.fromEntries(Object.entries(day).filter(([, v]) => v != null)) };
