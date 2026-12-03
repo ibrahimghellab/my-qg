@@ -193,7 +193,7 @@ register({
     el.disabled = true; el.textContent = 'Vérification…';
     const { data, error } = await S.supa.functions.invoke('completude-watch', { body: {} });
     if (error) { let m = 'La vérification a échoué.'; try { const j = await error.context?.json(); if (j?.error) m = j.error; } catch {} toast(m); }
-    else toast((data.new ? `${plural(data.new, 'nouvelle offre')} !` : `Aucune nouvelle offre (${plural(data.offers, 'offre')} en ce moment)`) + (data.students != null ? ` · ${plural(data.students, 'élève')}` : ''));
+    else toast(data.new ? `${plural(data.new, 'nouvelle offre')}` : 'Aucune nouvelle offre');
     await S.sync();
   },
   'offers-prefs': () => {
