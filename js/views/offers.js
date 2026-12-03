@@ -19,8 +19,9 @@ export function mountOffersMap() {
   if (map) return;
   mapEl = slot;
   map = L.map(slot, { zoomControl: true, attributionControl: true, tap: true });
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${isDark() ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, {
-    maxZoom: 16, subdomains: 'abcd', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
+  // Fond OpenStreetMap standard (CARTO exige désormais une clé). En mode sombre, les tuiles sont assombries en CSS.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 17, className: 'osm-tiles', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   drawMarkers(true);

@@ -521,3 +521,6 @@ a.banner { text-decoration: none; color: var(--ink); }
 .banner.warn-soft > svg { color: var(--amber); }
 .student .acts { flex-wrap: wrap; }
 .student details { margin-top: 8px; }
+/* Carte des offres : fond OSM assombri en mode sombre */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .offers-map .osm-tiles { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); } }
+:root[data-theme="dark"] .offers-map .osm-tiles { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
