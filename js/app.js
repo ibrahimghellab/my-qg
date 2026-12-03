@@ -33,7 +33,7 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Offres Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé' };
 const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches', wird: 'taches' };
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
@@ -82,7 +82,7 @@ function doRender() {
     case 'taches': html = renderTasks(r.arg); break;
     case 'calendrier': html = renderCalendar(); break;
     case 'calendriers': html = renderCalendars(); break;
-    case 'offres': html = renderOffers(); break;
+    case 'offres': html = renderOffers(r.arg); break;
     case 'wird': html = renderWird(); break;
     case 'sante': html = renderHealth(r.arg); break;
     case 'etudes': html = renderStudy(r.arg); break;

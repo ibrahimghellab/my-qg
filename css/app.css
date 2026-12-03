@@ -516,3 +516,8 @@ a.banner { text-decoration: none; color: var(--ink); }
 .review-panel.over .rv-verdict { color: var(--crit); }
 .review-panel.ok .rv-verdict { color: var(--ok); }
 .rv-tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: .94em; }
+/* Complétude : élèves */
+.banner.warn-soft { background: var(--amber-soft); margin: 8px 0; }
+.banner.warn-soft > svg { color: var(--amber); }
+.student .acts { flex-wrap: wrap; }
+.student details { margin-top: 8px; }

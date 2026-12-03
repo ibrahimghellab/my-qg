@@ -21,7 +21,7 @@ export function renderMore() {
   const nOff = activeOffers().length, nNew = newOffers().length;
   const ht = targets(), hd = dayTotals(td);
   return `<div class="menu">
-    ${S.get('completude-status') || nOff ? item('offres', 'search', `Offres Complétude${nNew ? ` <span class="pill warn">${nNew} nouvelle${nNew > 1 ? 's' : ''}</span>` : ''}`, nOff ? `${plural(nOff, 'offre')} en ce moment` : 'Aucune offre en ce moment') : ''}
+    ${S.get('completude-status') || nOff ? item('offres', 'search', `Complétude${nNew ? ` <span class="pill warn">${nNew} nouvelle${nNew > 1 ? 's' : ''}</span>` : ''}`, [nOff ? plural(nOff, 'offre') : 'aucune offre', S.all('cplstudent').filter(x => x.active !== false).length ? plural(S.all('cplstudent').filter(x => x.active !== false).length, 'élève') : ''].filter(Boolean).join(' · ')) : ''}
     ${item('sante', 'flame', 'Santé et calories', hd.meals.length || ht ? `${Math.round(hd.kcal)} kcal aujourd'hui${ht ? ` sur ${ht.target + hd.sport}` : ''}` : 'Repas en photo, médicaments, sport, poids')}
     ${item('papiers', 'file', 'Papiers et échéances', dl ? `${plural(dl, 'échéance')} dans les 30 jours` : 'Impôts, CAF, papiers à renouveler')}
     ${item('abonnements', 'repeat', 'Abonnements', S.all('subscription').length ? `${eur(monthly)} par mois` : 'Ce que tu paies chaque mois')}

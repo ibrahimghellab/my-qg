@@ -1,7 +1,8 @@
 // Surveillance des offres de cours Complétude (espace intervenant), avec l'accord explicite du titulaire du compte.
-// Appelée toutes les 15 min par pg_cron (active de 7 h à 22 h, heure de Paris), ou à la demande depuis l'appli.
+// Appelée toutes les 5 min par pg_cron (active de 7 h à 22 h, heure de Paris), ou à la demande depuis l'appli.
 // Se connecte avec COMPLETUDE_LOGIN / COMPLETUDE_PASSWORD (secrets Supabase), lit « Mes offres de cours »
 // comme le fait l'appli officielle, enregistre les offres dans Mon QG et envoie une notification par nouvelle offre.
+// Synchronise aussi les élèves (affectations), les heures déclarées / réglées, les paies, acomptes et récapitulatifs.
 // Les offres restent privées (données de familles : article 4 du mandat intervenant).
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2.105.4';
@@ -19,6 +20,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 type Offer = Record<string, any>;
 const approx = (x: unknown) => typeof x === 'number' && isFinite(x) ? Math.round(x * 100) / 100 : null;
 let home: { lat: number | null; lng: number | null } | null = null;
+let lastGet: Awaited<ReturnType<typeof login>> | null = null;
 // Heure de Paris (0-23). formatToParts évite le « 22 h » du format français, qui donnait NaN.
 const parisHour = () => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).find(p => p.type === 'hour')!.value % 24;
 
@@ -34,8 +36,7 @@ async function setStatus(patch: Record<string, unknown>) {
   await putItems([{ id: 'completude-status', kind: 'cplstatus', data: { ...cur, ...patch } }]);
 }
 
-/** Lit les offres comme l'appli officielle : connexion, adresse, session de recherche, recherche à 50 km. */
-async function fetchOffers(): Promise<Offer[]> {
+async function login() {
   const t = await fetch(`${API}/TokenAuth`, {
     method: 'POST', headers: { ...BASE_H, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ username: Deno.env.get('COMPLETUDE_LOGIN') ?? '', password: Deno.env.get('COMPLETUDE_PASSWORD') ?? '', grant_type: 'password' }),
@@ -43,22 +44,107 @@ async function fetchOffers(): Promise<Offer[]> {
   const tj = await t.json().catch(() => null);
   if (!tj?.access_token) { const e = new Error(tj?.error_description || `Connexion refusée (${t.status})`); (e as any).auth = true; throw e; }
   const H = { ...BASE_H, Authorization: `Bearer ${tj.access_token}`, 'Content-Type': 'application/json' };
-  const get = async (p: string) => { const r = await fetch(`${API}/${p}`, { headers: H }); if (!r.ok) throw new Error(`${p} : ${r.status}`); return r.json(); };
+  const parse = async (r: Response) => { const txt = await r.text(); try { return { status: r.status, body: JSON.parse(txt) }; } catch { return { status: r.status, body: txt.slice(0, 200) as any }; } };
+  const get = async (p: string) => parse(await fetch(`${API}/${p}`, { headers: H }));
+  return Object.assign(get, { post: async (p: string, body: unknown) => parse(await fetch(`${API}/${p}`, { method: 'POST', headers: H, body: JSON.stringify(body) })) });
+}
+// Structure des réponses (sans noms, adresses, téléphones…) pour construire la synchro des élèves et de la paie.
+const SAFE = /(Libelle|Matiere|Niveau|Statut|Etat|Date|Frequence|Duree|Taux|Montant|Prix|Periode|Mois|Annee|Type|Code|Classe|Heure|Euro|Salaire|Net|Brut|Total|Nb|Nombre|Mode|Motif)/i;
+const PRIV = /(Nom|Prenom|Adresse|Mail|Tel|Phone|Rue|Iban|Bic|Ville|Commentaire|Login|Token|Secu)/i;
+function shape(v: any, key = '', depth = 0): any {
+  if (depth > 6) return '…';
+  if (Array.isArray(v)) return { _n: v.length, _items: v.slice(0, 2).map(x => shape(x, key, depth + 1)) };
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shape(x, k, depth + 1)]));
+  if (typeof v === 'string') return SAFE.test(key) && !PRIV.test(key) ? v.slice(0, 80) : `<texte ${v.length}>`;
+  return v;
+}
+async function probe() {
+  const get = await login();
+  const out: Record<string, unknown> = {};
+  for (const p of ['intervenant', 'accueil', 'eleves/affectations', 'eleves/affectations?hideDone=true', 'paies', 'acomptes', 'recapitulatifs/annees', 'notifications', 'eleves/alerts', 'ari', 'annees-scolaire']) {
+    try { const r = await get(p); out[p] = { status: r.status, body: shape(r.body) }; } catch (e) { out[p] = { error: (e as Error).message }; }
+  }
+  const aff = (await get('eleves/affectations')).body;
+  const list = Array.isArray(aff) ? aff : (aff?.Affectations ?? aff?.Items ?? []);
+  const id = list?.[0]?.IdAffectationCm ?? list?.[0]?.IdAffectation ?? list?.[0]?.Id;
+  if (id) for (const p of [`eleves/affectations/${id}`, `eleves/affectations/${id}/heures/synthese`, `eleves/affectations/${id}/heures`, `eleves/affectations/${id}/history`, `eleves/affectations/${id}/heures/date-cours`]) {
+    try { const r = await get(p); out[p.replace(String(id), ':id')] = { status: r.status, body: shape(r.body) }; } catch (e) { out[p] = { error: (e as Error).message }; }
+  }
+  const an = (await get('recapitulatifs/annees')).body;
+  const y = Array.isArray(an) ? (an[0]?.Id ?? an[0]?.Annee ?? an[0]) : null;
+  if (y != null && typeof y !== 'object') { const r = await get(`recapitulatifs/${y}`); out['recapitulatifs/:annee'] = { status: r.status, body: shape(r.body) }; }
+  return out;
+}
+
+/** Élèves (affectations), heures déclarées / réglées et paie : tout ce que montre l'extranet professeur. */
+const arr = (x: any) => Array.isArray(x) ? x : Array.isArray(x?.Data) ? x.Data : [];
+async function syncAccount(get: Awaited<ReturnType<typeof login>>) {
+  const now = new Date().toISOString();
+  const affs = arr((await get('eleves/affectations')).body);
+  const { data: rows } = await sb.from('items').select('id,data,deleted').eq('user_id', OWNER).eq('kind', 'cplstudent');
+  const known = new Map((rows ?? []).map(r => [r.id, r]));
+  const ups: { id: string; kind: string; data: unknown; deleted?: boolean }[] = [];
+  const events: { title: string; body: string; tag: string }[] = [];
+  const seen = new Set<string>();
+  for (const a of affs) {
+    const idA = a.IdAffectationCm ?? a.IdAffectation; if (idA == null) continue;
+    const id = `cpls-${idA}`; seen.add(id);
+    const base = `eleves/affectations/${idA}`;
+    const [det, syn, dec, hist] = await Promise.all([get(base), get(`${base}/heures/synthese`), get(`${base}/heures`), get(`${base}/history`)]);
+    const d = det.body && typeof det.body === 'object' ? det.body : {};
+    const sy = syn.body && typeof syn.body === 'object' ? syn.body : {};
+    const prev = known.get(id)?.data;
+    const data = {
+      idAff: idA, eleve: a.Eleve ?? d.Eleve, classe: a.Classe ?? d.Classe, matieres: a.Matieres ?? d.Matieres,
+      etat: a.Etat ?? d.Etat, codeEtat: a.CodeEtatAffectation ?? d.CodeEtatAffectation,
+      ville: a.Ville ?? d.Ville, codePostal: d.CodePostal ?? null, adresse: d.AdresseFamille ?? a.Adresse ?? null,
+      telephones: Array.isArray(d.NumeroTelephone) ? d.NumeroTelephone.map((t: any) => ({ numero: t.Numero, libelle: t.Libelle })) : [],
+      dureeCours: d.DureeCours ?? null, frequence: d.FrequenceCours ?? null, taux: typeof d.SalaireHoraireNetEuro === 'number' ? d.SalaireHoraireNetEuro : null,
+      agence: d.AgenceLibelle ?? null, annee: d.AnneeScolaire ?? null, premierCours: a.DateDebutPremierCours ?? d.DateDebutPremierCours ?? null,
+      heures: { valide: +sy.HeureValide || 0, reglees: +sy.HeureReglees || 0, avance: +sy.HeureRegleesAvance || 0, attente: +sy.HeureEnAttenteValidation || 0 },
+      nbHeuresReglees: a.NbHeuresReglees ?? d.NbHeuresReglees ?? 0,
+      declarations: arr(dec.body).slice(0, 200),
+      historique: arr(hist.body).slice(0, 60).map((h: any) => ({ libelle: h.Libelle, date: h.DateSaisie, etat: h.Etat, type: h.Type })),
+      aFaire: [hist.body?.CanAddBilanPremierCours && 'Bilan du 1er cours', hist.body?.CanAddDate1erCours && 'Date du 1er cours', hist.body?.CanAddBilanProgression && 'Bilan de progression', hist.body?.CanAddDeclaration && 'Déclarer des heures'].filter(Boolean),
+      active: true, firstSeen: prev?.firstSeen ?? now, lastSeen: now, endedAt: null,
+    };
+    if (!prev) events.push({ title: 'Nouvel élève Complétude', body: `${data.matieres} · ${data.classe} à ${data.ville}`, tag: id });
+    else if (prev.etat !== data.etat) events.push({ title: `Élève : ${data.etat}`, body: `${data.eleve} · ${data.matieres}`, tag: id + '-etat' });
+    else if ((prev.heures?.reglees ?? 0) < data.heures.reglees) events.push({ title: 'Heures réglées', body: `${data.eleve} : ${String(data.heures.reglees - (prev.heures?.reglees ?? 0)).replace('.', ',')} h de plus réglées`, tag: id + '-pay' });
+    ups.push({ id, kind: 'cplstudent', data });
+  }
+  for (const [id, r] of known) if (!seen.has(id) && !r.deleted && r.data?.active) ups.push({ id, kind: 'cplstudent', data: { ...r.data, active: false, endedAt: now } });
+
+  const [paies, acomptes, annees] = await Promise.all([get('paies'), get('acomptes'), get('recapitulatifs/annees')]);
+  const recaps: Record<string, unknown> = {};
+  for (const y of arr(annees.body).slice(0, 3)) { const k = typeof y === 'object' ? (y.Id ?? y.Annee ?? y.Valeur) : y; if (k != null) recaps[String(k)] = { libelle: typeof y === 'object' ? (y.Libelle ?? String(k)) : String(k), data: (await get(`recapitulatifs/${k}`)).body }; }
+  const prevPay = (await getItem('completude-pay')) ?? {};
+  const pay = { paies: paies.body, acomptes: acomptes.body, annees: annees.body, recaps, at: now };
+  if (arr(prevPay.paies).length < arr(paies.body).length && prevPay.at) events.push({ title: 'Nouvelle fiche de paie Complétude', body: 'Elle est disponible dans Mon QG › Complétude › Paie.', tag: 'cpl-paie' });
+  if (arr(prevPay.acomptes).length < arr(acomptes.body).length && prevPay.at) events.push({ title: 'Nouvel acompte Complétude', body: 'Détail dans Mon QG › Complétude › Paie.', tag: 'cpl-acompte' });
+  ups.push({ id: 'completude-pay', kind: 'cplpay', data: pay });
+  const { error } = await putItems(ups);
+  if (error) throw new Error(error.message);
+  return { students: affs.length, events };
+}
+
+/** Lit les offres comme l'appli officielle : connexion, adresse, session de recherche, recherche à 50 km. */
+async function fetchOffers(): Promise<Offer[]> {
+  const g = await login();
+  lastGet = g;
+  const get = async (p: string) => { const r = await g(p); if (r.status >= 400) throw new Error(`${p} : ${r.status}`); return r.body; };
   const adresses = await get('intervenant/adresses');
   const a = (adresses || []).find((x: any) => x.AdresseContrat) ?? adresses?.[0];
   if (!a) throw new Error('Aucune adresse dans ton espace intervenant.');
   home = { lat: approx(a.Latitude), lng: approx(a.Longitude) };
   const session = await get('cap/session/init');
   const dLat = 50 / 111, dLng = 50 / (111 * Math.cos(a.Latitude * Math.PI / 180));
-  const r = await fetch(`${API}/cap/search`, {
-    method: 'POST', headers: H,
-    body: JSON.stringify({
-      SessionRecherche: { ...session, IdAdresse: a.Id },
-      MapBox: { IdSessionRecherche: session.Id, NordOuestLatitude: a.Latitude + dLat, NordOuestLongitude: a.Longitude - dLng, SudEstLatitude: a.Latitude - dLat, SudEstLongitude: a.Longitude + dLng },
-    }),
+  const r = await g.post('cap/search', {
+    SessionRecherche: { ...session, IdAdresse: a.Id },
+    MapBox: { IdSessionRecherche: session.Id, NordOuestLatitude: a.Latitude + dLat, NordOuestLongitude: a.Longitude - dLng, SudEstLatitude: a.Latitude - dLat, SudEstLongitude: a.Longitude + dLng },
   });
-  const res = await r.json().catch(() => null);
-  if (!r.ok || !res) throw new Error(res?.Message || `Recherche refusée (${r.status})`);
+  const res = r.body && typeof r.body === 'object' ? r.body : null;
+  if (r.status >= 400 || !res) throw new Error(res?.Message || `Recherche refusée (${r.status})`);
   return res.Demandes ?? [];
 }
 
@@ -72,11 +158,11 @@ const pick = (o: Offer) => ({
 });
 const label = (o: ReturnType<typeof pick>) => `${o.matiere} · ${o.niveau} à ${o.ville} (${String(o.distanceKm).replace('.', ',')} km)`;
 
-async function notify(title: string, body: string, tag: string) {
+async function notify(title: string, body: string, tag: string, url = './#offres') {
   const { data: subs } = await sb.from('push_subscriptions').select('*').eq('user_id', OWNER);
   for (const s of subs ?? []) {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url: './#offres', tag }), { TTL: 3600, urgency: 'high' });
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url, tag }), { TTL: 3600, urgency: 'high' });
     } catch (e) {
       const c = (e as { statusCode?: number }).statusCode;
       if (c === 404 || c === 410) await sb.from('push_subscriptions').delete().eq('id', s.id);
@@ -101,6 +187,12 @@ Deno.serve(async (req) => {
     if (!prefs.enabled) return json({ skipped: 'désactivé' });
     const h = parisHour();
     if (h < 7 || h >= 22) return json({ skipped: 'hors horaires' });
+  }
+  // Analyse ponctuelle demandée (élément « completude-probe » avec pending: true).
+  const pr = await getItem('completude-probe');
+  if (pr?.pending || body.probe) {
+    try { await putItems([{ id: 'completude-probe', kind: 'cplprobe', data: { pending: false, at: new Date().toISOString(), result: await probe() } }]); }
+    catch (e) { await putItems([{ id: 'completude-probe', kind: 'cplprobe', data: { pending: false, at: new Date().toISOString(), error: (e as Error).message } }]); }
   }
   const status = (await getItem('completude-status')) ?? {};
   // Après un refus de connexion, on attend 6 h pour ne pas bloquer le compte (sauf vérification manuelle).
@@ -149,6 +241,10 @@ Deno.serve(async (req) => {
     if (fresh.length <= 4) for (const p of fresh) await notify('Nouvelle offre Complétude', `${label(p)} · ${p.frequence}, ${p.duree} · ${p.prix.split(' soit')[0]}`, `cpl-${p.idDemande}`);
     else await notify(`${fresh.length} nouvelles offres Complétude`, fresh.slice(0, 3).map(label).join(' · ') + '…', 'cpl-batch');
   }
-  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length, home });
-  return json({ offers: raw.length, new: fresh.length, firstRun });
+  // Élèves, heures et paie (même connexion).
+  let acct: { students: number; events: { title: string; body: string; tag: string }[] } | null = null, acctError: string | null = null;
+  try { if (lastGet) acct = await syncAccount(lastGet); } catch (e) { acctError = (e as Error).message; }
+  if (acct && settings.notif?.offers !== false) for (const ev of acct.events.slice(0, 4)) await notify(ev.title, ev.body, ev.tag, './#offres/eleves');
+  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length, home, students: acct?.students ?? null, accountAt: acct ? now : (status.accountAt ?? null), accountError: acctError });
+  return json({ offers: raw.length, new: fresh.length, firstRun, students: acct?.students ?? null, accountError: acctError });
 });
