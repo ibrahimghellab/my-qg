@@ -10,6 +10,16 @@ import { currentKg } from './health.js';
 const TABS = [['salle', 'Séances'], ['salle/historique', 'Historique']];
 const GOAL_ID = 'goal-salle';
 const REST = 90; // secondes de repos par défaut
+/** Repos conseillé selon l'exercice : polyarticulaire lourd 2 min 30, intermédiaire 2 min, isolation 1 min 15, mollets/abdos 1 min. */
+export function restFor(name = '') {
+  const t = name.toLowerCase();
+  if (/(développé|developpe|couché|squat|soulevé|leg press|traction|tirage|rowing|hip thrust|dips)/.test(t)) return 150;
+  if (/(shoulder|militaire|presse|press|fente|ischio|hamstring|leg curl)/.test(t)) return 120;
+  if (/(mollet|crunch|abdo|gainage|planche)/.test(t)) return 60;
+  return 75;
+}
+const restOf = ex => +ex.rest || restFor(ex.name);
+const fmtRest = sec => `${Math.floor(sec / 60)} min${sec % 60 ? ' ' + String(sec % 60).padStart(2, '0') : ''}`;
 const n2 = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : null; };
 const fmtKg = v => v == null || v === '' ? '' : `${num(v, 2)}`;
 
@@ -66,7 +76,7 @@ function renderHome() {
     const last = sessions().find(s => s.progId === p.id);
     return `<section class="panel gym-prog"><div class="panel-h"><h3>${esc(p.title)}</h3><button class="link" data-action="gym-prog-edit" data-id="${esc(p.id)}">Modifier</button></div>
       <p class="row-meta"><span>${plural((p.exercises || []).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span></p>
-      <ul class="list">${(p.exercises || []).map(ex => { const a = advice(ex); return `<li class="row"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
+      <ul class="list">${(p.exercises || []).map(ex => { const a = advice(ex); return `<li class="row"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
       <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(p.id)}"${live ? ' disabled' : ''}>${icon('flame', 16)}Commencer</button><button class="btn ghost sm" data-action="gym-ex-add" data-p="${esc(p.id)}">Ajouter un exercice</button></div></section>`;
   }).join('');
   h += `<div class="acts"><button class="btn ghost" data-action="gym-prog-add">Nouveau programme</button></div>`;
@@ -80,12 +90,12 @@ function renderLive() {
   const mins = Math.max(1, Math.round((Date.now() - s.startedAt) / 60000));
   const prog = S.get(s.progId);
   let h = `<section class="panel"><div class="panel-h"><h3>${esc(s.title)}</h3><span class="n" id="gymClock">${mins} min</span></div>
-    <p class="muted">Remplis chaque série puis coche-la : un minuteur de repos de ${REST / 60 | 0} min 30 se lance.</p></section>`;
+    <p class="muted">Remplis chaque série puis coche-la : le minuteur de repos se lance, avec une durée adaptée à chaque exercice.</p></section>`;
   h += (s.ex || []).map((e, ei) => {
     const ex = (prog?.exercises || []).find(x => x.id === e.exId) || e;
     const a = advice(ex), ll = lastLine(ex);
     return `<section class="panel gym-ex"><div class="panel-h"><h3>${esc(e.name)}</h3><span class="n mono">${esc(String(e.target || ''))}</span></div>
-      ${ex.note ? `<p class="hint">${esc(ex.note)}</p>` : ''}${ll ? `<p class="hint">${esc(ll)}</p>` : ''}${a ? `<p class="hint good-txt">${esc(a)}</p>` : ''}
+      <p class="hint">Repos : ${fmtRest(restOf(ex))}</p>${ex.note ? `<p class="hint">${esc(ex.note)}</p>` : ''}${ll ? `<p class="hint">${esc(ll)}</p>` : ''}${a ? `<p class="hint good-txt">${esc(a)}</p>` : ''}
       <div class="sets">${(e.sets || []).map((t, si) => `<div class="set${t.ok ? ' ok' : ''}"><span class="set-n">${si + 1}</span>
         <label><input inputmode="numeric" data-change="gym-set" data-e="${ei}" data-s="${si}" data-f="r" value="${esc(t.r ?? '')}" aria-label="Répétitions"><small>reps</small></label>
         <label><input inputmode="decimal" data-change="gym-set" data-e="${ei}" data-s="${si}" data-f="w" value="${esc(t.w == null ? '' : String(t.w).replace('.', ','))}" aria-label="Charge"><small>${e.assist ? 'kg assist.' : e.perSide ? 'kg/côté' : 'kg'}</small></label>
@@ -164,7 +174,7 @@ function exForm(p, ex) {
   openForm({
     title: ex ? ex.name : 'Nouvel exercice', submitLabel: ex ? 'Enregistrer' : 'Ajouter',
     intro: ex ? historyOf(ex) : '',
-    values: ex ? { ...ex, weight: ex.weight == null ? '' : String(Math.abs(ex.weight)).replace('.', ',') } : { sets: 3, reps: '10' },
+    values: ex ? { ...ex, rest: ex.rest ? String(ex.rest) : '', weight: ex.weight == null ? '' : String(Math.abs(ex.weight)).replace('.', ',') } : { sets: 3, reps: '10' },
     fields: [
       { k: 'name', label: 'Exercice', required: true, full: true },
       { k: 'sets', label: 'Séries', type: 'number', min: 1, step: '1', default: 3 },
@@ -172,11 +182,12 @@ function exForm(p, ex) {
       { k: 'weight', label: 'Charge (kg)', optional: true, placeholder: 'Ex. 50 ou 12,5' },
       { k: 'perSide', label: 'Charge par côté (barre, machine à disques)', type: 'checkbox' },
       { k: 'assist', label: 'Assistance (tractions, dips assistés)', type: 'checkbox' },
+      { k: 'rest', label: 'Repos entre les séries', type: 'select', options: [['', 'Automatique selon l’exercice'], ['45', '45 s'], ['60', '1 min'], ['75', '1 min 15'], ['90', '1 min 30'], ['120', '2 min'], ['150', '2 min 30'], ['180', '3 min'], ['240', '4 min']], full: true },
       { k: 'note', label: 'Note / technique', type: 'textarea', optional: true, full: true },
     ],
     onDelete: ex ? async () => { await S.save({ ...p, exercises: p.exercises.filter(x => x.id !== ex.id) }); toast('Exercice retiré'); } : null,
     onSubmit: async v => {
-      const it = { ...(ex || { id: S.newId() }), name: v.name.trim(), sets: Math.max(1, Math.round(+v.sets || 3)), reps: String(v.reps || '10').trim(), weight: n2(v.weight) == null ? null : (v.assist ? -Math.abs(n2(v.weight)) : n2(v.weight)), perSide: !!v.perSide, assist: !!v.assist, note: (v.note || '').trim() };
+      const it = { ...(ex || { id: S.newId() }), name: v.name.trim(), sets: Math.max(1, Math.round(+v.sets || 3)), reps: String(v.reps || '10').trim(), weight: n2(v.weight) == null ? null : (v.assist ? -Math.abs(n2(v.weight)) : n2(v.weight)), perSide: !!v.perSide, assist: !!v.assist, rest: +v.rest || null, note: (v.note || '').trim() };
       await S.save({ ...p, exercises: ex ? p.exercises.map(x => x.id === ex.id ? it : x) : [...(p.exercises || []), it] });
       toast(ex ? 'Exercice mis à jour' : 'Exercice ajouté');
     },
@@ -208,7 +219,7 @@ register({
     const s = liveSession(); if (!s) return;
     const t = s.ex[+el.dataset.e]?.sets[+el.dataset.s]; if (!t) return;
     t.ok = !t.ok; await saveLive(s); haptic();
-    if (t.ok) { restEnd = Date.now() + REST * 1000; setTimeout(showRest, 50); }
+    if (t.ok) { const e = s.ex[+el.dataset.e], ex = (S.get(s.progId)?.exercises || []).find(x => x.id === e.exId) || e; restEnd = Date.now() + restOf(ex) * 1000; setTimeout(showRest, 50); }
   },
   'gym-rest-stop': () => { restEnd = 0; clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; },
   'gym-set-add': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e) return; const l = e.sets[e.sets.length - 1] || {}; e.sets.push({ r: l.r ?? 10, w: l.w ?? null, ok: false }); await saveLive(s); },
