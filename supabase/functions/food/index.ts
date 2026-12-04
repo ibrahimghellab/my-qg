@@ -14,7 +14,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 // Modèles essayés dans l'ordre (les noms changent avec le temps ; GEMINI_MODEL permet d'imposer le sien).
-const MODELS = [Deno.env.get('GEMINI_MODEL'), 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'].filter(Boolean) as string[];
+const MODELS = [...new Set([Deno.env.get('GEMINI_MODEL'), 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].filter(Boolean) as string[])];
 
 const PROMPT = `Tu es un nutritionniste. Estime les calories et les macronutriments du repas (photo et/ou description de l'utilisateur).
 - Identifie chaque aliment visible séparément (plat principal, accompagnement, sauce, boisson, pain…).
@@ -78,8 +78,11 @@ const PARSE_SCHEMA = {
 
 /** Appelle Gemini (avec repli sur d'autres modèles) et renvoie le JSON produit, ou une réponse d'erreur prête à renvoyer. */
 async function gemini(system: string, schema: unknown, parts: unknown[], temperature = 0.2): Promise<{ out?: any; model?: string; err?: Response }> {
-  let last = '';
-  for (const model of MODELS) {
+  let last = '', limited = false;
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+  // Gemini renvoie souvent 503 (« surchargé ») quelques secondes : on réessaie, puis on passe au modèle suivant.
+  for (const [i, model] of [...MODELS.map(m => [0, m]), ...MODELS.slice(0, 2).map(m => [1, m])] as [number, string][]) {
+    if (i) await sleep(1500);
     const r = await fetch(`${API}/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': Deno.env.get('GEMINI_API_KEY')! },
@@ -88,7 +91,7 @@ async function gemini(system: string, schema: unknown, parts: unknown[], tempera
     const res = await r.json().catch(() => null);
     const status = r.status;
     if (status === 404) { last = `modèle ${model} indisponible`; continue; }
-    if (status === 429) return { err: json({ error: 'Limite gratuite de Gemini atteinte pour le moment. Réessaie dans une minute (ou demain si la limite du jour est dépassée).' }, 429) };
+    if (status === 429) { limited = true; last = 'limite atteinte'; continue; } // chaque modèle a son propre quota gratuit
     if (status === 400 && /API key/i.test(JSON.stringify(res))) return { err: json({ error: 'La clé GEMINI_API_KEY est refusée par Google. Vérifie-la sur aistudio.google.com.' }, 400) };
     if (status >= 500) { last = `Gemini indisponible (${status})`; continue; }
     if (status !== 200) return { err: json({ error: res?.error?.message || `Gemini : erreur ${status}` }, 502) };
@@ -97,7 +100,8 @@ async function gemini(system: string, schema: unknown, parts: unknown[], tempera
     if (!raw) return { err: json({ error: cand?.finishReason === 'SAFETY' ? 'Gemini a refusé de répondre.' : 'Réponse vide de Gemini, réessaie.' }, 502) };
     try { return { out: JSON.parse(raw), model }; } catch { return { err: json({ error: 'Réponse illisible de Gemini, réessaie.' }, 502) }; }
   }
-  return { err: json({ error: `Gemini ne répond pas (${last}). Réessaie plus tard.` }, 502) };
+  if (limited) return { err: json({ error: 'Limite gratuite de Gemini atteinte pour le moment. Réessaie dans une minute (ou demain si la limite du jour est dépassée).' }, 429) };
+  return { err: json({ error: `Gemini est surchargé en ce moment (${last}). Réessaie dans quelques minutes.` }, 502) };
 }
 
 const n = (x: unknown) => Math.max(0, Math.round(Number(x) || 0));
