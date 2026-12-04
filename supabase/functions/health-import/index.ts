@@ -47,6 +47,6 @@ Deno.serve(async req => {
   }
   const { error } = await sb.from('items').upsert(rows, { onConflict: 'user_id,id' });
   if (error) return json({ error: error.message }, 500);
-  await sb.from('items').upsert([{ user_id: OWNER, id: 'health-link', kind: 'healthlink', data: { ...link.data, lastAt: new Date().toISOString() }, deleted: false }], { onConflict: 'user_id,id' });
+  await sb.from('items').upsert([{ user_id: OWNER, id: 'health-link', kind: 'healthlink', data: { ...link.data, lastAt: new Date().toISOString(), lastRaw: Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'token').map(([k, v]) => [k, { type: Array.isArray(v) ? 'array' : typeof v, value: JSON.stringify(v).slice(0, 400) }])) }, deleted: false }], { onConflict: 'user_id,id' });
   return json({ ok: true, date, saved: merged });
 });
