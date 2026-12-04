@@ -136,6 +136,7 @@ export const KINDS = {
       { k: 'date', label: 'Date', type: 'date', required: true },
       { k: 'time', label: 'Heure', type: 'time', optional: true },
       { k: 'place', label: 'Lieu', optional: true, full: true },
+      { k: 'big', label: 'Gros examen (partiel, tout le semestre) : réviser dès 2 semaines avant', type: 'checkbox', full: true },
       { k: 'notes', label: 'Chapitres à réviser', type: 'textarea', full: true, optional: true },
     ],
   },

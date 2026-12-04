@@ -1,6 +1,6 @@
 import * as S from '../store.js';
 import { esc, icon, today, fmtShort, fmtDM, fmtLong, fmtMonth, DAYS_S, WEEK_ORDER, num, plural, toast, ls, mondayOf, COURSE_COLOR } from '../util.js';
-import { addDays, addMonths, diffDays, slotsOn } from '../schedule.js';
+import { addDays, addMonths, diffDays, slotsOn, dow } from '../schedule.js';
 import { taskRow, sortTasks, emptyBox, newBtn, jLabel, exChip } from './common.js';
 import { courseSessions, courseOfEvent, sessionsByKey } from '../courses-sync.js';
 import { eventOccursOn } from '../schedule.js';
@@ -170,7 +170,7 @@ const revKey = x => x.key;
 const plannedFor = key => S.all('task').some(t => t.examKey === key);
 /** Examens à venir + évaluations repérées dans le calendrier (60 jours). */
 function upcomingTargets() {
-  const td = today(), out = S.all('exam').filter(e => e.date > td).map(e => ({ key: e.id, title: e.title, date: e.date, courseId: e.courseId, notes: e.notes }));
+  const td = today(), out = S.all('exam').filter(e => e.date > td).map(e => ({ key: e.id, title: e.title, date: e.date, courseId: e.courseId, notes: e.notes, big: !!e.big }));
   for (let i = 1; i <= 60; i++) {
     const d = addDays(td, i);
     S.all('event').filter(e => isEvaluation(e) && eventOccursOn(e, d)).forEach(e => {
@@ -181,12 +181,19 @@ function upcomingTargets() {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 function evalTarget(evId, d) { return upcomingTargets().find(x => x.key === `${evId}@${d}`) || null; }
-/** Séances (tâches) à créer : J-14, J-10, J-7, J-4, J-2, J-1 selon le temps restant, au plus 2 révisions par jour, dans une heure libre. */
+/** Séances (tâches) à créer : départ une semaine avant (2 semaines pour un gros examen), J-7, J-4, J-2, J-1 ;
+ *  une séance longue le week-end avant l'examen s'il tombe dans cette période ; dès aujourd'hui si l'examen est proche.
+ *  Au plus 2 révisions par jour, dans une heure libre. */
 function planRevisions(x, already = []) {
   const td = today(), n = diffDays(td, x.date);
-  const offs = (n >= 14 ? [14, 10, 7, 4, 2, 1] : n >= 7 ? [7, 4, 2, 1] : [4, 2, 1]).filter(o => o <= n && o >= 1);
-  // Commencer dès aujourd'hui quand l'examen est proche (sinon la 1re séance tombait à J-4).
-  if (n >= 2 && n < 14 && !offs.includes(n)) offs.unshift(n);
+  let offs = (x.big ? [14, 10, 7, 4, 2, 1] : [7, 4, 2, 1]).filter(o => o <= n && o >= 1);
+  const start = x.big ? 14 : 7;
+  if (n >= 2 && n < start && !offs.includes(n)) offs.unshift(n);
+  // Week-end avant l'examen (dimanche de préférence, sinon samedi), entre J-7 et J-2 : séance longue.
+  let wOff = null;
+  for (let o = 2; o <= Math.min(7, n); o++) { const w = dow(addDays(x.date, -o)); if (w === 0 || w === 6) { wOff = o; break; } }
+  if (wOff) offs = [...offs.filter(o => Math.abs(o - wOff) > 1 || o === 1 && wOff !== 1), wOff].filter((o, k, a) => a.indexOf(o) === k);
+  offs.sort((a, b) => b - a);
   const out = [];
   offs.forEach((o, i) => {
     let d = addDays(x.date, -o);
@@ -194,8 +201,8 @@ function planRevisions(x, already = []) {
     const load = dd => [...S.all('task'), ...pending].filter(t => t.due === dd && t.examKey && !t.done).length;
     while (d >= td && (load(d) >= 2 || !freeSlot(d, pending))) d = addDays(d, -1);
     if (d < td || out.some(p => p.due === d)) return;
-    const last = i === offs.length - 1;
-    out.push({ kind: 'task', title: `Réviser : ${x.title}${last ? ' (dernière relecture)' : ''}`, due: d, time: freeSlot(d, pending), priority: last ? 'haute' : 'normale', category: 'Études', courseId: x.courseId || null, examKey: revKey(x), notes: x.notes || null, done: false });
+    const last = i === offs.length - 1, long = o === wOff;
+    out.push({ kind: 'task', title: `Réviser : ${x.title}${long ? ' (séance longue : tout le cours + annales)' : last ? ' (dernière relecture)' : ''}`, due: d, time: freeSlot(d, pending), priority: last || long ? 'haute' : 'normale', category: 'Études', courseId: x.courseId || null, examKey: revKey(x), notes: x.notes || null, done: false });
   });
   return out;
 }
@@ -358,11 +365,11 @@ register({
     } else { rev.i++; rev.show = false; }
   },
   'plan-revisions': async el => {
-    const x = el.dataset.id ? S.get(el.dataset.id) : evalTarget(el.dataset.ev, el.dataset.date);
+    const x = el.dataset.id ? upcomingTargets().find(t => t.key === el.dataset.id) : evalTarget(el.dataset.ev, el.dataset.date);
     if (!x) return;
     const plan = planRevisions(x);
     if (!plan.length) { toast('L’examen est trop proche pour planifier des séances.'); return; }
-    const ok = await confirmSheet('Planifier les révisions', `Je crée ${plural(plan.length, 'séance')} d'une heure, placées dans tes créneaux libres : ${plan.map(p => `${fmtShort(p.due)} à ${p.time}`).join(', ')}. Tu es prévenu à l'heure de chaque séance.`, 'Créer les séances', false);
+    const ok = await confirmSheet('Planifier les révisions', `Je crée ${plural(plan.length, 'séance')} d'une heure, placées dans tes créneaux libres : ${plan.map(p => `${fmtShort(p.due)} à ${p.time}${/séance longue/.test(p.title) ? ' (séance longue, 2-3 h)' : ''}`).join(', ')}. Tu es prévenu à l'heure de chaque séance.`, 'Créer les séances', false);
     if (!ok) return;
     await S.saveMany(plan);
     toast(`${plural(plan.length, 'séance')} ajoutée${plan.length > 1 ? 's' : ''}`);
