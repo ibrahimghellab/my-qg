@@ -54,7 +54,7 @@ function render() {
   if (rendering) { pending = true; return; }
   rendering = true;
   requestAnimationFrame(() => {
-    try { doRender(); } catch (e) { console.error(e); $('#view').innerHTML = `<div class="welcome"><h3>Oups, un problème d’affichage</h3><p>${esc(e.message)}</p><div class="acts"><a class="btn" href="#aujourdhui">Revenir à l'accueil</a></div></div>`; }
+    try { doRender(); if (swipeAnim) { const z = $('#view [data-swipe]'); z?.classList.add(swipeAnim); swipeAnim = null; } } catch (e) { console.error(e); $('#view').innerHTML = `<div class="welcome"><h3>Oups, un problème d’affichage</h3><p>${esc(e.message)}</p><div class="acts"><a class="btn" href="#aujourdhui">Revenir à l'accueil</a></div></div>`; }
     rendering = false;
     if (pending) { pending = false; render(); }
   });
@@ -137,6 +137,29 @@ document.addEventListener('click', async e => {
   try { await fn(el, e); } catch (err) { console.error(err); toast('Action impossible : ' + (err.message || err)); }
   render();
 });
+/* Glisser pour tourner les pages (calendrier, emploi du temps) :
+   gauche/droite partout dans la zone, haut/bas sur la grille (remonter = avant, descendre = après). */
+let swipe = null, swipeAnim = null;
+document.addEventListener('touchstart', e => {
+  const z = e.target.closest('[data-swipe]');
+  if (!z || e.touches.length > 1 || e.target.closest('input, textarea, select')) { swipe = null; return; }
+  const t = e.touches[0]; swipe = { x: t.clientX, y: t.clientY, at: Date.now(), v: !!e.target.closest('[data-swipe-v]'), z };
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  const s = swipe; swipe = null;
+  if (!s || Date.now() - s.at > 900) return;
+  const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+  let d = 0, axis = 'x';
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) d = dx < 0 ? 1 : -1;
+  else if (s.v && Math.abs(dy) > 40 && Math.abs(dy) > 1.5 * Math.abs(dx)) { d = dy < 0 ? 1 : -1; axis = 'y'; }
+  if (!d) return;
+  const btn = s.z.querySelector(`[data-action="${s.z.dataset.swipe}"][data-d="${d}"]`);
+  if (!btn) return;
+  swipeAnim = `swipe-${axis}${d > 0 ? 'n' : 'p'}`;
+  navigator.vibrate?.(8);
+  btn.click();
+}, { passive: true });
+
 document.addEventListener('change', async e => {
   const k = e.target.dataset && e.target.dataset.change;
   if (k && actions[k]) { await actions[k](e.target, e); render(); }

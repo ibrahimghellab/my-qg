@@ -62,20 +62,21 @@ function ttDay(date) {
 const dots = date => [...new Set(ttEntries(date).map(x => x.color))].slice(0, 3).map(c => `<i style="background:${esc(c)}"></i>`).join('');
 function ttView(td) {
   const nav = (label, unit) => `<div class="weeknav"><button class="iconbtn sm" data-action="tt-shift" data-d="-1" aria-label="${unit} précédent${unit === 'Semaine' ? 'e' : ''}">${icon('chev-l', 18)}</button><span class="cap">${esc(label)}</span><button class="iconbtn sm" data-action="tt-shift" data-d="1" aria-label="${unit} suivant${unit === 'Semaine' ? 'e' : ''}">${icon('chev-r', 18)}</button>${ttSel !== td ? '<button class="link" data-action="tt-today">Aujourd\'hui</button>' : ''}</div>`;
-  if (tt.mode === 'jour') return nav(fmtShort(ttSel), 'Jour') + ttDay(ttSel);
+  const wrap = h => `<div data-swipe="tt-shift">${h}</div>`;
+  if (tt.mode === 'jour') return wrap(nav(fmtShort(ttSel), 'Jour') + ttDay(ttSel));
   if (tt.mode === 'mois') {
     const m = ttSel.slice(0, 7), start = mondayOf(m + '-01');
     const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i));
     const weeks = cells[35].slice(0, 7) === m ? 6 : 5;
     const grid = cells.slice(0, weeks * 7).map(d => `<button class="cday${d.slice(0, 7) !== m ? ' out' : ''}${d === td ? ' today' : ''}${d === ttSel ? ' sel' : ''}" data-action="tt-sel" data-date="${d}" aria-pressed="${d === ttSel}" aria-label="${esc(fmtLong(d))}"><span class="cnum">${+d.slice(8)}</span><span class="cdots">${dots(d)}</span></button>`).join('');
-    return nav(fmtMonth(m), 'Mois') + `<div class="cal"><div class="cal-dow">${WEEK_ORDER.map(d => `<span>${DAYS_S[d]}</span>`).join('')}</div><div class="cal-grid">${grid}</div></div>` + ttDay(ttSel);
+    return wrap(nav(fmtMonth(m), 'Mois') + `<div class="cal" data-swipe-v><div class="cal-dow">${WEEK_ORDER.map(d => `<span>${DAYS_S[d]}</span>`).join('')}</div><div class="cal-grid">${grid}</div></div>` + ttDay(ttSel));
   }
   const monday = mondayOf(ttSel);
   const strip = WEEK_ORDER.map((d, i) => {
     const date = addDays(monday, i), n = ttEntries(date).length;
     return `<button class="dchip${date === ttSel ? ' sel' : ''}${date === td ? ' today' : ''}" data-action="tt-sel" data-date="${date}" aria-pressed="${date === ttSel}" aria-label="${esc(fmtLong(date))}, ${n} cours"><small>${DAYS_S[d]}</small><b>${+date.slice(8)}</b><span class="cdots">${dots(date)}</span></button>`;
   }).join('');
-  return nav(`Semaine du ${fmtDM(monday)}`, 'Semaine') + `<div class="daystrip">${strip}</div>` + ttDay(ttSel);
+  return wrap(nav(`Semaine du ${fmtDM(monday)}`, 'Semaine') + `<div class="daystrip" data-swipe-v>${strip}</div>` + ttDay(ttSel));
 }
 
 function renderTimetable() {

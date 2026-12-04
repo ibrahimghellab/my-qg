@@ -539,3 +539,13 @@ a.banner { text-decoration: none; color: var(--ink); }
 .gym-rest { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); }
 .gym-rest b { font-size: 22px; flex: 1; }
 .gym-rest .btn { background: transparent; color: var(--bg); border: 1px solid currentColor; }
+
+/* Glisser pour tourner les pages */
+[data-swipe-v] { touch-action: none; }
+.swipe-xn { animation: swXn .22s ease-out; } .swipe-xp { animation: swXp .22s ease-out; }
+.swipe-yn { animation: swYn .22s ease-out; } .swipe-yp { animation: swYp .22s ease-out; }
+@keyframes swXn { from { transform: translateX(36px); opacity: .35; } }
+@keyframes swXp { from { transform: translateX(-36px); opacity: .35; } }
+@keyframes swYn { from { transform: translateY(28px); opacity: .35; } }
+@keyframes swYp { from { transform: translateY(-28px); opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .swipe-xn, .swipe-xp, .swipe-yn, .swipe-yp { animation: none; } }

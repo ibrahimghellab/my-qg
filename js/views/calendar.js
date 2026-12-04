@@ -59,7 +59,7 @@ function renderMonth() {
   return `<div class="calhead"><button class="iconbtn sm" data-action="cal-month" data-d="-1" aria-label="Mois précédent">${icon('chev-l', 18)}</button>
       <h2 class="cap">${esc(fmtMonth(month))}</h2><button class="iconbtn sm" data-action="cal-month" data-d="1" aria-label="Mois suivant">${icon('chev-r', 18)}</button>
       ${month !== td.slice(0, 7) || sel !== td ? `<button class="link" data-action="cal-today">Aujourd'hui</button>` : ''}</div>
-    <div class="cal"><div class="cal-dow">${WEEK_ORDER.map(d => `<span>${DAYS_S[d]}</span>`).join('')}</div><div class="cal-grid">${grid}</div></div>
+    <div class="cal" data-swipe-v><div class="cal-dow">${WEEK_ORDER.map(d => `<span>${DAYS_S[d]}</span>`).join('')}</div><div class="cal-grid">${grid}</div></div>
     <section class="panel"><div class="panel-h"><h3 class="cap">${esc(fmtLong(sel))}</h3><button class="link" data-action="new" data-kind="event" data-preset="${esc(JSON.stringify({ date: sel }))}">Ajouter</button></div>
       ${list || `<p class="empty">Rien de prévu ce jour-là.</p>`}</section>`;
 }
@@ -84,7 +84,7 @@ export function renderCalendar() {
       <button data-action="cal-mode" data-m="agenda" aria-pressed="${st.mode === 'agenda'}">Agenda</button></div>
       <a class="btn ghost sm" href="#calendriers">${icon('calendar', 16)}Mes calendriers${S.all('calsub').length + S.all('calimport').length ? ` (${S.all('calsub').length + S.all('calimport').length})` : ''}</a></div>
     ${empty ? `<div class="banner">${icon('calendar', 20)}<div><b>Ajoute tes rendez-vous ici.</b><span>Médecin, sorties, cours ponctuels… avec une notification avant, et une répétition si besoin. Tu peux aussi ajouter tes calendriers existants (Google, iPhone, Outlook, emploi du temps) dans « Mes calendriers ».</span></div></div>` : ''}
-    ${st.mode === 'agenda' ? renderAgenda() : renderMonth()}`;
+    ${st.mode === 'agenda' ? renderAgenda() : `<div data-swipe="cal-month">${renderMonth()}</div>`}`;
 }
 
 register({
