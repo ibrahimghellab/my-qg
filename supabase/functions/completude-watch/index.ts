@@ -1,5 +1,5 @@
 // Surveillance des offres de cours Complétude (espace intervenant), avec l'accord explicite du titulaire du compte.
-// Appelée toutes les 5 min par pg_cron (active de 7 h à 22 h, heure de Paris), ou à la demande depuis l'appli.
+// Appelée toutes les 5 min par pg_cron (active de 8 h à 20 h, heure de Paris), ou à la demande depuis l'appli.
 // Se connecte avec COMPLETUDE_LOGIN / COMPLETUDE_PASSWORD (secrets Supabase), lit « Mes offres de cours »
 // comme le fait l'appli officielle, enregistre les offres dans Mon QG et envoie une notification par nouvelle offre.
 // Synchronise aussi les élèves (affectations), les heures déclarées / réglées, les paies, acomptes et récapitulatifs.
@@ -186,7 +186,7 @@ Deno.serve(async (req) => {
   if (!manual && !body.force) {
     if (!prefs.enabled) return json({ skipped: 'désactivé' });
     const h = parisHour();
-    if (h < 7 || h >= 22) return json({ skipped: 'hors horaires' });
+    if (h < 8 || h >= 20) return json({ skipped: 'hors horaires' });
   }
   // Analyse ponctuelle demandée (élément « completude-probe » avec pending: true).
   const pr = await getItem('completude-probe');

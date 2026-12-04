@@ -24,7 +24,7 @@ select cron.schedule(
 -- Pour vérifier : select * from cron.job_run_details order by start_time desc limit 5;
 
 -- Complétude (fonction completude-watch) : offres, élèves, heures et paie, toutes les 5 min.
--- La fonction ne fait rien entre 22 h et 7 h (heure de Paris). Même secret que ci-dessus.
+-- La fonction ne fait rien entre 20 h et 8 h (heure de Paris). Même secret que ci-dessus.
 select cron.unschedule('completude-offres') where exists (select 1 from cron.job where jobname = 'completude-offres');
 select cron.schedule('completude-offres', '*/5 * * * *', $$
   select net.http_post(

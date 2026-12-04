@@ -43,7 +43,7 @@ Recommence pour une deuxième fonction, `ical-proxy`, avec le fichier [`supabase
 
 ### Surveillance des offres Complétude (facultatif)
 
-La fonction [`completude-watch`](supabase/functions/completude-watch/index.ts) se connecte à l'espace intervenant Complétude (avec l'accord du titulaire du compte), relève « Mes offres de cours » toutes les 15 minutes de 7 h à 22 h et envoie une notification pour chaque nouvelle offre. Secrets nécessaires : `COMPLETUDE_LOGIN`, `COMPLETUDE_PASSWORD` (saisis par l'utilisateur dans Supabase, jamais dans le code) et `QG_OWNER_ID` (identifiant du compte Mon QG). La planification est dans `supabase/cron.sql`. Les offres contiennent des informations sur des familles : elles restent privées dans le compte.
+La fonction [`completude-watch`](supabase/functions/completude-watch/index.ts) se connecte à l'espace intervenant Complétude (avec l'accord du titulaire du compte), relève « Mes offres de cours » toutes les 5 minutes de 8 h à 20 h et envoie une notification pour chaque nouvelle offre. Secrets nécessaires : `COMPLETUDE_LOGIN`, `COMPLETUDE_PASSWORD` (saisis par l'utilisateur dans Supabase, jamais dans le code) et `QG_OWNER_ID` (identifiant du compte Mon QG). La planification est dans `supabase/cron.sql`. Les offres contiennent des informations sur des familles : elles restent privées dans le compte.
 
 ### Connexion bancaire (facultatif)
 
