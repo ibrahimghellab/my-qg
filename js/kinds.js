@@ -3,6 +3,7 @@ import * as S from './store.js';
 import { openForm } from './ui.js';
 import { today, toast, COLORS, fmtShort, COURSE_COLOR } from './util.js';
 import { normRule, SPORTS, INTENS } from './schedule.js';
+import { qaThemes } from './views/questions.js';
 
 export const CATS = ['Perso', 'Administratif', 'Études', 'Santé', 'Maison', 'Finances', 'Travail'];
 export const EV_TYPES = { rdv: ['Rendez-vous', '#3348D8'], cours: ['Cours', '#178A5A'], sante: ['Santé', '#C2373B'], travail: ['Travail', '#C27A12'], perso: ['Perso', '#8A3FC4'], sport: ['Sport', '#0E8A7E'], autre: ['Autre', '#5B6478'] };
@@ -212,6 +213,17 @@ export const KINDS = {
     map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, internalManual: item.internalManual || (!!v.internal !== !!item.internal) }),
     unmap: it => ({ ...it, categoryIn: it.type === 'in' ? it.category : null }),
   },
+  qa: {
+    label: 'question', fem: true,
+    fields: () => [
+      { k: 'question', label: 'Question', type: 'textarea', rows: 2, required: true, full: true, placeholder: 'Ex. Peut-on rattraper la prière du witr le matin ?' },
+      { k: 'answer', label: 'Réponse', type: 'textarea', rows: 8, full: true, optional: true, hint: 'Laisse vide pour la garder « à chercher ».' },
+      { k: 'theme', label: 'Thème', list: () => qaThemes(), optional: true },
+      { k: 'source', label: 'Source', optional: true, placeholder: 'Savant, livre, site…' },
+      { k: 'url', label: 'Lien', optional: true, full: true, placeholder: 'https://…' },
+    ],
+    map: (v, item) => ({ ...v, updatedAt: Date.now(), date: item.date || new Date().toISOString().slice(0, 10) }),
+  },
   list: {
     label: 'liste', fem: true,
     fields: () => [{ k: 'title', label: 'Nom de la liste', required: true, full: true, placeholder: 'Ex. Courses, Idées de cadeaux, À lire' }],
@@ -224,7 +236,7 @@ const TITLES = {
   grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouvel examen', "Modifier l'examen"], card: ['Nouvelle fiche', 'Modifier la fiche'],
   note: ['Nouvelle note de cours', 'Modifier la note de cours'], habit: ['Nouvelle habitude', "Modifier l'habitude"], routine: ['Nouvelle routine', 'Modifier la routine'],
   deadline: ['Nouvelle échéance', "Modifier l'échéance"], subscription: ['Nouvel abonnement', "Modifier l'abonnement"], expense: ['Nouvelle opération', "Modifier l'opération"],
-  goal: ['Nouvel objectif', "Modifier l'objectif"], list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],
+  qa: ['Nouvelle question', 'Modifier la question'], goal: ['Nouvel objectif', "Modifier l'objectif"], list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],
 };
 
 /** Ouvre le formulaire de création / modification d'un élément. */

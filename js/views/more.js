@@ -25,6 +25,7 @@ export function renderMore() {
     ${S.get('completude-status') || nOff ? item('offres', 'search', `Complétude${nNew ? ` <span class="pill warn">${nNew} nouvelle${nNew > 1 ? 's' : ''}</span>` : ''}`, [nOff ? plural(nOff, 'offre') : 'aucune offre', S.all('cplstudent').filter(x => x.active !== false).length ? plural(S.all('cplstudent').filter(x => x.active !== false).length, 'élève') : ''].filter(Boolean).join(' · ')) : ''}
     ${item('sante', 'flame', 'Santé et calories', hd.meals.length || ht ? `${Math.round(hd.kcal)} kcal aujourd'hui${ht ? ` sur ${ht.target + hd.sport}` : ''}` : 'Repas en photo, médicaments, sport, poids')}
     ${item('salle', 'flame', 'Salle', liveSession() ? 'Séance en cours' : programs().length ? `${weekCount()} / ${+(S.get('goal-salle')?.target) || 3} séances cette semaine` : 'Programmes, séries, charges')}
+    ${item('questions', 'book', 'Questions religieuses', S.all('qa').length ? [plural(S.all('qa').length, 'question'), S.all('qa').filter(q => !q.answer).length ? `${S.all('qa').filter(q => !q.answer).length} à chercher` : ''].filter(Boolean).join(' · ') : 'Tes recherches : question, réponse, source')}
     ${item('papiers', 'file', 'Papiers et échéances', dl ? `${plural(dl, 'échéance')} dans les 30 jours` : 'Impôts, CAF, papiers à renouveler')}
     ${item('abonnements', 'repeat', 'Abonnements', S.all('subscription').length ? `${eur(monthly)} par mois` : 'Ce que tu paies chaque mois')}
     ${item('budget', 'wallet', 'Budget', `${eur(spent)} dépensés en ${fmtMonth(monthKey(td)).split(' ')[0]}`)}

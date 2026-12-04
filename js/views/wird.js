@@ -166,7 +166,7 @@ export function renderWird() {
       <ul class="list">${p.groups.map((x, i) => { const isToday = i === p.todayIdx, isNext = (p.todayIdx + 1) % p.groups.length === i; return `<li class="row${isToday ? '' : ' off'}"><span class="jbadge">${x.key}</span><span class="row-main"><span class="row-title">${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta">${fmtPages(x.pages)}${x.key !== 'A' && x === p.groups[p.groups.length - 1] ? ` · grossit d’une demi-page par jour jusqu’à ${MAX_PAGES}` : ''}${isToday ? " · aujourd'hui" : isNext ? ' · demain' : ''}</span></span></li>`; }).join('')}</ul>
       <p class="hint">Chaque portion apprise entre tout de suite dans ta révision. Quand la dernière partie atteint ${MAX_PAGES} pages (environ un juz'), une nouvelle partie démarre et ta rotation gagne un jour : jamais plus d'un juz' de révision par jour.</p></section>
     <section class="panel"><div class="panel-h"><h3>Prochaines portions, dans l’ordre</h3></div><ul class="list">${UNITS.slice(w.unit, w.unit + 7).map((u, i) => `<li class="row"><span class="jbadge">${i === 0 ? "Suivante" : w.unit + i + 1}</span><span class="row-main"><span class="row-title">${esc(u.label)}</span><span class="row-meta">p. ${u.page}</span></span></li>`).join('')}</ul></section>
-    <div class="toolbar"><button class="btn ghost sm" data-action="wird-settings">Réglages du programme</button></div>
+    <div class="toolbar"><button class="btn ghost sm" data-action="wird-settings">Réglages du programme</button><a class="btn ghost sm" href="#questions">${icon('book', 16)}Questions religieuses</a></div>
     <p class="hint">Pages du Mushaf de Médine (604 pages). Si ton mushaf est différent, fie-toi au nom de la sourate.</p>`;
 }
 
