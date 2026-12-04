@@ -13,7 +13,10 @@ const num = (v: unknown) => {
   if (v == null || v === '') return null;
   // Le Raccourci peut envoyer « 8 432 », « 512,3 kcal » ou une liste de valeurs séparées par des retours à la ligne (on additionne).
   const parts = String(v).split(/\n/).map(x => Number(x.replace(/[^\d,.-]/g, '').replace(',', '.'))).filter(x => Number.isFinite(x));
-  return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
+  if (!parts.length) return null;
+  // Le Raccourci renvoie parfois deux fois la même valeur (même total listé deux fois) : on ne la compte qu'une fois.
+  if (parts.length > 1 && parts.every(x => x === parts[0])) return parts[0];
+  return parts.reduce((a, b) => a + b, 0);
 };
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const parisDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
