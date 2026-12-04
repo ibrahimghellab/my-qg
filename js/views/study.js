@@ -185,6 +185,8 @@ function evalTarget(evId, d) { return upcomingTargets().find(x => x.key === `${e
 function planRevisions(x, already = []) {
   const td = today(), n = diffDays(td, x.date);
   const offs = (n >= 14 ? [14, 10, 7, 4, 2, 1] : n >= 7 ? [7, 4, 2, 1] : [4, 2, 1]).filter(o => o <= n && o >= 1);
+  // Commencer dès aujourd'hui quand l'examen est proche (sinon la 1re séance tombait à J-4).
+  if (n >= 2 && n < 14 && !offs.includes(n)) offs.unshift(n);
   const out = [];
   offs.forEach((o, i) => {
     let d = addDays(x.date, -o);
