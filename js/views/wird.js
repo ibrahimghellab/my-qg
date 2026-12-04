@@ -82,13 +82,34 @@ export function plan(date = today(), w = wird()) {
 /** Habitude « … wird … » existante : elle est suivie ici, plus affichée à part. */
 export const wirdHabit = () => S.all('habit').find(x => /wird/i.test(x.title || ''));
 /** Jours d'affilée avec la révision faite (aujourd'hui ne casse pas la série tant qu'il n'est pas fini). */
+// Rattrapage : chaque partie révisée en plus un jour compte pour un jour manqué juste avant
+// (tu rates mardi, tu fais 2 parties mercredi : la série continue).
+function streakFrom(count, start) {
+  let d = start, n = 0, bank = 0, guard = 0;
+  while (guard++ < 3650) {
+    const c = count.get(d) || 0;
+    if (c) { n++; bank += c - 1; d = addDays(d, -1); continue; }
+    // Trou : on ne le comble que s'il est entièrement couvert ET qu'un jour fait existe juste avant.
+    let k = 0, e = d;
+    while (!count.get(e) && k <= bank) { k++; e = addDays(e, -1); }
+    if (!n || k > bank || !count.get(e)) break;
+    n += k; bank -= k; d = e;
+  }
+  return n;
+}
 export function wirdStreak(w = wird()) {
-  const days = new Set(Object.entries(w.log || {}).filter(([, l]) => l && l.rev).map(([d]) => d));
-  Object.keys((wirdHabit() || {}).log || {}).forEach(d => days.add(d));
-  let d = today(), n = 0;
-  if (!days.has(d)) d = addDays(d, -1);
-  while (days.has(d) && n < 3650) { n++; d = addDays(d, -1); }
-  return { n, today: days.has(today()) };
+  const count = new Map(Object.entries(w.log || {}).filter(([, l]) => l && l.rev).map(([d, l]) => [d, 1 + (+l.revExtra || 0)]));
+  Object.keys((wirdHabit() || {}).log || {}).forEach(d => { if (!count.has(d)) count.set(d, 1); });
+  const td = today(), done = count.has(td);
+  const n = streakFrom(count, done ? td : addDays(td, -1));
+  // Jours manqués juste avant aujourd'hui (3 max) : parties à faire aujourd'hui pour les rattraper.
+  let gap = 0, e = addDays(td, -1);
+  while (!count.has(e) && gap < 4) { gap++; e = addDays(e, -1); }
+  const cur = count.get(td) || 0;
+  let catchUp = gap >= 1 && gap <= 3 && count.has(e) ? gap + 1 : 0;
+  if (catchUp && cur >= catchUp) catchUp = 0;
+  const best = catchUp ? streakFrom(new Map(count).set(td, catchUp), td) : 0;
+  return { n, today: done, catchUp, catchStreak: catchUp ? best : 0 };
 }
 const streakTxt = s => s.n ? `${s.n} jour${s.n > 1 ? 's' : ''} d'affilée` : 'Commence ta série aujourd’hui';
 
@@ -138,6 +159,7 @@ export function renderWird() {
       ${p.rev.units.length ? `<p class="hint">Inclut les portions réactivées : ${esc(p.rev.units.slice(-3).map(u => u.label).join(', '))}${p.rev.units.length > 3 ? '…' : ''}</p>` : ''}
       ${p.extras.length ? `<p class="hint">Aussi révisé${p.extras.length > 1 ? 'es' : 'e'} pour avancer : ${p.extras.map(x => `partie ${esc(x.key)}`).join(', ')}</p>` : ''}
       <div class="acts"><button class="btn${p.revDone ? ' ghost' : ''}" data-action="wird-rev">${p.revDone ? 'Révision faite ✓' : 'Révision faite'}</button>${p.revDone && p.groups.length > 1 && p.extras.length < p.groups.length - 1 ? `<button class="btn ghost" data-action="wird-rev-more">${icon('plus', 14)} Avancer : partie ${esc(p.next.key)} aussi</button>` : ''}</div>
+      ${(() => { const k = wirdStreak(w); return k.catchUp && p.groups.length > 1 ? `<p class="banner warn-soft">Tu as raté ${k.catchUp > 2 ? `${k.catchUp - 1} jours` : 'hier'} : révise <b>${k.catchUp} parties en tout</b> aujourd'hui (avec « Avancer ») pour rattraper et garder ta série à ${k.catchStreak} jours.</p>` : ''; })()}
       ${!p.revDone && p.groups.length > 1 ? `<p class="hint">Pas pu la faire hier ou tu préfères une autre partie ? « Changer de partie » passe à la suivante.</p>` : ''}</section>
     ${newBlock}
     <section class="panel"><div class="panel-h"><h3>Ta rotation</h3><span class="n">une partie par jour</span></div>
