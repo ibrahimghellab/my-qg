@@ -15,6 +15,7 @@ import { renderOffers, mountOffersMap } from './views/offers.js';
 import { syncCourses } from './courses-sync.js';
 import { renderWird } from './views/wird.js';
 import { renderHealth } from './views/health.js';
+import { renderGym } from './views/gym.js';
 import { renderMoreRoute, authDo } from './views/more.js';
 import { pushState } from './push.js';
 import { smartAdd } from './quickadd.js';
@@ -33,7 +34,7 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé', salle: 'Salle' };
 const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches', wird: 'taches' };
 const NEW_OF = {
   'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
@@ -85,6 +86,7 @@ function doRender() {
     case 'offres': html = renderOffers(r.arg); break;
     case 'wird': html = renderWird(); break;
     case 'sante': html = renderHealth(r.arg); break;
+    case 'salle': html = renderGym(r.arg); break;
     case 'etudes': html = renderStudy(r.arg); break;
     case 'cours': html = renderCourse(r.arg); break;
     case 'reviser': html = renderReview(r.arg || 'all'); break;

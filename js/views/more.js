@@ -8,6 +8,7 @@ import { register } from '../actions.js';
 import { enablePush, pushState, sendTest } from '../push.js';
 import { loadExamples } from '../examples.js';
 import { activeOffers, newOffers } from './offers.js';
+import { programs, weekCount, liveSession } from './gym.js';
 import { targets, dayTotals } from './health.js';
 import { lockOn, enableLock, disableLock } from '../lock.js';
 
@@ -23,6 +24,7 @@ export function renderMore() {
   return `<div class="menu">
     ${S.get('completude-status') || nOff ? item('offres', 'search', `Complétude${nNew ? ` <span class="pill warn">${nNew} nouvelle${nNew > 1 ? 's' : ''}</span>` : ''}`, [nOff ? plural(nOff, 'offre') : 'aucune offre', S.all('cplstudent').filter(x => x.active !== false).length ? plural(S.all('cplstudent').filter(x => x.active !== false).length, 'élève') : ''].filter(Boolean).join(' · ')) : ''}
     ${item('sante', 'flame', 'Santé et calories', hd.meals.length || ht ? `${Math.round(hd.kcal)} kcal aujourd'hui${ht ? ` sur ${ht.target + hd.sport}` : ''}` : 'Repas en photo, médicaments, sport, poids')}
+    ${item('salle', 'flame', 'Salle', liveSession() ? 'Séance en cours' : programs().length ? `${weekCount()} / ${+(S.get('goal-salle')?.target) || 3} séances cette semaine` : 'Programmes, séries, charges')}
     ${item('papiers', 'file', 'Papiers et échéances', dl ? `${plural(dl, 'échéance')} dans les 30 jours` : 'Impôts, CAF, papiers à renouveler')}
     ${item('abonnements', 'repeat', 'Abonnements', S.all('subscription').length ? `${eur(monthly)} par mois` : 'Ce que tu paies chaque mois')}
     ${item('budget', 'wallet', 'Budget', `${eur(spent)} dépensés en ${fmtMonth(monthKey(td)).split(' ')[0]}`)}

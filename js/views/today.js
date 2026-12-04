@@ -6,6 +6,7 @@ import { register } from '../actions.js';
 import { agendaList } from './calendar.js';
 import { todayEntries, todayProgress, goalsPanel } from './tasks.js';
 import { newOffers, cplTodo } from './offers.js';
+import { liveSession } from './gym.js';
 import { eventOccursOn } from '../schedule.js';
 import { healthPanel, medPanel } from './health.js';
 
@@ -39,6 +40,8 @@ export function renderToday() {
   const nNew = newOffers().length;
   if (nNew) html += `<a class="banner offer-banner" href="#offres">${icon('search', 20)}<div><b>${nNew} nouvelle${nNew > 1 ? 's' : ''} offre${nNew > 1 ? 's' : ''} Complétude</b><span>${esc(newOffers().slice(0, 2).map(o => `${o.matiere} ${o.niveau} à ${o.ville}`).join(' · '))}</span></div>${icon('chev-r', 18)}</a>`;
 
+  const gl = liveSession();
+  if (gl) html += `<a class="banner offer-banner" href="#salle/seance">${icon('flame', 20)}<div><b>Séance en cours : ${esc(gl.title)}</b><span>Reprendre la séance</span></div>${icon('chev-r', 18)}</a>`;
   const cplT = cplTodo();
   if (cplT.length) html += `<a class="banner offer-banner" href="#offres/eleves">${icon('bell', 20)}<div><b>Complétude : ${esc(cplT.map(s => s.aFaire[0]).join(', '))}</b><span>${esc(cplT.map(s => `${s.eleve} (${s.matieres})`).join(' · '))}</span></div>${icon('chev-r', 18)}</a>`;
 
