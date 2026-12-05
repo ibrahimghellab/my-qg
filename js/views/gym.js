@@ -108,27 +108,60 @@ export function gymAverages(progId) {
 }
 const ago = d => { const k = diffDays(d, today()); return k === 0 ? "aujourd'hui" : k === 1 ? 'hier' : `il y a ${k} jours`; };
 
+/** Série en cours : l'exercice choisi (s.cur) s'il lui reste des séries, sinon le premier exercice pas fini. */
+function cursor(s) {
+  const left = e => e && !e.skipped && (e.sets || []).some(t => !t.ok);
+  let ei = left(s.ex[s.cur]) ? +s.cur : s.ex.findIndex(left);
+  if (ei < 0) return null;
+  return { ei, si: s.ex[ei].sets.findIndex(t => !t.ok) };
+}
+const exOf = (s, e) => (S.get(s.progId)?.exercises || []).find(x => x.id === e.exId) || e;
+const setTxt = (e, t) => `${t.r ?? '?'} × ${load(e, t.w)}`;
+
 function renderLive() {
   const s = liveSession();
   if (!s) return `<div class="welcome"><h3>Aucune séance en cours</h3><p><a href="#salle">Choisis un programme</a> pour commencer.</p></div>`;
-  const prog = S.get(s.progId), avg = gymAverages(s.progId);
-  let h = `<section class="panel gym-chrono"><div class="panel-h"><h3>${esc(s.title)}</h3><button class="btn sm ghost" data-action="gym-pause">${s.pausedAt ? 'Reprendre' : 'Pause'}</button></div>
-    <b class="mono gym-clock${s.pausedAt ? ' paused' : ''}" id="gymClock">${hms(elapsed(s))}</b>
-    <p class="muted">${s.pausedAt ? 'Chrono en pause.' : `${doneSets(s)} série${doneSets(s) > 1 ? 's' : ''} faite${doneSets(s) > 1 ? 's' : ''}`}${avg ? ` · d'habitude ${esc(hm(avg.mins))} pour cette séance` : ''}</p>
-    <p class="hint">Coche chaque série dès qu’elle est finie : le repos démarre, avec la durée conseillée pour l’exercice. Appuie sur « Repos fini » quand tu repars.</p></section>`;
-  h += (s.ex || []).map((e, ei) => {
-    const ex = (prog?.exercises || []).find(x => x.id === e.exId) || e;
-    const a = advice(ex), ll = lastLine(ex);
-    return `<section class="panel gym-ex"><div class="panel-h"><h3>${esc(e.name)}</h3><span class="n mono">${esc(String(e.target || ''))}</span></div>
-      <p class="hint">Repos : ${fmtRest(restOf(ex))}</p>${ex.note ? `<p class="hint">${esc(ex.note)}</p>` : ''}${ll ? `<p class="hint">${esc(ll)}</p>` : ''}${a ? `<p class="hint good-txt">${esc(a)}</p>` : ''}
-      <div class="sets">${(e.sets || []).map((t, si) => `<div class="set${t.ok ? ' ok' : ''}"><span class="set-n">${si + 1}</span>
+  const avg = gymAverages(s.progId), c = cursor(s), nEx = s.ex.length;
+  let h = `<section class="panel gym-chrono"><div class="gc-l"><b>${esc(s.title)}</b><span class="muted">${s.pausedAt ? 'Chrono en pause' : plural(doneSets(s), 'série') + ' faite' + (doneSets(s) > 1 ? 's' : '')}${avg ? ` · d'habitude ${esc(hm(avg.mins))}` : ''}</span></div>
+    <b class="mono gym-clock${s.pausedAt ? ' paused' : ''}" id="gymClock">${hms(elapsed(s))}</b><button class="btn sm ghost" data-action="gym-pause">${s.pausedAt ? 'Reprendre' : 'Pause'}</button></section>`;
+  if (s.restFrom && !s.pausedAt) {
+    // Écran de repos : il compte, tu le termines.
+    const sec = Math.round((Date.now() - s.restFrom) / 1000), plan = s.restPlan || 90, ok = sec >= plan;
+    const nx = c && s.ex[c.ei], nt = nx && nx.sets[c.si];
+    h += `<section class="panel gym-focus gym-restcard${ok ? ' ready' : ''}" id="gymRest">
+      <span class="eyebrow" id="gymRestL">${ok ? 'Tu peux y aller' : 'Repos'}</span>
+      <b class="mono gym-big" id="gymRestT">${mmss(sec)}</b>
+      <span class="muted">conseillé ≈ ${mmss(plan)}</span>
+      ${nx ? `<p class="gym-next">Ensuite : <b>${esc(nx.name)}</b> · série ${c.si + 1}/${nx.sets.length} · ${esc(setTxt(nx, nt))}</p>` : '<p class="gym-next">C’était la dernière série.</p>'}
+      <button class="btn big" data-action="gym-rest-stop">${nx ? 'Repos fini · série suivante' : 'Repos fini'}</button></section>`;
+  } else if (c) {
+    const e = s.ex[c.ei], t = e.sets[c.si], ex = exOf(s, e), a = advice(ex), ll = lastLine(ex);
+    const done = e.sets.map((x, k) => x.ok ? `<span class="pill ok">S${k + 1} · ${esc(setTxt(e, x))}</span>` : '').join('');
+    h += `<section class="panel gym-focus">
+      <span class="eyebrow">Exercice ${c.ei + 1}/${nEx} · Série ${c.si + 1}/${e.sets.length}</span>
+      <h2>${esc(e.name)}</h2>
+      <p class="gym-target">Objectif : ${esc(String(e.target || ''))}${t.w != null ? ` · ${esc(load(e, t.w))}` : ''}</p>
+      ${ll ? `<p class="hint">${esc(ll)}</p>` : ''}${a ? `<p class="hint good-txt">${esc(a)}</p>` : ''}${ex.note ? `<p class="hint">${esc(ex.note)}</p>` : ''}
+      <p class="muted gym-did">Ce que tu as fait :</p>
+      <div class="gym-do">
+        <label><input inputmode="numeric" data-change="gym-set" data-e="${c.ei}" data-s="${c.si}" data-f="r" value="${esc(t.r ?? '')}" aria-label="Répétitions"><small>reps</small></label>
+        <label><input inputmode="decimal" data-change="gym-set" data-e="${c.ei}" data-s="${c.si}" data-f="w" value="${esc(t.w == null ? '' : String(t.w).replace('.', ','))}" aria-label="Charge"><small>${e.assist ? 'kg assist.' : e.perSide ? 'kg/côté' : 'kg'}</small></label>
+      </div>
+      <button class="btn big ok" data-action="gym-set-ok" data-e="${c.ei}" data-s="${c.si}">${icon('check', 18)}Série faite</button>
+      ${done ? `<div class="chips">${done}</div>` : ''}
+      <div class="acts"><button class="btn ghost sm" data-action="gym-set-add" data-e="${c.ei}">+ Série</button>${e.sets.length > 1 && !e.sets[e.sets.length - 1].ok ? `<button class="btn ghost sm" data-action="gym-set-del" data-e="${c.ei}">− Série</button>` : ''}<button class="btn ghost sm" data-action="gym-skip-ex" data-e="${c.ei}">Passer l’exercice</button></div></section>`;
+  } else {
+    h += `<section class="panel gym-focus"><h2>Toutes les séries sont faites 💪</h2><p class="muted">Termine la séance pour l’enregistrer.</p><button class="btn big ok" data-action="gym-finish">Terminer la séance</button></section>`;
+  }
+  // Vue d'ensemble : changer d'exercice (machine prise…) ou corriger une série.
+  h += `<details class="panel gym-all"><summary><b>Toute la séance</b><span class="muted"> · changer d’exercice, corriger une série</span></summary>
+    ${s.ex.map((e, ei) => { const okN = e.sets.filter(t => t.ok).length, cur = c && c.ei === ei; return `<div class="gym-ex${cur ? ' cur' : ''}"><div class="panel-h"><h3>${esc(e.name)}</h3><span class="n">${e.skipped ? 'passé' : `${okN}/${e.sets.length}`}</span></div>
+      ${!cur && (e.skipped || okN < e.sets.length) ? `<button class="btn ghost sm" data-action="gym-focus" data-e="${ei}">Faire maintenant</button>` : ''}
+      <div class="sets">${e.sets.map((t, si) => `<div class="set${t.ok ? ' ok' : ''}"><span class="set-n">${si + 1}</span>
         <label><input inputmode="numeric" data-change="gym-set" data-e="${ei}" data-s="${si}" data-f="r" value="${esc(t.r ?? '')}" aria-label="Répétitions"><small>reps</small></label>
         <label><input inputmode="decimal" data-change="gym-set" data-e="${ei}" data-s="${si}" data-f="w" value="${esc(t.w == null ? '' : String(t.w).replace('.', ','))}" aria-label="Charge"><small>${e.assist ? 'kg assist.' : e.perSide ? 'kg/côté' : 'kg'}</small></label>
-        <button class="check${t.ok ? ' on' : ''}" data-action="gym-set-ok" data-e="${ei}" data-s="${si}" aria-label="Série faite">${icon('check', 18)}</button></div>`).join('')}</div>
-      <div class="acts"><button class="btn ghost sm" data-action="gym-set-add" data-e="${ei}">+ Série</button>${(e.sets || []).length > 1 ? `<button class="btn ghost sm" data-action="gym-set-del" data-e="${ei}">− Série</button>` : ''}</div></section>`;
-  }).join('');
-  h += `<div class="acts gym-end"><button class="btn" data-action="gym-finish">Terminer la séance</button><button class="btn ghost" data-action="gym-cancel">Abandonner</button></div>
-    <div id="gymRest" class="gym-rest" hidden><span id="gymRestL">Repos</span><b class="mono" id="gymRestT"></b><button class="btn sm ghost" data-action="gym-rest-stop">Repos fini</button></div>`;
+        <button class="check${t.ok ? ' on' : ''}" data-action="gym-set-ok" data-e="${ei}" data-s="${si}" data-quiet="1" aria-label="Série faite">${icon('check', 18)}</button></div>`).join('')}</div></div>`; }).join('')}</details>`;
+  h += `<div class="acts gym-end">${c ? '<button class="btn ghost" data-action="gym-finish">Terminer la séance</button>' : ''}<button class="btn ghost" data-action="gym-cancel">Abandonner</button></div>`;
   setTimeout(tickClock, 0);
   return h;
 }
@@ -168,16 +201,14 @@ function tickClock() {
 /** Repos : il compte vers le haut, avec la durée conseillée ; c'est toi qui le termines. */
 function showRest() {
   clearInterval(rest);
-  const box = document.getElementById('gymRest'), t = document.getElementById('gymRestT'), l = document.getElementById('gymRestL');
-  const s0 = liveSession();
-  if (!box || !s0?.restFrom || s0.pausedAt) { if (box) box.hidden = true; return; }
+  if (!document.getElementById('gymRest')) return;
   const upd = () => {
-    const s = liveSession();
-    if (!s?.restFrom || s.pausedAt) { box.hidden = true; clearInterval(rest); return; }
+    const s = liveSession(), box = document.getElementById('gymRest');
+    if (!box || !s?.restFrom || s.pausedAt) { clearInterval(rest); return; }
     const sec = Math.round((Date.now() - s.restFrom) / 1000), plan = s.restPlan || 90, ok = sec >= plan;
-    box.hidden = false; box.classList.toggle('ready', ok);
-    t.textContent = `${mmss(sec)} / ≈ ${mmss(plan)}`;
-    l.textContent = ok ? 'Tu peux y aller' : 'Repos';
+    box.classList.toggle('ready', ok);
+    document.getElementById('gymRestT').textContent = mmss(sec);
+    document.getElementById('gymRestL').textContent = ok ? 'Tu peux y aller' : 'Repos';
     if (ok && restBuzzed !== s.restFrom) { restBuzzed = s.restFrom; haptic(); navigator.vibrate?.([120, 80, 120]); }
   };
   upd(); rest = setInterval(upd, 1000);
@@ -267,17 +298,18 @@ register({
     t.ok = !t.ok; t.at = t.ok ? Date.now() : null;
     // Repos réellement pris : de la série précédente à celle-ci, au plus la durée prévue.
     endRest(s, false);
-    if (t.ok) { const e0 = s.ex[+el.dataset.e]; s.restFrom = Date.now(); s.restPlan = restOf((S.get(s.progId)?.exercises || []).find(x => x.id === e0.exId) || e0); }
+    if (t.ok) { const e0 = s.ex[+el.dataset.e]; s.cur = +el.dataset.e; if (!el.dataset.quiet && cursor(s)) { s.restFrom = Date.now(); s.restPlan = restOf(exOf(s, e0)); } }
     await saveLive(s); haptic();
-    setTimeout(showRest, 50);
   },
   'gym-pause': async () => {
     const s = liveSession(); if (!s) return;
     if (s.pausedAt) { s.pausedMs = (s.pausedMs || 0) + Date.now() - s.pausedAt; s.pausedAt = null; toast('Chrono relancé'); }
-    else { endRest(s, true); s.pausedAt = Date.now(); clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; toast('Chrono en pause'); }
+    else { endRest(s, true); s.pausedAt = Date.now(); clearInterval(rest); toast('Chrono en pause'); }
     await saveLive(s);
   },
-  'gym-rest-stop': async () => { const s = liveSession(); if (s?.restFrom) { endRest(s, true); await saveLive(s); haptic(); } clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; },
+  'gym-focus': async el => { const s = liveSession(); if (!s) return; const e = s.ex[+el.dataset.e]; if (!e) return; e.skipped = false; s.cur = +el.dataset.e; endRest(s, true); await saveLive(s); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+  'gym-skip-ex': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e) return; e.skipped = true; s.cur = null; await saveLive(s); toast(`${e.name} passé, tu pourras y revenir dans « Toute la séance »`); },
+  'gym-rest-stop': async () => { const s = liveSession(); if (s?.restFrom) { endRest(s, true); await saveLive(s); haptic(); } clearInterval(rest); window.scrollTo({ top: 0 }); },
   'gym-set-add': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e) return; const l = e.sets[e.sets.length - 1] || {}; e.sets.push({ r: l.r ?? 10, w: l.w ?? null, ok: false }); await saveLive(s); },
   'gym-set-del': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e || e.sets.length < 2) return; e.sets.pop(); await saveLive(s); },
   'gym-finish': async () => {

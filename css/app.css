@@ -529,16 +529,13 @@ a.banner { text-decoration: none; color: var(--ink); }
 .gym-ex .set { display: grid; grid-template-columns: 22px 1fr 1fr 40px; gap: 8px; align-items: center; }
 .gym-ex .set-n { color: var(--muted); font-weight: 600; text-align: center; }
 .gym-ex .set label { display: flex; align-items: baseline; gap: 6px; background: var(--surface-2); border-radius: 10px; padding: 6px 10px; }
-.gym-ex .set input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--ink); font: 600 17px/1.2 inherit; font-variant-numeric: tabular-nums; padding: 0; }
+.gym-ex .set input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--ink); font-family: inherit; font-weight: 600; font-size: 17px; line-height: 1.2; font-variant-numeric: tabular-nums; padding: 0; }
 .gym-ex .set small { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .gym-ex .set .check { width: 36px; height: 36px; border-radius: 10px; }
 .gym-ex .set.ok label { opacity: .7; }
 .good-txt { color: var(--ok) !important; }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
 .gym-end { margin: 8px 0 90px; }
-.gym-rest { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--ink); color: var(--bg); box-shadow: var(--shadow); }
-.gym-rest b { font-size: 22px; flex: 1; }
-.gym-rest .btn { background: transparent; color: var(--bg); border: 1px solid currentColor; }
 
 /* Glisser pour tourner les pages */
 [data-swipe-v] { touch-action: none; }
@@ -564,6 +561,30 @@ a.banner { text-decoration: none; color: var(--ink); }
 .qa-a { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .qa-a p { margin: 0; line-height: 1.5; }
 .qa-src { font-size: 13px; color: var(--muted); }
-.gym-chrono .gym-clock { display: block; font-size: 44px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; margin: 4px 0; }
 .gym-chrono .gym-clock.paused { color: var(--muted); }
-.gym-rest.ready { background: var(--ok); color: #fff; } .gym-rest.ready .btn { color: #fff; }
+/* Salle : mode focus */
+.gym-chrono { display: flex; flex-direction: row !important; text-align: left; align-items: center; gap: 12px; padding: 12px 14px; position: sticky; top: 8px; z-index: 5; }
+.gym-chrono .gc-l { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; }
+.gym-chrono .gc-l .muted { font-size: 12.5px; }
+.gym-chrono .gym-clock { font-size: 30px; font-weight: 700; letter-spacing: -1px; }
+.gym-focus { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.gym-focus h2 { font-size: 26px; margin: 0; line-height: 1.15; }
+.gym-focus .eyebrow { font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.gym-target { margin: 0; font-weight: 600; font-size: 16px; }
+.gym-did { margin: 6px 0 0; font-size: 13px; }
+.gym-do { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gym-do label { display: flex; align-items: baseline; gap: 6px; background: var(--surface-2); border-radius: 14px; padding: 12px 14px; }
+.gym-do input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--ink); font-family: inherit; font-weight: 700; font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; padding: 0; }
+.gym-do small { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.gym-focus .btn.big { padding: 16px; font-size: 17px; justify-content: center; border-radius: 14px; }
+.gym-focus .chips { gap: 6px; }
+.gym-restcard { text-align: center; align-items: center; transition: background .3s; }
+.gym-restcard .gym-big { font-size: 64px; font-weight: 700; letter-spacing: -2px; line-height: 1; }
+.gym-restcard .btn.big { width: 100%; }
+.gym-restcard.ready { background: var(--ok-soft); border-color: var(--ok); }
+.gym-restcard.ready .eyebrow { color: var(--ok); }
+.gym-next { margin: 6px 0; }
+.gym-all summary { cursor: pointer; list-style: none; padding: 2px 0; }
+.gym-all summary::-webkit-details-marker { display: none; }
+.gym-all .gym-ex { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.gym-all .gym-ex.cur h3 { color: var(--accent, var(--ink)); }
