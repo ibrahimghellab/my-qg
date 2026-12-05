@@ -133,6 +133,7 @@ function renderLive() {
       <b class="mono gym-big" id="gymRestT">${mmss(sec)}</b>
       <span class="muted">conseillé ≈ ${mmss(plan)}</span>
       ${nx ? `<p class="gym-next">Ensuite : <b>${esc(nx.name)}</b> · série ${c.si + 1}/${nx.sets.length} · ${esc(setTxt(nx, nt))}</p>` : '<p class="gym-next">C’était la dernière série.</p>'}
+      ${(() => { const le = s.ex[s.lastEx ?? -1]; return le ? `<label class="gym-note"><span>Note sur ${esc(le.name)}</span><textarea rows="2" data-change="gym-note" data-e="${s.lastEx}" placeholder="Ex. plus léger pour bien cibler l’épaule, siège au cran 3…">${esc(le.sessNote ?? exOf(s, le).note ?? '')}</textarea><small class="muted">Gardée pour la prochaine fois.</small></label>` : ''; })()}
       <button class="btn big" data-action="gym-rest-stop">${nx ? 'Repos fini · série suivante' : 'Repos fini'}</button></section>`;
   } else if (c) {
     const e = s.ex[c.ei], t = e.sets[c.si], ex = exOf(s, e), a = advice(ex), ll = lastLine(ex);
@@ -238,7 +239,7 @@ async function finish(s) {
   // Les charges réussies deviennent les charges du programme pour la prochaine fois.
   const p = S.get(s.progId);
   if (p) {
-    const exs = (p.exercises || []).map(ex => { const e = (s.ex || []).find(x => x.exId === ex.id), ok = (e?.sets || []).filter(t => t.ok); return ok.length ? { ...ex, weight: n2(ok[ok.length - 1].w) ?? ex.weight } : ex; });
+    const exs = (p.exercises || []).map(ex => { const e = (s.ex || []).find(x => x.exId === ex.id), ok = (e?.sets || []).filter(t => t.ok); const note = e?.sessNote != null ? { note: e.sessNote } : {}; return ok.length ? { ...ex, ...note, weight: n2(ok[ok.length - 1].w) ?? ex.weight } : { ...ex, ...note }; });
     await S.save({ ...p, exercises: exs });
   }
   const g = S.get(GOAL_ID);
@@ -283,6 +284,7 @@ register({
     const p = S.get(el.dataset.id); if (!p) return;
     await S.save(newSession(p)); location.hash = 'salle/seance';
   },
+  'gym-note': async inp => { const s = liveSession(); const e = s?.ex[+inp.dataset.e]; if (!e) return; e.sessNote = inp.value.trim(); await saveLive(s); toast('Note enregistrée'); },
   'gym-set': async inp => {
     const s = liveSession(); if (!s) return;
     const e = s.ex[+inp.dataset.e], t = e?.sets[+inp.dataset.s]; if (!t) return;
@@ -298,7 +300,7 @@ register({
     t.ok = !t.ok; t.at = t.ok ? Date.now() : null;
     // Repos réellement pris : de la série précédente à celle-ci, au plus la durée prévue.
     endRest(s, false);
-    if (t.ok) { const e0 = s.ex[+el.dataset.e]; s.cur = +el.dataset.e; if (!el.dataset.quiet && cursor(s)) { s.restFrom = Date.now(); s.restPlan = restOf(exOf(s, e0)); } }
+    if (t.ok) { const e0 = s.ex[+el.dataset.e]; s.cur = +el.dataset.e; s.lastEx = +el.dataset.e; if (!el.dataset.quiet && cursor(s)) { s.restFrom = Date.now(); s.restPlan = restOf(exOf(s, e0)); } }
     await saveLive(s); haptic();
   },
   'gym-pause': async () => {
@@ -328,7 +330,7 @@ register({
     const s = S.get(el.dataset.id); if (!s) return;
     openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}${s.restSec ? ` · dont ${esc(hms(s.restSec * 1000))} de repos` : ''}</p>
       ${(s.exTimes || []).length ? `<ul class="list">${s.exTimes.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-meta">${plural(x.sets, 'série')}</span></span><b class="mono">${esc(hms(x.sec * 1000))}</b></li>`).join('')}</ul>` : ''}
-      ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span></p>`; }).join('')}
+      ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span>${e.sessNote ? `<br><span class="hint">📝 ${esc(e.sessNote)}</span>` : ''}</p>`; }).join('')}
       <div class="acts"><button class="btn ghost" data-action="gym-sess-del" data-id="${esc(s.id)}">Supprimer</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
   },
   'gym-sess-del': async el => {
