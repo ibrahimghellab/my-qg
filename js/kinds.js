@@ -129,9 +129,9 @@ export const KINDS = {
     validate: v => v.value > (v.outOf || 20) ? 'La note dépasse le barème.' : null,
   },
   exam: {
-    label: 'examen',
+    label: 'DE',
     fields: () => [
-      { k: 'title', label: 'Examen', required: true, full: true, placeholder: 'Ex. Partiel de grammaire' },
+      { k: 'title', label: 'DE / examen', required: true, full: true, placeholder: 'Ex. DE de rhétorique' },
       { k: 'courseId', label: 'Cours', type: 'select', options: courseOpts(), full: true },
       { k: 'date', label: 'Date', type: 'date', required: true },
       { k: 'time', label: 'Heure', type: 'time', optional: true },
@@ -234,7 +234,7 @@ export const KINDS = {
 
 const TITLES = {
   task: ['Nouvelle tâche', 'Modifier la tâche'], reminder: ['Nouveau rappel', 'Modifier le rappel'], course: ['Nouveau cours', 'Modifier le cours'],
-  grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouvel examen', "Modifier l'examen"], card: ['Nouvelle fiche', 'Modifier la fiche'],
+  grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouveau DE', 'Modifier le DE'], card: ['Nouvelle fiche', 'Modifier la fiche'],
   note: ['Nouvelle note de cours', 'Modifier la note de cours'], habit: ['Nouvelle habitude', "Modifier l'habitude"], routine: ['Nouvelle routine', 'Modifier la routine'],
   deadline: ['Nouvelle échéance', "Modifier l'échéance"], subscription: ['Nouvel abonnement', "Modifier l'abonnement"], expense: ['Nouvelle opération', "Modifier l'opération"],
   qa: ['Nouvelle question', 'Modifier la question'], goal: ['Nouvel objectif', "Modifier l'objectif"], list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],

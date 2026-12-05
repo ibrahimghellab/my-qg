@@ -48,12 +48,12 @@ function ttEntries(date) {
     out.push({ start: e.start, end: e.end, title: e.title, place: e.place, teacher: c?.teacher, ev, color: ev ? EVAL_COLOR : c?.color || e.color || COURSE_COLOR, href: c ? '#cours/' + c.id : '#calendrier' });
   });
   slotsOn(courses(), date).forEach(({ c, s }) => out.push({ start: s.start, end: s.end, title: c.title, place: s.place || c.place, teacher: c.teacher, ev: false, color: c.color || COURSE_COLOR, href: '#cours/' + c.id }));
-  S.all('exam').filter(e => e.date === date).forEach(e => { const c = e.courseId ? S.get(e.courseId) : null; out.push({ start: e.time, end: null, title: e.title, place: e.place, teacher: c?.title, ev: true, color: EVAL_COLOR, href: '#etudes/examens' }); });
+  S.all('exam').filter(e => e.date === date).forEach(e => { const c = e.courseId ? S.get(e.courseId) : null; out.push({ start: e.time, end: null, title: e.title, place: e.place, teacher: c?.title, ev: true, de: !e.big, color: EVAL_COLOR, href: '#etudes/examens' }); });
   return out.sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
 }
 const ttCard = x => `<a class="ttcard${x.ev ? ' eval' : ''}" style="--c:${esc(x.color)}" href="${esc(x.href)}">
   <div class="tt-time"><b class="mono">${esc(x.start || '—')}</b>${x.end ? `<span class="mono">${esc(x.end)}</span>` : ''}</div>
-  <div class="tt-main"><b>${esc(x.title)}</b>${[x.place, x.teacher].filter(Boolean).length ? `<span>${esc([x.place, x.teacher].filter(Boolean).join(' · '))}</span>` : ''}${x.ev ? '<span class="tag eval">Évaluation</span>' : ''}</div></a>`;
+  <div class="tt-main"><b>${esc(x.title)}</b>${[x.place, x.teacher].filter(Boolean).length ? `<span>${esc([x.place, x.teacher].filter(Boolean).join(' · '))}</span>` : ''}${x.ev ? `<span class="tag eval">${x.de ? 'DE' : 'Examen'}</span>` : ''}</div></a>`;
 function ttDay(date) {
   const list = ttEntries(date);
   return `<section class="tt-day"><h3 class="cap">${date === today() ? "Aujourd'hui · " : ''}${esc(fmtLong(date))}</h3>
@@ -125,7 +125,7 @@ export function renderCourse(id) {
     <div class="stat"><b class="mono">${Math.round(focus / 60 * 10) / 10}</b><span>h de travail</span></div>
   </div>
   <div class="grid">
-    ${sessions.length ? `<section class="panel"><div class="panel-h"><h3>Prochaines séances</h3><a class="link" href="#calendrier">Calendrier</a></div><ul class="list">${sessions.map(e => `<li class="row"><span class="jbadge">${jLabel(diffDays(td, e.date))}</span><span class="row-main"><span class="row-title">${esc(fmtShort(e.date))}${e.start ? ' · ' + esc(e.start) + (e.end ? '–' + esc(e.end) : '') : ''}</span><span class="row-meta">${isEvaluation(e) ? '<span class="tag eval">Évaluation</span>' : ''}${esc(e.place || '')}</span></span></li>`).join('')}</ul></section>` : ''}
+    ${sessions.length ? `<section class="panel"><div class="panel-h"><h3>Prochaines séances</h3><a class="link" href="#calendrier">Calendrier</a></div><ul class="list">${sessions.map(e => `<li class="row"><span class="jbadge">${jLabel(diffDays(td, e.date))}</span><span class="row-main"><span class="row-title">${esc(fmtShort(e.date))}${e.start ? ' · ' + esc(e.start) + (e.end ? '–' + esc(e.end) : '') : ''}</span><span class="row-meta">${isEvaluation(e) ? '<span class="tag eval">Examen</span>' : ''}${esc(e.place || '')}</span></span></li>`).join('')}</ul></section>` : ''}
     <section class="panel"><div class="panel-h"><h3>Devoirs</h3><button class="link" data-action="new" data-kind="task" data-preset="${esc(JSON.stringify({ courseId: id, category: 'Études', due: addDays(td, 7) }))}">Ajouter</button></div>
       ${open.length ? `<ul class="list">${open.map(t => taskRow(t, { noCourse: true, noCat: true })).join('')}</ul>` : '<p class="empty">Aucun devoir en attente.</p>'}
       ${done.length ? `<details><summary>Terminés récemment</summary><ul class="list">${done.map(t => taskRow(t, { noCourse: true, noCat: true })).join('')}</ul></details>` : ''}</section>
@@ -238,11 +238,11 @@ function renderExams() {
   const ex = S.all('exam').sort((a, b) => a.date.localeCompare(b.date));
   const up = ex.filter(e => e.date >= td), past = ex.filter(e => e.date < td).reverse();
   const todo = upcomingTargets().filter(x => !plannedFor(x.key)).length;
-  let html = `<div class="toolbar">${newBtn('exam', 'Ajouter un examen')}${todo > 1 ? `<button class="btn ghost" data-action="plan-all">Tout planifier (${todo})</button>` : ''}</div>`;
+  let html = `<div class="toolbar">${newBtn('exam', 'Ajouter un DE')}${todo > 1 ? `<button class="btn ghost" data-action="plan-all">Tout planifier (${todo})</button>` : ''}</div>`;
   if (!ex.length && !upcomingTargets().length) return html + emptyBox('Aucun examen', 'Ajoute tes examens : tu vois le compte à rebours, tu es prévenu une semaine avant et la veille, et « Planifier » crée tes séances de révision.');
-  html += `<section class="panel"><div class="panel-h"><h3>À venir</h3><span class="n">${up.length}</span></div>${up.length ? `<ul class="list">${up.map(examRow).join('')}</ul>` : '<p class="empty">Aucun examen à venir.</p>'}</section>`;
   const evs = upcomingTargets().filter(x => x.ev);
-  if (evs.length) html += `<section class="panel"><div class="panel-h"><h3>Évaluations du calendrier</h3><span class="pill">gros examens · révision dès 2 semaines avant</span></div><ul class="list">${evs.map(x => { const d = diffDays(td, x.date), c = x.courseId ? S.get(x.courseId) : null; return `<li class="row"><span class="jbadge${d <= 3 ? ' hot' : ''}">${jLabel(d)}</span><span class="row-main"><span class="row-title">${esc(x.title)}</span><span class="row-meta">${esc(fmtShort(x.date))}${c ? ' · ' + esc(c.title) : ''}</span></span>${plannedFor(x.key) ? '<span class="pill ok">planifié</span>' : `<button class="btn sm ghost" data-action="plan-revisions" data-ev="${esc(x.ev)}" data-date="${esc(x.date)}">Planifier</button>`}</li>`; }).join('')}</ul></section>`;
+  if (evs.length) html += `<section class="panel"><div class="panel-h"><h3>Examens</h3><span class="pill">calendrier de l’école · révision dès 2 semaines</span></div><ul class="list">${evs.map(x => { const d = diffDays(td, x.date), c = x.courseId ? S.get(x.courseId) : null; return `<li class="row"><span class="jbadge${d <= 3 ? ' hot' : ''}">${jLabel(d)}</span><span class="row-main"><span class="row-title">${esc(x.title)}</span><span class="row-meta">${esc(fmtShort(x.date))}${c ? ' · ' + esc(c.title) : ''}</span></span>${plannedFor(x.key) ? '<span class="pill ok">planifié</span>' : `<button class="btn sm ghost" data-action="plan-revisions" data-ev="${esc(x.ev)}" data-date="${esc(x.date)}">Planifier</button>`}</li>`; }).join('')}</ul></section>`;
+  html += `<section class="panel"><div class="panel-h"><h3>DE en classe</h3><span class="n">${up.length}</span></div>${up.length ? `<ul class="list">${up.map(examRow).join('')}</ul>` : '<p class="empty">Aucun DE à venir. Ajoute ceux annoncés en cours.</p>'}</section>`;
   if (past.length) html += `<section class="panel"><div class="panel-h"><h3>Passés</h3></div><ul class="list">${past.slice(0, 20).map(examRow).join('')}</ul></section>`;
   return html;
 }
