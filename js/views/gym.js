@@ -115,7 +115,7 @@ function renderLive() {
   let h = `<section class="panel gym-chrono"><div class="panel-h"><h3>${esc(s.title)}</h3><button class="btn sm ghost" data-action="gym-pause">${s.pausedAt ? 'Reprendre' : 'Pause'}</button></div>
     <b class="mono gym-clock${s.pausedAt ? ' paused' : ''}" id="gymClock">${hms(elapsed(s))}</b>
     <p class="muted">${s.pausedAt ? 'Chrono en pause.' : `${doneSets(s)} série${doneSets(s) > 1 ? 's' : ''} faite${doneSets(s) > 1 ? 's' : ''}`}${avg ? ` · d'habitude ${esc(hm(avg.mins))} pour cette séance` : ''}</p>
-    <p class="hint">Remplis chaque série puis coche-la : le minuteur de repos se lance, avec une durée adaptée à chaque exercice.</p></section>`;
+    <p class="hint">Coche chaque série dès qu’elle est finie : le repos démarre, avec la durée conseillée pour l’exercice. Appuie sur « Repos fini » quand tu repars.</p></section>`;
   h += (s.ex || []).map((e, ei) => {
     const ex = (prog?.exercises || []).find(x => x.id === e.exId) || e;
     const a = advice(ex), ll = lastLine(ex);
@@ -128,7 +128,7 @@ function renderLive() {
       <div class="acts"><button class="btn ghost sm" data-action="gym-set-add" data-e="${ei}">+ Série</button>${(e.sets || []).length > 1 ? `<button class="btn ghost sm" data-action="gym-set-del" data-e="${ei}">− Série</button>` : ''}</div></section>`;
   }).join('');
   h += `<div class="acts gym-end"><button class="btn" data-action="gym-finish">Terminer la séance</button><button class="btn ghost" data-action="gym-cancel">Abandonner</button></div>
-    <div id="gymRest" class="gym-rest" hidden><span>Repos</span><b class="mono" id="gymRestT"></b><button class="btn sm ghost" data-action="gym-rest-stop">Passer</button></div>`;
+    <div id="gymRest" class="gym-rest" hidden><span id="gymRestL">Repos</span><b class="mono" id="gymRestT"></b><button class="btn sm ghost" data-action="gym-rest-stop">Repos fini</button></div>`;
   setTimeout(tickClock, 0);
   return h;
 }
@@ -147,7 +147,15 @@ function renderHistory() {
 }
 
 /* ---------- minuteurs ---------- */
-let clock = null, rest = null, restEnd = 0;
+let clock = null, rest = null, restBuzzed = 0;
+const mmss = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+/** Termine le repos en cours. Fini à la main : temps réel (10 min max). Oublié (série suivante cochée) : durée conseillée. */
+function endRest(s, manual) {
+  if (!s?.restFrom) return;
+  const real = Math.round((Date.now() - s.restFrom) / 1000);
+  s.restSec = (s.restSec || 0) + (manual ? Math.min(real, 600) : Math.min(real, s.restPlan || 0));
+  s.restFrom = null;
+}
 function tickClock() {
   clearInterval(clock);
   clock = setInterval(() => {
@@ -155,16 +163,22 @@ function tickClock() {
     if (!s || !el) return clearInterval(clock);
     el.textContent = hms(elapsed(s));
   }, 1000);
-  if (restEnd > Date.now()) showRest();
+  showRest();
 }
+/** Repos : il compte vers le haut, avec la durée conseillée ; c'est toi qui le termines. */
 function showRest() {
   clearInterval(rest);
-  const box = document.getElementById('gymRest'), t = document.getElementById('gymRestT');
-  if (!box) return;
+  const box = document.getElementById('gymRest'), t = document.getElementById('gymRestT'), l = document.getElementById('gymRestL');
+  const s0 = liveSession();
+  if (!box || !s0?.restFrom || s0.pausedAt) { if (box) box.hidden = true; return; }
   const upd = () => {
-    const left = Math.round((restEnd - Date.now()) / 1000);
-    if (left <= 0) { box.hidden = true; clearInterval(rest); haptic(); toast('Repos terminé : série suivante'); return; }
-    box.hidden = false; t.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    const s = liveSession();
+    if (!s?.restFrom || s.pausedAt) { box.hidden = true; clearInterval(rest); return; }
+    const sec = Math.round((Date.now() - s.restFrom) / 1000), plan = s.restPlan || 90, ok = sec >= plan;
+    box.hidden = false; box.classList.toggle('ready', ok);
+    t.textContent = `${mmss(sec)} / ≈ ${mmss(plan)}`;
+    l.textContent = ok ? 'Tu peux y aller' : 'Repos';
+    if (ok && restBuzzed !== s.restFrom) { restBuzzed = s.restFrom; haptic(); navigator.vibrate?.([120, 80, 120]); }
   };
   upd(); rest = setInterval(upd, 1000);
 }
@@ -184,7 +198,7 @@ function newSession(p) {
 }
 async function finish(s) {
   if (s.pausedAt) { s.pausedMs = (s.pausedMs || 0) + Date.now() - s.pausedAt; s.pausedAt = null; }
-  if (s.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; }
+  endRest(s, false);
   const durationSec = Math.round(elapsed({ ...s, endedAt: Date.now() }) / 1000);
   const minutes = Math.min(240, Math.max(10, Math.round(durationSec / 60)));
   const w = { kind: 'workout', sport: 'muscu', intensity: 'normal', minutes, date: s.date, note: s.title, gymSessionId: s.id };
@@ -199,7 +213,7 @@ async function finish(s) {
   const g = S.get(GOAL_ID);
   if (g) { const k = goalKey(g, s.date); await S.save({ ...g, log: { ...(g.log || {}), [k]: (+(g.log || {})[k] || 0) + 1 } }); }
   await S.save({ ...s, status: 'done', endedAt: Date.now(), minutes, durationSec, restSec: Math.min(s.restSec || 0, durationSec), exTimes: exTimes(s), workoutId: wo.id });
-  restEnd = 0; clearInterval(rest); clearInterval(clock);
+  clearInterval(rest); clearInterval(clock);
   return { minutes, durationSec, kcal: w.kcal };
 }
 function exForm(p, ex) {
@@ -252,18 +266,18 @@ register({
     const t = s.ex[+el.dataset.e]?.sets[+el.dataset.s]; if (!t) return;
     t.ok = !t.ok; t.at = t.ok ? Date.now() : null;
     // Repos réellement pris : de la série précédente à celle-ci, au plus la durée prévue.
-    if (s.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; }
+    endRest(s, false);
     if (t.ok) { const e0 = s.ex[+el.dataset.e]; s.restFrom = Date.now(); s.restPlan = restOf((S.get(s.progId)?.exercises || []).find(x => x.id === e0.exId) || e0); }
     await saveLive(s); haptic();
-    if (t.ok) { const e = s.ex[+el.dataset.e], ex = (S.get(s.progId)?.exercises || []).find(x => x.id === e.exId) || e; restEnd = Date.now() + restOf(ex) * 1000; setTimeout(showRest, 50); }
+    setTimeout(showRest, 50);
   },
   'gym-pause': async () => {
     const s = liveSession(); if (!s) return;
     if (s.pausedAt) { s.pausedMs = (s.pausedMs || 0) + Date.now() - s.pausedAt; s.pausedAt = null; toast('Chrono relancé'); }
-    else { if (s.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; } s.pausedAt = Date.now(); restEnd = 0; clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; toast('Chrono en pause'); }
+    else { endRest(s, true); s.pausedAt = Date.now(); clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; toast('Chrono en pause'); }
     await saveLive(s);
   },
-  'gym-rest-stop': async () => { const s = liveSession(); if (s?.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; await saveLive(s); } restEnd = 0; clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; },
+  'gym-rest-stop': async () => { const s = liveSession(); if (s?.restFrom) { endRest(s, true); await saveLive(s); haptic(); } clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; },
   'gym-set-add': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e) return; const l = e.sets[e.sets.length - 1] || {}; e.sets.push({ r: l.r ?? 10, w: l.w ?? null, ok: false }); await saveLive(s); },
   'gym-set-del': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e || e.sets.length < 2) return; e.sets.pop(); await saveLive(s); },
   'gym-finish': async () => {
@@ -276,7 +290,7 @@ register({
   'gym-cancel': async () => {
     const s = liveSession(); if (!s) return;
     if (!(await confirmSheet('Abandonner la séance ?', 'Les séries notées seront perdues.', 'Abandonner'))) return;
-    await S.remove(s.id); restEnd = 0; location.hash = 'salle';
+    await S.remove(s.id); clearInterval(rest); location.hash = 'salle';
   },
   'gym-sess': el => {
     const s = S.get(el.dataset.id); if (!s) return;
