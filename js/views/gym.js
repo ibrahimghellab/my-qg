@@ -75,22 +75,47 @@ function renderHome() {
   h += progs.map(p => {
     const last = sessions().find(s => s.progId === p.id);
     return `<section class="panel gym-prog"><div class="panel-h"><h3>${esc(p.title)}</h3><button class="link" data-action="gym-prog-edit" data-id="${esc(p.id)}">Modifier</button></div>
-      <p class="row-meta"><span>${plural((p.exercises || []).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span></p>
+      <p class="row-meta"><span>${plural((p.exercises || []).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span>${(() => { const a = gymAverages(p.id); return a ? `<span>⏱ ${esc(hm(a.mins))} en moyenne</span>` : ''; })()}</p>
       <ul class="list">${(p.exercises || []).map(ex => { const a = advice(ex); return `<li class="row"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
       <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(p.id)}"${live ? ' disabled' : ''}>${icon('flame', 16)}Commencer</button><button class="btn ghost sm" data-action="gym-ex-add" data-p="${esc(p.id)}">Ajouter un exercice</button></div></section>`;
   }).join('');
   h += `<div class="acts"><button class="btn ghost" data-action="gym-prog-add">Nouveau programme</button></div>`;
   return h;
 }
+/* ---------- chrono ---------- */
+const elapsed = s => Math.max(0, (s.pausedAt || s.endedAt || Date.now()) - s.startedAt - (s.pausedMs || 0));
+const hms = ms => { const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return `${h ? h + ':' : ''}${String(m).padStart(h ? 2 : 1, '0')}:${String(x).padStart(2, '0')}`; };
+const hm = min => { min = Math.round(min); return min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`; };
+const durMin = s => s.durationSec ? s.durationSec / 60 : +s.minutes || 0;
+const doneSets = s => (s.ex || []).flatMap(e => (e.sets || []).filter(t => t.ok)).length;
+/** Temps passé sur chaque exercice : du dernier exercice terminé (ou du début) à sa dernière série cochée. */
+function exTimes(s) {
+  const out = []; let prev = s.startedAt;
+  (s.ex || []).map(e => ({ e, ats: (e.sets || []).filter(t => t.ok && t.at).map(t => t.at) })).filter(x => x.ats.length)
+    .sort((a, b) => Math.min(...a.ats) - Math.min(...b.ats))
+    .forEach(({ e, ats }) => { const end = Math.max(...ats); out.push({ name: e.name, sec: Math.max(0, Math.round((end - prev) / 1000)), sets: ats.length }); prev = end; });
+  return out;
+}
+/** Moyennes sur les séances terminées (toutes, ou d'un programme). */
+export function gymAverages(progId) {
+  const l = sessions().filter(s => !progId || s.progId === progId).slice(0, 10);
+  if (!l.length) return null;
+  const mins = l.reduce((a, s) => a + durMin(s), 0) / l.length;
+  const sets = l.reduce((a, s) => a + doneSets(s), 0);
+  const perSet = sets ? l.reduce((a, s) => a + durMin(s) * 60, 0) / sets : 0;
+  const rest = l.filter(s => s.restSec != null);
+  return { n: l.length, mins, perSet, restPct: rest.length ? Math.round(rest.reduce((a, s) => a + s.restSec, 0) / rest.reduce((a, s) => a + (s.durationSec || durMin(s) * 60), 0) * 100) : null };
+}
 const ago = d => { const k = diffDays(d, today()); return k === 0 ? "aujourd'hui" : k === 1 ? 'hier' : `il y a ${k} jours`; };
 
 function renderLive() {
   const s = liveSession();
   if (!s) return `<div class="welcome"><h3>Aucune séance en cours</h3><p><a href="#salle">Choisis un programme</a> pour commencer.</p></div>`;
-  const mins = Math.max(1, Math.round((Date.now() - s.startedAt) / 60000));
-  const prog = S.get(s.progId);
-  let h = `<section class="panel"><div class="panel-h"><h3>${esc(s.title)}</h3><span class="n" id="gymClock">${mins} min</span></div>
-    <p class="muted">Remplis chaque série puis coche-la : le minuteur de repos se lance, avec une durée adaptée à chaque exercice.</p></section>`;
+  const prog = S.get(s.progId), avg = gymAverages(s.progId);
+  let h = `<section class="panel gym-chrono"><div class="panel-h"><h3>${esc(s.title)}</h3><button class="btn sm ghost" data-action="gym-pause">${s.pausedAt ? 'Reprendre' : 'Pause'}</button></div>
+    <b class="mono gym-clock${s.pausedAt ? ' paused' : ''}" id="gymClock">${hms(elapsed(s))}</b>
+    <p class="muted">${s.pausedAt ? 'Chrono en pause.' : `${doneSets(s)} série${doneSets(s) > 1 ? 's' : ''} faite${doneSets(s) > 1 ? 's' : ''}`}${avg ? ` · d'habitude ${esc(hm(avg.mins))} pour cette séance` : ''}</p>
+    <p class="hint">Remplis chaque série puis coche-la : le minuteur de repos se lance, avec une durée adaptée à chaque exercice.</p></section>`;
   h += (s.ex || []).map((e, ei) => {
     const ex = (prog?.exercises || []).find(x => x.id === e.exId) || e;
     const a = advice(ex), ll = lastLine(ex);
@@ -111,9 +136,13 @@ function renderLive() {
 function renderHistory() {
   const list = sessions();
   if (!list.length) return `<div class="welcome"><h3>Pas encore de séance</h3><p>Tes séances terminées apparaîtront ici, avec les charges et les répétitions.</p></div>`;
-  return `<ul class="list panel">${list.slice(0, 60).map(s => {
+  const all = gymAverages(), byProg = programs().map(p => ({ p, a: gymAverages(p.id) })).filter(x => x.a);
+  const stats = all ? `<section class="panel"><div class="panel-h"><h3>Durée moyenne</h3><span class="n">${plural(all.n, 'séance')}</span></div>
+    <div class="stat-row"><div class="stat"><b class="mono">${esc(hm(all.mins))}</b><span>par séance</span></div><div class="stat"><b class="mono">${esc(hms(all.perSet * 1000))}</b><span>par série (repos compris)</span></div>${all.restPct != null ? `<div class="stat"><b class="mono">${all.restPct} %</b><span>du temps en repos</span></div>` : ''}</div>
+    ${byProg.length > 1 ? `<ul class="list">${byProg.map(({ p, a }) => `<li class="row"><span class="row-main"><span class="row-title">${esc(p.title)}</span><span class="row-meta">${plural(a.n, 'séance')}</span></span><b class="mono">${esc(hm(a.mins))}</b></li>`).join('')}</ul>` : ''}</section>` : '';
+  return stats + `<ul class="list panel">${list.slice(0, 60).map(s => {
     const sets = (s.ex || []).flatMap(e => (e.sets || []).filter(t => t.ok));
-    return `<li class="row"><button class="row-main" data-action="gym-sess" data-id="${esc(s.id)}"><span class="row-title">${esc(s.title)}</span><span class="row-meta"><span>${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</span><span>${s.minutes} min</span><span>${plural(sets.length, 'série')}</span></span></button></li>`;
+    return `<li class="row"><button class="row-main" data-action="gym-sess" data-id="${esc(s.id)}"><span class="row-title">${esc(s.title)}</span><span class="row-meta"><span>${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</span><span>⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}</span><span>${plural(sets.length, 'série')}</span></span></button></li>`;
   }).join('')}</ul>`;
 }
 
@@ -124,8 +153,8 @@ function tickClock() {
   clock = setInterval(() => {
     const s = liveSession(), el = document.getElementById('gymClock');
     if (!s || !el) return clearInterval(clock);
-    el.textContent = `${Math.max(1, Math.round((Date.now() - s.startedAt) / 60000))} min`;
-  }, 15000);
+    el.textContent = hms(elapsed(s));
+  }, 1000);
   if (restEnd > Date.now()) showRest();
 }
 function showRest() {
@@ -154,7 +183,10 @@ function newSession(p) {
   };
 }
 async function finish(s) {
-  const minutes = Math.min(180, Math.max(10, Math.round((Date.now() - s.startedAt) / 60000)));
+  if (s.pausedAt) { s.pausedMs = (s.pausedMs || 0) + Date.now() - s.pausedAt; s.pausedAt = null; }
+  if (s.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; }
+  const durationSec = Math.round(elapsed({ ...s, endedAt: Date.now() }) / 1000);
+  const minutes = Math.min(240, Math.max(10, Math.round(durationSec / 60)));
   const w = { kind: 'workout', sport: 'muscu', intensity: 'normal', minutes, date: s.date, note: s.title, gymSessionId: s.id };
   w.kcal = sportKcal(w, currentKg() || 70);
   const wo = await S.save(w);
@@ -166,9 +198,9 @@ async function finish(s) {
   }
   const g = S.get(GOAL_ID);
   if (g) { const k = goalKey(g, s.date); await S.save({ ...g, log: { ...(g.log || {}), [k]: (+(g.log || {})[k] || 0) + 1 } }); }
-  await S.save({ ...s, status: 'done', endedAt: Date.now(), minutes, workoutId: wo.id });
+  await S.save({ ...s, status: 'done', endedAt: Date.now(), minutes, durationSec, restSec: Math.min(s.restSec || 0, durationSec), exTimes: exTimes(s), workoutId: wo.id });
   restEnd = 0; clearInterval(rest); clearInterval(clock);
-  return { minutes, kcal: w.kcal };
+  return { minutes, durationSec, kcal: w.kcal };
 }
 function exForm(p, ex) {
   openForm({
@@ -218,10 +250,20 @@ register({
   'gym-set-ok': async el => {
     const s = liveSession(); if (!s) return;
     const t = s.ex[+el.dataset.e]?.sets[+el.dataset.s]; if (!t) return;
-    t.ok = !t.ok; await saveLive(s); haptic();
+    t.ok = !t.ok; t.at = t.ok ? Date.now() : null;
+    // Repos réellement pris : de la série précédente à celle-ci, au plus la durée prévue.
+    if (s.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; }
+    if (t.ok) { const e0 = s.ex[+el.dataset.e]; s.restFrom = Date.now(); s.restPlan = restOf((S.get(s.progId)?.exercises || []).find(x => x.id === e0.exId) || e0); }
+    await saveLive(s); haptic();
     if (t.ok) { const e = s.ex[+el.dataset.e], ex = (S.get(s.progId)?.exercises || []).find(x => x.id === e.exId) || e; restEnd = Date.now() + restOf(ex) * 1000; setTimeout(showRest, 50); }
   },
-  'gym-rest-stop': () => { restEnd = 0; clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; },
+  'gym-pause': async () => {
+    const s = liveSession(); if (!s) return;
+    if (s.pausedAt) { s.pausedMs = (s.pausedMs || 0) + Date.now() - s.pausedAt; s.pausedAt = null; toast('Chrono relancé'); }
+    else { if (s.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; } s.pausedAt = Date.now(); restEnd = 0; clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; toast('Chrono en pause'); }
+    await saveLive(s);
+  },
+  'gym-rest-stop': async () => { const s = liveSession(); if (s?.restFrom) { s.restSec = (s.restSec || 0) + Math.min(s.restPlan || 0, Math.round((Date.now() - s.restFrom) / 1000)); s.restFrom = null; await saveLive(s); } restEnd = 0; clearInterval(rest); const b = document.getElementById('gymRest'); if (b) b.hidden = true; },
   'gym-set-add': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e) return; const l = e.sets[e.sets.length - 1] || {}; e.sets.push({ r: l.r ?? 10, w: l.w ?? null, ok: false }); await saveLive(s); },
   'gym-set-del': async el => { const s = liveSession(); const e = s?.ex[+el.dataset.e]; if (!e || e.sets.length < 2) return; e.sets.pop(); await saveLive(s); },
   'gym-finish': async () => {
@@ -229,7 +271,7 @@ register({
     const nOk = (s.ex || []).flatMap(e => e.sets).filter(t => t.ok).length;
     if (!nOk && !(await confirmSheet('Terminer sans série ?', 'Aucune série n’est cochée. La séance sera quand même enregistrée.', 'Terminer', false))) return;
     const r = await finish(s);
-    toast(`Séance enregistrée : ${r.minutes} min, ≈ ${r.kcal} kcal`); location.hash = 'salle';
+    toast(`Séance enregistrée : ${hms(r.durationSec * 1000)}, ≈ ${r.kcal} kcal`); location.hash = 'salle';
   },
   'gym-cancel': async () => {
     const s = liveSession(); if (!s) return;
@@ -238,7 +280,8 @@ register({
   },
   'gym-sess': el => {
     const s = S.get(el.dataset.id); if (!s) return;
-    openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ${s.minutes} min</p>
+    openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}${s.restSec ? ` · dont ${esc(hms(s.restSec * 1000))} de repos` : ''}</p>
+      ${(s.exTimes || []).length ? `<ul class="list">${s.exTimes.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-meta">${plural(x.sets, 'série')}</span></span><b class="mono">${esc(hms(x.sec * 1000))}</b></li>`).join('')}</ul>` : ''}
       ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span></p>`; }).join('')}
       <div class="acts"><button class="btn ghost" data-action="gym-sess-del" data-id="${esc(s.id)}">Supprimer</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
   },
