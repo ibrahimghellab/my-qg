@@ -175,7 +175,7 @@ function upcomingTargets() {
     const d = addDays(td, i);
     S.all('event').filter(e => isEvaluation(e) && eventOccursOn(e, d)).forEach(e => {
       const c = courseOfEvent(e);
-      if (!out.some(x => x.date === d && x.title === e.title)) out.push({ key: `${e.id}@${d}`, title: e.title, date: d, courseId: c?.id || null, ev: e.id });
+      if (!out.some(x => x.date === d && x.title === e.title)) out.push({ key: `${e.id}@${d}`, title: e.title, date: d, courseId: c?.id || null, ev: e.id, big: true });
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
@@ -242,7 +242,7 @@ function renderExams() {
   if (!ex.length && !upcomingTargets().length) return html + emptyBox('Aucun examen', 'Ajoute tes examens : tu vois le compte à rebours, tu es prévenu une semaine avant et la veille, et « Planifier » crée tes séances de révision.');
   html += `<section class="panel"><div class="panel-h"><h3>À venir</h3><span class="n">${up.length}</span></div>${up.length ? `<ul class="list">${up.map(examRow).join('')}</ul>` : '<p class="empty">Aucun examen à venir.</p>'}</section>`;
   const evs = upcomingTargets().filter(x => x.ev);
-  if (evs.length) html += `<section class="panel"><div class="panel-h"><h3>Évaluations du calendrier</h3><span class="n">${evs.length}</span></div><ul class="list">${evs.map(x => { const d = diffDays(td, x.date), c = x.courseId ? S.get(x.courseId) : null; return `<li class="row"><span class="jbadge${d <= 3 ? ' hot' : ''}">${jLabel(d)}</span><span class="row-main"><span class="row-title">${esc(x.title)}</span><span class="row-meta">${esc(fmtShort(x.date))}${c ? ' · ' + esc(c.title) : ''}</span></span>${plannedFor(x.key) ? '<span class="pill ok">planifié</span>' : `<button class="btn sm ghost" data-action="plan-revisions" data-ev="${esc(x.ev)}" data-date="${esc(x.date)}">Planifier</button>`}</li>`; }).join('')}</ul></section>`;
+  if (evs.length) html += `<section class="panel"><div class="panel-h"><h3>Évaluations du calendrier</h3><span class="pill">gros examens · révision dès 2 semaines avant</span></div><ul class="list">${evs.map(x => { const d = diffDays(td, x.date), c = x.courseId ? S.get(x.courseId) : null; return `<li class="row"><span class="jbadge${d <= 3 ? ' hot' : ''}">${jLabel(d)}</span><span class="row-main"><span class="row-title">${esc(x.title)}</span><span class="row-meta">${esc(fmtShort(x.date))}${c ? ' · ' + esc(c.title) : ''}</span></span>${plannedFor(x.key) ? '<span class="pill ok">planifié</span>' : `<button class="btn sm ghost" data-action="plan-revisions" data-ev="${esc(x.ev)}" data-date="${esc(x.date)}">Planifier</button>`}</li>`; }).join('')}</ul></section>`;
   if (past.length) html += `<section class="panel"><div class="panel-h"><h3>Passés</h3></div><ul class="list">${past.slice(0, 20).map(examRow).join('')}</ul></section>`;
   return html;
 }
