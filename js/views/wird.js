@@ -121,6 +121,16 @@ export function wirdRows(td = today()) {
   const w = wird(), p = plan(td, w), t = w.time ? +w.time.slice(0, 2) * 60 + +w.time.slice(3) : null;
   const rows = [{ done: p.revDone, t, rank: 2.5, html: `<li class="row${p.revDone ? ' done' : ''}"><button class="check${p.revDone ? ' on' : ''}" data-action="wird-rev" aria-label="Révision faite">${icon('check', 14)}</button>
     <a class="row-main" href="#wird"><span class="row-title">Wird · révision ${esc(p.rev.key)} : ${esc(p.rev.from)} → ${esc(p.rev.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${fmtPages(p.rev.pages)}</span>${(() => { const s = wirdStreak(w); return s.n ? `<span class="streak">${streakTxt(s)}</span>` : ''; })()}</span></a></li>` }];
+  // Rattrapage de série : parties en plus faites aujourd'hui (cochées) et celles encore à faire.
+  const k = wirdStreak(w), n = p.groups.length;
+  p.extras.forEach(x => rows.push({ done: true, t, rank: 2.55, html: `<li class="row done"><button class="check on" data-action="wird-rev-less" aria-label="Annuler la partie en plus">${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · partie en plus ${esc(x.key)} : ${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>rattrapage / avance</span></span></a></li>` }));
+  if (k.catchUp && n > 1) {
+    const doneToday = p.revDone ? 1 + p.extras.length : 0;
+    for (let i = Math.max(doneToday, 1); i < k.catchUp && i < n; i++) {
+      const g = p.groups[(p.todayIdx + i) % n], first = i === Math.max(doneToday, 1);
+      rows.push({ done: false, t, rank: 2.55, html: `<li class="row"><button class="check" data-action="${p.revDone && first ? 'wird-rev-more' : 'wird-rev'}" aria-label="Partie de rattrapage faite"${p.revDone && first ? '' : ' disabled'}>${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · rattrapage : partie ${esc(g.key)} : ${esc(g.from)} → ${esc(g.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.revDone ? '' : 'après la révision du jour · '}pour garder ta série à ${k.catchStreak} jours</span></span></a></li>` });
+    }
+  }
   if (p.consolidation) rows.push({ done: !!((w.log || {})[td] || {}).conso, t, rank: 2.6, html: `<li class="row"><button class="check${((w.log || {})[td] || {}).conso ? ' on' : ''}" data-action="wird-conso" aria-label="Consolidation faite">${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · consolidation de la semaine</span><span class="row-meta"><span class="tag">Wird</span><span>${plural(p.week.length, 'portion')} à réciter, pas de nouvelle portion</span></span></a></li>` });
   else if (p.news.length || p.newDone) rows.push({ done: p.newDone, t, rank: 2.6, html: `<li class="row${p.newDone ? ' done' : ''}"><span class="ring" style="--p:${p.newDone ? 100 : 0}" aria-hidden="true"></span><a class="row-main" href="#wird"><span class="row-title">Wird · nouvelle portion : ${esc(p.newDone ? 'acquise' : p.news.map(u => u.label).join(' + '))}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.newDone ? 'Bravo, elle rejoint ta révision' : `p. ${p.news.map(u => u.page).join(', ')} · ouvre pour la méthode`}</span></span></a></li>` });
   return rows;
@@ -192,6 +202,10 @@ register({
     const key = groups(w)[w.nextGroup % n].key;
     w = setLog(w, { revExtra: (+l.revExtra || 0) + 1 }); w.nextGroup = (w.nextGroup + 1) % n;
     await saveWird(w); toast(`Partie ${key} révisée en plus, tu prends de l'avance`);
+  },
+  'wird-rev-less': async () => {
+    let w = wird(); const n = groups(w).length, l = (w.log || {})[today()] || {}; if (!(+l.revExtra > 0)) return;
+    w = setLog(w, { revExtra: +l.revExtra - 1 }); w.nextGroup = (w.nextGroup - 1 + n) % n; await saveWird(w);
   },
   'wird-new-more': async () => { let w = wird(); const l = (w.log || {})[today()] || {}; if (l.unit !== 'ok' || !UNITS[w.unit]) return; await saveWird(setLog(w, { unit: 'more' })); },
   'wird-force-new': async () => { let w = wird(); const l = (w.log || {})[today()] || {}; await saveWird(setLog(w, { forceNew: !l.forceNew })); },
