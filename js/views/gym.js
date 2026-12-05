@@ -116,6 +116,8 @@ function cursor(s) {
   return { ei, si: s.ex[ei].sets.findIndex(t => !t.ok) };
 }
 const exOf = (s, e) => (S.get(s.progId)?.exercises || []).find(x => x.id === e.exId) || e;
+/** Dernière série cochée (la plus récente). */
+const lastDone = s => { let best = null; s.ex.forEach((e, ei) => e.sets.forEach((t, si) => { if (t.ok && (!best || (t.at || 0) >= best.at)) best = { ei, si, at: t.at || 0 }; })); return best; };
 const setTxt = (e, t) => `${t.r ?? '?'} × ${load(e, t.w)}`;
 
 function renderLive() {
@@ -134,7 +136,7 @@ function renderLive() {
       <span class="muted">conseillé ≈ ${mmss(plan)}</span>
       ${nx ? `<p class="gym-next">Ensuite : <b>${esc(nx.name)}</b> · série ${c.si + 1}/${nx.sets.length} · ${esc(setTxt(nx, nt))}</p>` : '<p class="gym-next">C’était la dernière série.</p>'}
       ${(() => { const le = s.ex[s.lastEx ?? -1]; return le ? `<label class="gym-note"><span>Note sur ${esc(le.name)}</span><textarea rows="2" data-change="gym-note" data-e="${s.lastEx}" placeholder="Ex. plus léger pour bien cibler l’épaule, siège au cran 3…">${esc(le.sessNote ?? exOf(s, le).note ?? '')}</textarea><small class="muted">Gardée pour la prochaine fois.</small></label>` : ''; })()}
-      <button class="btn big" data-action="gym-rest-stop">${nx ? 'Repos fini · série suivante' : 'Repos fini'}</button></section>`;
+      <button class="btn big" data-action="gym-rest-stop">${nx ? 'Repos fini · série suivante' : 'Repos fini'}</button>${lastDone(s) ? '<button class="link gym-back" data-action="gym-back">↩ Revenir à la série d’avant</button>' : ''}</section>`;
   } else if (c) {
     const e = s.ex[c.ei], t = e.sets[c.si], ex = exOf(s, e), a = advice(ex), ll = lastLine(ex);
     const done = e.sets.map((x, k) => x.ok ? `<span class="pill ok">S${k + 1} · ${esc(setTxt(e, x))}</span>` : '').join('');
@@ -150,9 +152,9 @@ function renderLive() {
       </div>
       <button class="btn big ok" data-action="gym-set-ok" data-e="${c.ei}" data-s="${c.si}">${icon('check', 18)}Série faite</button>
       ${done ? `<div class="chips">${done}</div>` : ''}
-      <div class="acts"><button class="btn ghost sm" data-action="gym-set-add" data-e="${c.ei}">+ Série</button>${e.sets.length > 1 && !e.sets[e.sets.length - 1].ok ? `<button class="btn ghost sm" data-action="gym-set-del" data-e="${c.ei}">− Série</button>` : ''}<button class="btn ghost sm" data-action="gym-skip-ex" data-e="${c.ei}">Passer l’exercice</button></div></section>`;
+      <div class="acts"><button class="btn ghost sm" data-action="gym-set-add" data-e="${c.ei}">+ Série</button>${e.sets.length > 1 && !e.sets[e.sets.length - 1].ok ? `<button class="btn ghost sm" data-action="gym-set-del" data-e="${c.ei}">− Série</button>` : ''}<button class="btn ghost sm" data-action="gym-skip-ex" data-e="${c.ei}">Passer l’exercice</button></div>${lastDone(s) ? '<button class="link gym-back" data-action="gym-back">↩ Revenir à la série d’avant</button>' : ''}</section>`;
   } else {
-    h += `<section class="panel gym-focus"><h2>Toutes les séries sont faites 💪</h2><p class="muted">Termine la séance pour l’enregistrer.</p><button class="btn big ok" data-action="gym-finish">Terminer la séance</button></section>`;
+    h += `<section class="panel gym-focus"><h2>Toutes les séries sont faites 💪</h2><p class="muted">Termine la séance pour l’enregistrer.</p><button class="btn big ok" data-action="gym-finish">Terminer la séance</button>${lastDone(s) ? '<button class="link gym-back" data-action="gym-back">↩ Revenir à la série d’avant</button>' : ''}</section>`;
   }
   // Vue d'ensemble : changer d'exercice (machine prise…) ou corriger une série.
   h += `<details class="panel gym-all"><summary><b>Toute la séance</b><span class="muted"> · changer d’exercice, corriger une série</span></summary>
@@ -283,6 +285,12 @@ register({
     if (liveSession()) { location.hash = 'salle/seance'; return; }
     const p = S.get(el.dataset.id); if (!p) return;
     await S.save(newSession(p)); location.hash = 'salle/seance';
+  },
+  'gym-back': async () => {
+    const s = liveSession(); if (!s) return; const l = lastDone(s); if (!l) return;
+    const t = s.ex[l.ei].sets[l.si]; t.ok = false; t.at = null;
+    s.restFrom = null; s.cur = l.ei; s.ex[l.ei].skipped = false;
+    await saveLive(s); clearInterval(rest); haptic(); toast('Série rouverte : corrige puis valide-la'); window.scrollTo({ top: 0 });
   },
   'gym-note': async inp => { const s = liveSession(); const e = s?.ex[+inp.dataset.e]; if (!e) return; e.sessNote = inp.value.trim(); await saveLive(s); toast('Note enregistrée'); },
   'gym-set': async inp => {

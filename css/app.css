@@ -590,3 +590,4 @@ a.banner { text-decoration: none; color: var(--ink); }
 .gym-all .gym-ex.cur h3 { color: var(--accent, var(--ink)); }
 .gym-note { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; font-size: 13px; font-weight: 600; }
 .gym-note textarea { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); color: var(--ink); font-family: inherit; font-size: 16px; font-weight: 400; resize: vertical; }
+.gym-back { align-self: center; margin-top: 4px; font-size: 14px; }
