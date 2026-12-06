@@ -119,7 +119,7 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
         txs.push(...(r.transactions ?? []));
         key = r.continuation_key ?? null;
       } while (key && ++pages < 60);
-      const rows = txs.filter(t => (t.status ?? 'BOOK') === 'BOOK').map(t => {
+      const rows = txs.filter(t => ['BOOK', 'PDNG'].includes(t.status ?? 'BOOK')).map(t => {
         const out = t.credit_debit_indicator === 'DBIT';
         const party = (out ? t.creditor?.name : t.debtor?.name) ?? '';
         const info = (t.remittance_information ?? []).join(' ');
@@ -131,14 +131,29 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
           title: clean(party || info) || (out ? 'Dépense' : 'Rentrée'), amount: Math.abs(+t.transaction_amount.amount), type: out ? 'out' : 'in',
           category: guess(text, out), date, source: 'bank', bank: c.aspsp.name, account: a.label,
           internal: isInternal({ party, info, bank: c.aspsp.name, counterIban }, names, ownIbans), party: party || null, counterIban: counterIban || null, note: info.slice(0, 200) || null, createdAt: Date.now(),
+          ...(t.status === 'PDNG' ? { pending: true } : {}),
         } };
       }).filter(r => r.data.date && r.data.amount);
       rows.forEach(r => { if (!oldest || r.data.date < oldest) oldest = r.data.date; });
       if (rows.length) {
-        const { data: existing } = await sb.from('items').select('id').eq('user_id', OWNER).in('id', rows.map(r => r.id));
-        const have = new Set((existing ?? []).map(e => e.id));
+        const { data: existing } = await sb.from('items').select('id,data').eq('user_id', OWNER).in('id', rows.map(r => r.id));
+        const have = new Map((existing ?? []).map(e => [e.id, e.data]));
         const fresh = rows.filter(r => !have.has(r.id));
-        for (let i = 0; i < fresh.length; i += 200) await put(fresh.slice(i, i + 200));
+        // Opération « en attente » devenue définitive sous le même identifiant : on garde tes modifications, on retire juste l'attente.
+        const settled = rows.filter(r => !r.data.pending && have.get(r.id)?.pending).map(r => { const { pending: _p, ...old } = have.get(r.id); return { id: r.id, kind: 'expense', data: { ...old, date: r.data.date, amount: r.data.amount } }; });
+        // Opérations en attente déjà enregistrées pour ce compte : remplacées par la version définitive, ou retirées si annulées.
+        const { data: pend } = await sb.from('items').select('id,data').eq('user_id', OWNER).eq('kind', 'expense').eq('deleted', false).eq('data->>bank', c.aspsp.name).eq('data->>account', a.label).eq('data->>pending', 'true');
+        const seen = new Set(rows.map(r => r.id)), drop: { id: string; kind: string; data: unknown; deleted: boolean }[] = [];
+        const days = (x: string, y: string) => Math.abs(Date.parse(x) - Date.parse(y)) / 864e5;
+        for (const pr of pend ?? []) {
+          if (seen.has(pr.id) && rows.find(r => r.id === pr.id)?.data.pending) continue;      // toujours en attente
+          if (settled.some(x => x.id === pr.id)) continue;
+          const twin = fresh.find(r => !r.data.pending && r.data.type === pr.data.type && Math.abs(r.data.amount - pr.data.amount) < 0.01 && days(r.data.date, pr.data.date) <= 7);
+          if (twin) { twin.data = { ...twin.data, category: pr.data.category ?? twin.data.category, internal: pr.data.internalManual ? pr.data.internal : twin.data.internal }; drop.push({ id: pr.id, kind: 'expense', data: pr.data, deleted: true }); }
+          else if (!seen.has(pr.id) && pr.data.date >= from.toISOString().slice(0, 10)) drop.push({ id: pr.id, kind: 'expense', data: pr.data, deleted: true });
+        }
+        const writes = [...fresh, ...settled, ...drop];
+        for (let i = 0; i < writes.length; i += 200) await put(writes.slice(i, i + 200));
         added += fresh.length;
       }
     } catch (e) { error = (e as Error).message; }
