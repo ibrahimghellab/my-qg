@@ -77,8 +77,27 @@ const PARSE_SCHEMA = {
 };
 
 /** Appelle Gemini (avec repli sur d'autres modèles) et renvoie le JSON produit, ou une réponse d'erreur prête à renvoyer. */
+// Google retire régulièrement des modèles : on demande la liste des modèles « flash » disponibles avec cette clé.
+let found: string[] | null = null;
+async function models(): Promise<string[]> {
+  if (found) return found;
+  try {
+    const r = await fetch(`${API}?pageSize=200`, { headers: { 'x-goog-api-key': Deno.env.get('GEMINI_API_KEY')! } });
+    const j = await r.json();
+    const names: string[] = (j.models || []).filter((m: any) => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map((m: any) => String(m.name).replace(/^models\//, '')).filter((x: string) => /flash/.test(x) && !/image|tts|audio|live|embed|exp|8b/.test(x));
+    const ver = (x: string) => Number((x.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+    const score = (x: string) => (/latest/.test(x) ? 100 : ver(x) * 10) - (/lite/.test(x) ? 5 : 0) - (/preview/.test(x) ? 3 : 0);
+    const dyn = names.sort((a, b) => score(b) - score(a));
+    found = [...new Set([...MODELS.filter(m => names.includes(m)), ...dyn])].slice(0, 7);
+  } catch { found = null; }
+  return found && found.length ? found : MODELS;
+}
+
 async function gemini(system: string, schema: unknown, parts: unknown[], temperature = 0.2): Promise<{ out?: any; model?: string; err?: Response }> {
   let last = '', limited = false;
+  const tried: string[] = [];
+  const MODELS = await models();
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
   // Gemini renvoie souvent 503 (« surchargé ») quelques secondes : on réessaie, puis on passe au modèle suivant.
   for (const [i, model] of [...MODELS.map(m => [0, m]), ...MODELS.slice(0, 2).map(m => [1, m])] as [number, string][]) {
@@ -90,7 +109,8 @@ async function gemini(system: string, schema: unknown, parts: unknown[], tempera
     });
     const res = await r.json().catch(() => null);
     const status = r.status;
-    if (status === 404) { last = `modèle ${model} indisponible`; continue; }
+    tried.push(`${model} ${status}`);
+    if (status === 404) { last = `modèle ${model} indisponible`; found = null; continue; }
     if (status === 429) { limited = true; last = 'limite atteinte'; continue; } // chaque modèle a son propre quota gratuit
     if (status === 400 && /API key/i.test(JSON.stringify(res))) return { err: json({ error: 'La clé GEMINI_API_KEY est refusée par Google. Vérifie-la sur aistudio.google.com.' }, 400) };
     if (status >= 500) { last = `Gemini indisponible (${status})`; continue; }
@@ -101,7 +121,8 @@ async function gemini(system: string, schema: unknown, parts: unknown[], tempera
     try { return { out: JSON.parse(raw), model }; } catch { return { err: json({ error: 'Réponse illisible de Gemini, réessaie.' }, 502) }; }
   }
   if (limited) return { err: json({ error: 'Limite gratuite de Gemini atteinte pour le moment. Réessaie dans une minute (ou demain si la limite du jour est dépassée).' }, 429) };
-  return { err: json({ error: `Gemini est surchargé en ce moment (${last}). Réessaie dans quelques minutes.` }, 502) };
+  console.log('gemini échec', tried.join(', '));
+  return { err: json({ error: `Gemini est surchargé en ce moment (${last}). Réessaie dans quelques minutes.`, tried }, 502) };
 }
 
 const n = (x: unknown) => Math.max(0, Math.round(Number(x) || 0));
