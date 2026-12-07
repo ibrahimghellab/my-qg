@@ -96,6 +96,88 @@ function detectedPanel() {
 
 /* ---------- abonnements ---------- */
 const perMonth = s => s.period === 'yearly' ? (+s.amount || 0) / 12 : s.period === 'weekly' ? (+s.amount || 0) * 52 / 12 : (+s.amount || 0);
+/* ---------- plan du mois : salaire → enveloppes → ce qui reste = épargne ---------- */
+const CAT_COL = { Logement: '#9a7b2f', Courses: '#2f9e8f', Transport: '#3a5bd9', Loisirs: '#d9822b', Santé: '#d94f70', Études: '#6b8e23', Restaurants: '#c8553d', Shopping: '#8e44ad', Abonnements: '#5c7cfa', Autre: '#8a8f98', Épargne: '#3f9a5a' };
+const catCol = c => CAT_COL[c] || '#8a8f98';
+const PLAN_CATS = EXP_OUT.filter(c => c !== 'Abonnements');
+// Salaire : la plus grosse rentrée qui revient chaque mois depuis la même source.
+export function detectSalary() {
+  const td = today(), since = addMonths(td.slice(0, 7) + '-01', -4), g = {};
+  S.all('expense').filter(e => e.type === 'in' && !e.internal && e.date >= since && +e.amount >= 300).forEach(e => { const k = merchant(e.party || e.title); if (k) (g[k] ||= []).push(e); });
+  let best = null;
+  Object.entries(g).forEach(([k, es]) => {
+    const months = new Set(es.map(e => e.date.slice(0, 7)));
+    if (months.size < 2) return;
+    const amts = es.map(e => +e.amount).sort((a, b) => a - b), med = amts[Math.floor(amts.length / 2)];
+    const last = es.sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (!best || med > best.amount) best = { key: k, amount: Math.round(med), day: +last.date.slice(8), title: last.title };
+  });
+  return best;
+}
+const subsTotal = () => S.all('subscription').filter(s => s.active !== false).reduce((a, s) => a + perMonth(s), 0);
+function planOf(st = S.settings()) {
+  const p = st.budgetPlan; if (!p || !(+p.income > 0)) return null;
+  const caps = st.catBudgets || {}, subs = subsTotal();
+  const parts = [['Abonnements', subs], ...PLAN_CATS.filter(c => +caps[c] > 0).map(c => [c, +caps[c]])].filter(([, v]) => v > 0);
+  const spent = parts.reduce((a, [, v]) => a + v, 0);
+  return { income: +p.income, payDay: +p.payDay || 0, parts, spent, save: +p.income - spent };
+}
+// Anneau segmenté (SVG) : chaque part en couleur, le reste en gris clair.
+function ring(parts, total, center, size = 132) {
+  const r = 52, C = 2 * Math.PI * r; let off = 0;
+  const segs = parts.filter(([, v]) => v > 0).map(([c, v]) => { const len = Math.min(v / total, 1 - off / C) * C; const s = `<circle r="${r}" cx="60" cy="60" style="fill:none;stroke:${catCol(c)};stroke-width:12;stroke-dasharray:${Math.max(0, len - 1.5)} ${C};stroke-dashoffset:${-off}"/>`; off += len; return s; }).join('');
+  return `<div class="bring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 120 120"><g transform="rotate(-90 60 60)"><circle r="${r}" cx="60" cy="60" style="fill:none;stroke:var(--surface-2);stroke-width:12"/>${segs}</g></svg><div class="bring-c">${center}</div></div>`;
+}
+function planPanel(sOut, sIn, byCat) {
+  const p = planOf();
+  if (!p) {
+    const sal = detectSalary();
+    return `<section class="panel plan-cta"><div class="panel-h"><h3>Planifie ton mois</h3></div><p class="hint">Pars de ton salaire${sal ? ` (≈ ${eur(sal.amount)} détectés)` : ''}, donne une enveloppe à chaque poste (abonnements, transport, courses…) : ce qui reste, c’est ton épargne prévue.</p><div class="acts"><button class="btn sm" data-action="plan-month">${icon('plus', 14)}Faire mon plan</button></div></section>`;
+  }
+  const rest = p.save, realSave = sIn - sOut, planned = new Map(p.parts);
+  // Épargne en vue : revenu prévu − (pour chaque enveloppe, le plus grand entre l'enveloppe et ce qui est déjà dépensé) − les dépenses hors plan.
+  const outside = Object.entries(byCat).filter(([c]) => !planned.has(c)).reduce((a, [, v]) => a + v, 0);
+  const proj = p.income - [...planned].reduce((a, [c, v]) => a + Math.max(v, byCat[c] || 0), 0) - outside;
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const bar = sOut ? `<div class="stackbar">${cats.map(([c, v]) => `<i style="flex:${v};background:${catCol(c)}" title="${esc(c)}"></i>`).join('')}${realSave > 0 ? `<i style="flex:${realSave};background:${catCol('Épargne')}" title="Épargne"></i>` : ''}</div>
+    <div class="legend">${cats.slice(0, 6).map(([c, v]) => `<span><i style="background:${catCol(c)}"></i>${esc(c)} ${eur(v)}</span>`).join('')}${realSave > 0 ? `<span><i style="background:${catCol('Épargne')}"></i>Épargne ${eur(realSave)}</span>` : ''}</div>` : '';
+  return `<section class="panel"><div class="panel-h"><h3>Plan du mois</h3><button class="link" data-action="plan-month">Modifier</button></div>
+    <div class="plan-top">${ring(p.parts, p.income, `<b class="mono ${rest < 0 ? 'low' : 'good'}">${eur(rest)}</b><span>${rest < 0 ? 'manquent' : 'épargne prévue'}</span>`)}
+      <ul class="plan-list"><li><span>Revenu prévu</span><b class="mono">${eur(p.income)}</b></li>${p.parts.map(([c, v]) => `<li><span><i style="background:${catCol(c)}"></i>${esc(c)}</span><b class="mono">${eur(v)}</b></li>`).join('')}</ul></div>
+    <div class="split2"><div><span>Dépensé</span><b class="mono">${eur(sOut)}</b><small>${Math.round(sOut / (p.spent || 1) * 100)} % des ${eur(p.spent)} prévus</small></div><div><span>Épargne en vue</span><b class="mono ${proj < 0 ? 'low' : 'good'}">${eur(proj)}</b><small>si tu restes dans tes enveloppes · objectif ${eur(rest)}</small></div></div>
+    ${bar}</section>`;
+}
+// Calendrier du mois : prélèvements prévus, salaire, et ce qui est vraiment passé.
+function monthEvents(mk) {
+  const start = mk + '-01', end = addMonths(start, 1), td = today(), ev = {};
+  const push = (d, x) => (ev[d] ||= []).push(x);
+  S.all('subscription').filter(s => s.active !== false && s.anchor).forEach(s => {
+    let d = nextOccurrence(s.anchor, s.period || 'monthly', start);
+    for (let i = 0; d && d < end && i < 6; i++) { push(d, { t: s.title, a: -(+s.amount || 0), c: 'Abonnements', sub: true }); d = nextOccurrence(s.anchor, s.period || 'monthly', addDays(d, 1)); }
+  });
+  const real = S.all('expense').filter(e => monthKey(e.date || '') === mk && !e.internal);
+  real.filter(e => e.type === 'in' && +e.amount >= 50).forEach(e => push(e.date, { t: e.title, a: +e.amount, c: e.category || 'Autre', inc: true, done: true }));
+  const p = planOf(), sal = detectSalary();
+  if (p && p.payDay && !real.some(e => e.type === 'in' && +e.amount >= p.income * 0.6)) {
+    const last = new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate();
+    push(`${mk}-${String(Math.min(p.payDay, last)).padStart(2, '0')}`, { t: sal?.title || 'Salaire', a: p.income, c: 'Salaire', inc: true });
+  }
+  return ev;
+}
+function monthCal(mk) {
+  const ev = monthEvents(mk), td = today(), start = mk + '-01';
+  const lead = (new Date(start + 'T12:00').getDay() + 6) % 7, days = new Date(+mk.slice(0, 4), +mk.slice(5, 7), 0).getDate();
+  const spentDay = {}; S.all('expense').filter(e => monthKey(e.date || '') === mk && !e.internal && e.type !== 'in').forEach(e => { spentDay[e.date] = (spentDay[e.date] || 0) + (+e.amount || 0); });
+  const toCome = Object.entries(ev).filter(([d]) => d >= td).flatMap(([, xs]) => xs).filter(x => x.sub).reduce((a, x) => a - x.a, 0);
+  let cells = '<span class="bc-h">L</span><span class="bc-h">M</span><span class="bc-h">M</span><span class="bc-h">J</span><span class="bc-h">V</span><span class="bc-h">S</span><span class="bc-h">D</span>' + '<span></span>'.repeat(lead);
+  for (let i = 1; i <= days; i++) {
+    const d = `${mk}-${String(i).padStart(2, '0')}`, xs = ev[d] || [];
+    const chip = xs.length ? xs.slice(0, 2).map(x => `<em class="${x.a > 0 ? 'in' : ''}" style="--c:${x.inc ? catCol('Épargne') : catCol(x.c)}">${x.a > 0 ? '+' : '−'}${Math.round(Math.abs(x.a))}</em>`).join('') : '';
+    cells += `<button class="bc-d${d === td ? ' today' : ''}${d < td ? ' past' : ''}" data-action="budget-day" data-d0="${d}"><span>${i}</span>${chip}${spentDay[d] && !xs.length ? `<small>${Math.round(spentDay[d])}</small>` : ''}</button>`;
+  }
+  return `<section class="panel"><div class="panel-h"><h3>Calendrier du mois</h3>${mk === monthKey(td) && toCome ? `<span class="n">${eur(toCome)} à venir</span>` : ''}</div>
+    <div class="bcal">${cells}</div><p class="hint">Pastilles : prélèvements prévus (abonnements) et rentrées. Petit chiffre gris : ce que tu as dépensé ce jour-là. Touche un jour pour le détail.</p></section>`;
+}
 function renderSubs() {
   const td = today();
   const subs = S.all('subscription').map(s => ({ ...s, next: nextOccurrence(s.anchor, s.period || 'monthly', td) })).sort((a, b) => (a.active === false) - (b.active === false) || (a.next || '').localeCompare(b.next || ''));
@@ -151,11 +233,13 @@ function renderBudget() {
   const pct = budget ? Math.min(100, sOut / budget * 100) : 0;
   let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>
     ${bankPanel()}
-    <div class="weeknav"><button class="iconbtn sm" data-action="month" data-d="-1" aria-label="Mois précédent">${icon('chev-l', 18)}</button><span class="cap">${esc(fmtMonth(month))}</span><button class="iconbtn sm" data-action="month" data-d="1" aria-label="Mois suivant">${icon('chev-r', 18)}</button></div>
+    <div data-swipe="month"><div class="weeknav"><button class="iconbtn sm" data-action="month" data-d="-1" aria-label="Mois précédent">${icon('chev-l', 18)}</button><span class="cap">${esc(fmtMonth(month))}</span><button class="iconbtn sm" data-action="month" data-d="1" aria-label="Mois suivant">${icon('chev-r', 18)}</button></div>
     <div class="stat-row">
       <div class="stat"><b class="mono">${eur(sOut)}</b><span>dépenses</span></div>
       <div class="stat"><b class="mono">${eur(sIn)}</b><span>rentrées</span></div>
       <div class="stat"><b class="mono ${sIn - sOut < 0 ? 'low' : 'good'}">${eur(sIn - sOut)}</b><span>solde du mois</span></div></div>
+    ${planPanel(sOut, sIn, byCat)}
+    ${monthCal(month)}
     <details class="explain"><summary>Comment lire ces chiffres ?</summary>
       <ul>
         <li><b>Dépenses</b> : tout l'argent sorti ce mois-ci, tous comptes confondus (courses, envois à des amis, abonnements…).</li>
@@ -168,7 +252,7 @@ function renderBudget() {
       ${budget ? `<span class="meter big"><i class="${pct >= 100 ? 'low' : pct >= 80 ? 'mid' : 'good'}" style="width:${pct}%"></i></span><p class="empty">${eur(sOut)} sur ${eur(budget)} · ${sOut <= budget ? `il reste ${eur(budget - sOut)}` : `dépassé de ${eur(sOut - budget)}`}</p>` : '<p class="empty">Fixe un plafond de dépenses pour le mois et suis où tu en es.</p>'}
       ${subsM ? `<p class="hint">Tes abonnements représentent ${eur(subsM)} par mois (non comptés ici s’ils ne sont pas saisis comme dépenses).</p>` : ''}</section>
     <div class="toolbar">${newBtn('expense', 'Ajouter une opération', { date: month === monthKey(td) ? td : month + '-01' })}</div>`;
-  if (!ex.length) return html + emptyBox('Rien ce mois-ci', 'Ajoute tes dépenses et tes rentrées au fil de l’eau. Tu verras où part ton argent, catégorie par catégorie.');
+  if (!ex.length) return html + emptyBox('Rien ce mois-ci', 'Ajoute tes dépenses et tes rentrées au fil de l’eau. Tu verras où part ton argent, catégorie par catégorie.') + '</div>';
   const caps = st.catBudgets || {};
   const capCats = Object.keys(caps).filter(c => +caps[c] > 0 && !byCat[c]).map(c => [c, 0]);
   const allCats = [...cats, ...capCats];
@@ -176,7 +260,7 @@ function renderBudget() {
     const cap = +caps[c] || 0, p = cap ? v / cap * 100 : v / max * 100;
     return `<div class="barrow"><span>${esc(c)}</span><span class="meter"><i class="${cap ? (p >= 100 ? 'low' : p >= 80 ? 'mid' : 'good') : ''}" style="width:${Math.min(100, p)}%"></i></span><b class="mono">${eur(v)}${cap ? `<small> / ${eur(cap)}</small>` : ''}</b></div>`;
   }).join('')}</div>${Object.keys(caps).length ? '' : '<p class="hint">Fixe un plafond par catégorie (ex. Restaurants 120 €) : tu es prévenu à 80 % puis en cas de dépassement.</p>'}</section>`;
-  html += `<section class="panel"><div class="panel-h"><h3>Opérations</h3><span class="n">${ex.length}</span></div><ul class="list">${ex.map(e => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtDM(e.date))} · ${esc(e.internal ? 'Entre tes comptes' : e.category || 'Autre')}${e.bank ? ` · <span class="tag">${esc(e.bank)}</span>` : ''}${e.pending ? ' · <span class="pill">en attente</span>' : ''}${exChip(e)}</span></button>${e.internal ? `<span class="amount mono muted" title="Pas compté : virement entre tes comptes">↔ ${eur(e.amount)}</span>` : `<span class="amount mono ${e.type === 'in' ? 'good' : ''}">${e.type === 'in' ? '+' : '−'}${eur(e.amount)}</span>`}</li>`).join('')}</ul></section>`;
+  html += `<section class="panel"><div class="panel-h"><h3>Opérations</h3><span class="n">${ex.length}</span></div><ul class="list">${ex.map(e => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtDM(e.date))} · ${esc(e.internal ? 'Entre tes comptes' : e.category || 'Autre')}${e.bank ? ` · <span class="tag">${esc(e.bank)}</span>` : ''}${e.pending ? ' · <span class="pill">en attente</span>' : ''}${exChip(e)}</span></button>${e.internal ? `<span class="amount mono muted" title="Pas compté : virement entre tes comptes">↔ ${eur(e.amount)}</span>` : `<span class="amount mono ${e.type === 'in' ? 'good' : ''}">${e.type === 'in' ? '+' : '−'}${eur(e.amount)}</span>`}</li>`).join('')}</ul></section></div>`;
   return html;
 }
 
@@ -317,6 +401,47 @@ register({
     toast(`${title} ajouté aux abonnements`);
   },
   'sub-detect-ignore': async el => { const st = S.settings(); await S.updateSettings({ subIgnore: [...new Set([...(st.subIgnore || []), el.dataset.k])] }); },
+  'plan-month': () => {
+    const st = S.settings(), caps = st.catBudgets || {}, sal = detectSalary(), bp = st.budgetPlan || {}, subs = subsTotal();
+    const m0 = monthKey(today()) + '-01', from = addMonths(m0, -3), avg = {};
+    S.all('expense').filter(e => !e.internal && e.type !== 'in' && e.date >= from && e.date < m0).forEach(e => { const c = e.category || 'Autre'; avg[c] = (avg[c] || 0) + (+e.amount || 0) / 3; });
+    const inc = bp.income || sal?.amount || '';
+    const sheet = openSheet(`<h2>Plan du mois</h2><div id="planRing" class="plan-ring"></div>
+      <div class="fields"><div class="field"><label for="plInc">Revenu mensuel (€)</label><input id="plInc" type="number" inputmode="decimal" step="10" min="0" value="${esc(inc)}"></div>
+        <div class="field"><label for="plDay">Jour de paie</label><input id="plDay" type="number" inputmode="numeric" min="1" max="31" value="${esc(bp.payDay || sal?.day || '')}"></div></div>
+      ${sal ? `<p class="hint">Salaire détecté sur tes comptes : ≈ ${eur(sal.amount)} vers le ${sal.day}.</p>` : ''}
+      <ul class="plan-edit"><li><span><i style="background:${catCol('Abonnements')}"></i>Abonnements<small>calculé depuis tes abonnements</small></span><b class="mono">${eur(subs)}</b></li>
+      ${PLAN_CATS.map(c => `<li><label for="pl-${esc(c)}"><i style="background:${catCol(c)}"></i>${esc(c)}${avg[c] >= 1 ? `<small>moy. 3 mois : ${eur(Math.round(avg[c]))}</small>` : ''}</label><input id="pl-${esc(c)}" data-c="${esc(c)}" type="number" inputmode="decimal" step="10" min="0" placeholder="—" value="${esc(caps[c] || '')}"></li>`).join('')}</ul>
+      <p class="hint">Chaque enveloppe devient aussi le plafond de la catégorie : tu es prévenu à 80 % puis en cas de dépassement.</p>
+      <div class="sheet-foot"><button class="btn ghost" data-c="close">Annuler</button><span class="spacer"></span><button class="btn" data-c="save">Enregistrer</button></div>`);
+    const read = () => { const v = {}; sheet.querySelectorAll('input[data-c]').forEach(i => { if (+i.value > 0) v[i.dataset.c] = +i.value; }); return v; };
+    const draw = () => {
+      const income = +sheet.querySelector('#plInc').value || 0, v = read();
+      const parts = [['Abonnements', subs], ...Object.entries(v)].filter(([, x]) => x > 0), used = parts.reduce((a, [, x]) => a + x, 0), rest = income - used;
+      sheet.querySelector('#planRing').innerHTML = ring(parts, Math.max(income, used, 1), `<b class="mono ${rest < 0 ? 'low' : 'good'}">${eur(rest)}</b><span>${rest < 0 ? 'manquent' : 'restant → épargne'}</span>`, 150);
+    };
+    sheet.addEventListener('input', draw); draw();
+    sheet.addEventListener('click', async e => {
+      const b = e.target.closest('[data-c]'); if (!b || b.tagName === 'INPUT') return;
+      if (b.dataset.c === 'close') return closeSheet();
+      if (b.dataset.c !== 'save') return;
+      const income = +sheet.querySelector('#plInc').value || 0, payDay = +sheet.querySelector('#plDay').value || 0, v = read();
+      if (!income) return toast('Indique ton revenu mensuel');
+      const keep = caps.Abonnements ? { Abonnements: caps.Abonnements } : {};
+      await S.updateSettings({ budgetPlan: { income, payDay: Math.min(31, Math.max(0, payDay)) }, catBudgets: { ...keep, ...v }, monthlyBudget: Math.round(subs + Object.values(v).reduce((a, x) => a + x, 0)) });
+      closeSheet(); toast('Plan enregistré');
+    });
+  },
+  'budget-day': el => {
+    const d = el.dataset.d0, mk = d.slice(0, 7), plan = (monthEvents(mk)[d] || []).filter(x => !x.done);
+    const ops = S.all('expense').filter(e => e.date === d).sort((a, b) => (a.type === 'in') - (b.type === 'in'));
+    const row = (t, a, meta, muted) => `<li class="row"><span class="row-main"><span class="row-title">${esc(t)}</span><span class="row-meta">${meta}</span></span><span class="amount mono ${muted ? 'muted' : a > 0 ? 'good' : ''}">${muted ? '↔ ' : a > 0 ? '+' : '−'}${eur(Math.abs(a))}</span></li>`;
+    const sh = openSheet(`<h2>${esc(fmtDMY(d))}</h2>
+      ${plan.length ? `<h3 class="sub">Prévu</h3><ul class="list">${plan.map(x => row(x.t, x.a, x.sub ? 'Abonnement' : 'Salaire prévu')).join('')}</ul>` : ''}
+      <h3 class="sub">Opérations</h3>${ops.length ? `<ul class="list">${ops.map(e => row(e.title, e.type === 'in' ? +e.amount : -e.amount, esc(e.internal ? 'Entre tes comptes' : e.category || 'Autre'), e.internal)).join('')}</ul>` : '<p class="empty">Aucune opération ce jour-là.</p>'}
+      <div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-c="close">Fermer</button></div>`);
+    sh.querySelector('[data-c=close]').addEventListener('click', closeSheet);
+  },
   'set-caps': () => {
     const caps = S.settings().catBudgets || {};
     openForm({ title: 'Plafonds par catégorie', intro: '<p class="muted">Laisse vide pour ne pas fixer de plafond. Notification à 80 % puis en cas de dépassement (le soir, à 19 h).</p>',
