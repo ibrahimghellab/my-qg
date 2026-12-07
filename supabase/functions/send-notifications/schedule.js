@@ -152,12 +152,43 @@ export function localNow(tz, at = new Date()) {
 export const medDueOn = (m, date) => m.active !== false && (m.times || []).length > 0 && (!m.start || date >= m.start) && (!m.until || date <= m.until);
 export const medTaken = (m, date, t) => ((m.log || {})[date] || []).includes(t);
 
-/** Dépenses réelles (hors virements entre comptes) par catégorie, du 1er du mois jusqu'à `upto` inclus. */
+/** Remboursements : une rentrée qui rembourse une dépense ne compte pas, et la dépense est réduite d'autant.
+ *  Auto : même montant (à 1 ct près), reçue 0 à 45 jours après, hors salaire / aides / bourse.
+ *  Manuel : rentrée.refundOf = id de la dépense, ou 'none' (pas un remboursement) ; dépense.noRefund = true.
+ *  Renvoie Map id -> { refunded, by: [ids] } pour les dépenses, { of: id, amt } pour les rentrées. */
+export function refunds(expenses) {
+  const live = expenses.filter(e => !e.deleted && !e.internal && e.date && +e.amount > 0);
+  const byId = new Map(live.map(e => [e.id, e])), res = new Map();
+  const link = (o, i) => {
+    const r = res.get(o.id) || { refunded: 0, by: [] }, amt = Math.min(+i.amount, +o.amount - r.refunded);
+    if (amt <= 0) return false;
+    res.set(o.id, { refunded: r.refunded + amt, by: [...r.by, i.id] }); res.set(i.id, { of: o.id, amt }); return true;
+  };
+  const ins = live.filter(e => e.type === 'in').sort((a, b) => a.date.localeCompare(b.date));
+  ins.forEach(i => { if (i.refundOf && i.refundOf !== 'none' && byId.get(i.refundOf)?.type !== 'in' && byId.has(i.refundOf)) link(byId.get(i.refundOf), i); });
+  const outs = live.filter(e => e.type !== 'in' && !e.noRefund);
+  ins.forEach(i => {
+    if (i.refundOf || res.has(i.id) || ['Salaire', 'Aides', 'Bourse'].includes(i.category) || +i.amount < 2) return;
+    const back = n => new Date(Date.parse(i.date + 'T12:00Z') - n * 864e5).toISOString().slice(0, 10);
+    const words = e => new Set(String(`${e.party || ''} ${e.title || ''}`).toLowerCase().normalize('NFD').replace(/[^a-z ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(vir|inst|mr|mme|ou|me|sepa|fact|carte|prlv|remb)$/.test(w)));
+    const wi = words(i), org = /cpam|ameli|caf|urssaf|dgfip|impot|mutuelle/i.test(`${i.title} ${i.party || ''}`);
+    const same = o => [...words(o)].some(w => wi.has(w));
+    const pool = outs.filter(o => !res.has(o.id) && o.date <= i.date && o.date >= back(45) && Math.abs(+o.amount - +i.amount) < 0.011 && (!org || o.category === 'Santé'))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const c = pool.find(same) || pool.find(o => o.date >= back(21));
+    if (c) link(c, i);
+  });
+  return res;
+}
+/** Montant qui compte vraiment : 0 pour une rentrée-remboursement, dépense moins ce qui a été remboursé. */
+export const netAmount = (e, R) => { const r = R.get(e.id); return !r ? +e.amount || 0 : r.of ? 0 : Math.max(0, (+e.amount || 0) - r.refunded); };
+
+/** Dépenses réelles (hors virements entre comptes et remboursements) par catégorie, du 1er du mois jusqu'à `upto` inclus. */
 export function catSpend(expenses, upto) {
-  const from = upto.slice(0, 7) + '-01', out = { _total: 0 };
+  const from = upto.slice(0, 7) + '-01', out = { _total: 0 }, R = refunds(expenses);
   expenses.forEach(e => {
     if (e.deleted || e.type === 'in' || e.internal || !e.date || e.date < from || e.date > upto) return;
-    const c = e.category || 'Autre', v = +e.amount || 0;
+    const c = e.category || 'Autre', v = netAmount(e, R);
     out[c] = (out[c] || 0) + v; out._total += v;
   });
   return out;

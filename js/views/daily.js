@@ -1,6 +1,6 @@
 import * as S from '../store.js';
 import { esc, icon, today, fmtDM, DAYS_1, DAYS_S, WEEK_ORDER, isoWeek, mondayOf, plural, toast } from '../util.js';
-import { addDays, addMonths, habitDueOn, reminderDueOn, dow } from '../schedule.js';
+import { addDays, addMonths, habitDueOn, reminderDueOn, dow, refunds, netAmount } from '../schedule.js';
 import { remRow, emptyBox, newBtn, streak, rate, exChip, goalRow, activeGoals } from './common.js';
 import { goalKey, goalProgress } from '../schedule.js';
 import { subnav, openForm } from '../ui.js';
@@ -65,7 +65,7 @@ export function weekStats(monday) {
   let due = 0, ok = 0;
   S.all('habit').forEach(h => { for (let i = 0; i < 7; i++) { const d = addDays(monday, i); if (d > today()) break; if (habitDueOn(h, d)) { due++; if ((h.log || {})[d]) ok++; } } });
   const focus = S.all('focus').filter(f => inW(f.date)).reduce((a, f) => a + (f.minutes || 0), 0);
-  const spent = S.all('expense').filter(e => e.type !== 'in' && !e.internal && inW(e.date)).reduce((a, e) => a + (+e.amount || 0), 0);
+  const allEx = S.all('expense'), R = refunds(allEx), spent = allEx.filter(e => e.type !== 'in' && !e.internal && inW(e.date)).reduce((a, e) => a + netAmount(e, R), 0);
   const days = [...Array(7)].map((_, i) => addDays(monday, i)).filter(d => d <= today());
   // Wird : jours où la révision a été faite
   const wl = (S.get('wird') || {}).log || {};

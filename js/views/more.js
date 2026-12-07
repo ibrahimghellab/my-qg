@@ -1,6 +1,6 @@
 import * as S from '../store.js';
 import { esc, icon, today, fmtShort, fmtDM, fmtDMY, fmtMonth, monthKey, eur, plural, toast, ls } from '../util.js';
-import { addDays, addMonths, diffDays, nextOccurrence, nextAfter } from '../schedule.js';
+import { addDays, addMonths, diffDays, nextOccurrence, nextAfter, refunds, netAmount } from '../schedule.js';
 import { EXP_OUT } from '../kinds.js';
 import { emptyBox, newBtn, jLabel, exChip } from './common.js';
 import { openForm, confirmSheet, openSheet, closeSheet } from '../ui.js';
@@ -96,6 +96,41 @@ function detectedPanel() {
 
 /* ---------- abonnements ---------- */
 const perMonth = s => s.period === 'yearly' ? (+s.amount || 0) / 12 : s.period === 'weekly' ? (+s.amount || 0) * 52 / 12 : (+s.amount || 0);
+/* ---------- objectifs d'épargne ---------- */
+const sgSaved = g => (+g.start || 0) + (g.log || []).reduce((a, x) => a + (+x.a || 0), 0);
+function sgMonthly(g) {
+  if (!g.deadline) return 0;
+  const left = (+g.target || 0) - sgSaved(g); if (left <= 0) return 0;
+  const td = today(), months = Math.max(1, (+g.deadline.slice(0, 4) - +td.slice(0, 4)) * 12 + (+g.deadline.slice(5, 7) - +td.slice(5, 7)) + (g.deadline.slice(8) >= td.slice(8) ? 0 : 0));
+  return left / months;
+}
+const SG_GRAD = ['#0f766e,#22d3ee', '#7c3aed,#f472b6', '#b45309,#facc15', '#1d4ed8,#60a5fa', '#be123c,#fb923c', '#15803d,#a3e635'];
+function goalsPanel() {
+  const gs = S.all('savegoal').sort((a, b) => (sgSaved(a) >= a.target) - (sgSaved(b) >= b.target) || (a.deadline || '9').localeCompare(b.deadline || '9'));
+  const need = gs.reduce((a, g) => a + sgMonthly(g), 0);
+  return `<section class="panel"><div class="panel-h"><h3>Objectifs</h3>${need ? `<span class="n">${eur(need)}/mois</span>` : ''}</div>
+    ${gs.length ? `<div class="sg-list">${gs.map((g, i) => {
+      const s = sgSaved(g), p = Math.min(100, Math.round(s / (+g.target || 1) * 100)), m = sgMonthly(g), done = s >= g.target;
+      const bg = g.photo ? `background-image:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.05) 45%,rgba(0,0,0,.55)),url(${g.photo})` : `background-image:linear-gradient(135deg,${SG_GRAD[(g.title || '').length % SG_GRAD.length]})`;
+      return `<div class="sg-card" style="${bg}"><button class="sg-hit" data-action="edit" data-id="${esc(g.id)}" aria-label="Modifier ${esc(g.title)}"></button>
+        <div class="sg-top"><b>${esc(g.title)}</b><span>Objectif de ${eur(g.target)}${g.deadline ? ` · ${esc(fmtShort(g.deadline))}` : ''}</span></div>
+        <div class="sg-bot"><div><b class="mono">${eur(s)}</b><span>${done ? 'objectif atteint 🎉' : `déjà épargnés${m ? ` · ${eur(m)}/mois pour y arriver` : ''}`}</span></div><span class="sg-pct">${p} %</span></div>
+        <span class="sg-bar"><i style="width:${p}%"></i></span>
+        <div class="sg-acts"><button class="btn sm" data-action="sg-add" data-id="${esc(g.id)}">${icon('plus', 14)}Ajouter</button><label class="btn sm ghost">Photo<input type="file" accept="image/*" data-change="sg-photo" data-id="${esc(g.id)}" hidden></label></div></div>`;
+    }).join('')}</div>` : '<p class="hint">Voyage, permis, ordinateur… Donne-toi un montant, une date et une photo : tu vois ta progression et combien mettre de côté chaque mois.</p>'}
+    <div class="acts">${newBtn('savegoal', 'Ajouter un objectif')}</div></section>`;
+}
+function shrinkPhoto(file, max = 900) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.72)); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible')); };
+    img.src = url;
+  });
+}
+
 /* ---------- plan du mois : salaire → enveloppes → ce qui reste = épargne ---------- */
 const CAT_COL = { Logement: '#9a7b2f', Courses: '#2f9e8f', Transport: '#3a5bd9', Loisirs: '#d9822b', Santé: '#d94f70', Études: '#6b8e23', Restaurants: '#c8553d', Shopping: '#8e44ad', Abonnements: '#5c7cfa', Autre: '#8a8f98', Épargne: '#3f9a5a' };
 const catCol = c => CAT_COL[c] || '#8a8f98';
@@ -144,6 +179,7 @@ function planPanel(sOut, sIn, byCat) {
   return `<section class="panel"><div class="panel-h"><h3>Plan du mois</h3><button class="link" data-action="plan-month">Modifier</button></div>
     <div class="plan-top">${ring(p.parts, p.income, `<b class="mono ${rest < 0 ? 'low' : 'good'}">${eur(rest)}</b><span>${rest < 0 ? 'manquent' : 'épargne prévue'}</span>`)}
       <ul class="plan-list"><li><span>Revenu prévu</span><b class="mono">${eur(p.income)}</b></li>${p.parts.map(([c, v]) => `<li><span><i style="background:${catCol(c)}"></i>${esc(c)}</span><b class="mono">${eur(v)}</b></li>`).join('')}</ul></div>
+    ${(() => { const need = S.all('savegoal').reduce((a, g) => a + sgMonthly(g), 0); return need ? `<p class="hint">Tes objectifs demandent ${eur(need)} par mois : ${need <= rest ? `ton épargne prévue suffit (il reste ${eur(rest - need)})` : `il manque ${eur(need - rest)}, réduis une enveloppe ou repousse une date`}.</p>` : ''; })()}
     <div class="split2"><div><span>Dépensé</span><b class="mono">${eur(sOut)}</b><small>${Math.round(sOut / (p.spent || 1) * 100)} % des ${eur(p.spent)} prévus</small></div><div><span>Épargne en vue</span><b class="mono ${proj < 0 ? 'low' : 'good'}">${eur(proj)}</b><small>si tu restes dans tes enveloppes · objectif ${eur(rest)}</small></div></div>
     ${bar}</section>`;
 }
@@ -215,19 +251,33 @@ async function bankCall(body) {
   return data;
 }
 
+function opAmount(e, R) {
+  const r = R.get(e.id);
+  if (e.internal) return `<span class="amount mono muted" title="Pas compté : virement entre tes comptes">↔ ${eur(e.amount)}</span>`;
+  if (r?.of) return `<span class="amount mono muted" title="Pas compté : remboursement">↩ ${eur(e.amount)}</span>`;
+  if (r) { const n = netAmount(e, R); return n < 0.01 ? `<span class="amount mono muted" title="Remboursée en entier"><s>${eur(e.amount)}</s></span>` : `<span class="amount mono"><s class="muted">${eur(e.amount)}</s> −${eur(n)}</span>`; }
+  return `<span class="amount mono ${e.type === 'in' ? 'good' : ''}">${e.type === 'in' ? '+' : '−'}${eur(e.amount)}</span>`;
+}
+function refTag(e, R) {
+  const r = R.get(e.id); if (!r) return '';
+  if (r.of) { const o = S.get(r.of); return ` · <span class="pill ok">rembourse ${esc((o?.title || 'une dépense').slice(0, 24))}</span>`; }
+  return ` · <span class="pill ok">${r.refunded >= +e.amount - 0.01 ? 'remboursé' : `remboursé ${eur(r.refunded)}`}</span>`;
+}
 function renderBudget() {
   const td = today();
   month = month || monthKey(td);
   const st = S.settings();
   const ex = S.all('expense').filter(e => monthKey(e.date || '') === month).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+  const R = refunds(S.all('expense')), net = e => netAmount(e, R);
   const real = ex.filter(e => !e.internal);
   const moved = ex.filter(e => e.internal && e.type !== 'in').reduce((a, e) => a + (+e.amount || 0), 0);
+  const refunded = ex.filter(e => R.get(e.id)?.of).reduce((a, e) => a + R.get(e.id).amt, 0);
   const out = real.filter(e => e.type !== 'in'), inn = real.filter(e => e.type === 'in');
-  const sOut = out.reduce((a, e) => a + (+e.amount || 0), 0), sIn = inn.reduce((a, e) => a + (+e.amount || 0), 0);
+  const sOut = out.reduce((a, e) => a + net(e), 0), sIn = inn.reduce((a, e) => a + net(e), 0);
   const budget = +st.monthlyBudget || 0;
   const subsM = S.all('subscription').filter(s => s.active !== false).reduce((a, s) => a + perMonth(s), 0);
   const byCat = {};
-  out.forEach(e => { byCat[e.category || 'Autre'] = (byCat[e.category || 'Autre'] || 0) + (+e.amount || 0); });
+  out.forEach(e => { const v = net(e); if (v) byCat[e.category || 'Autre'] = (byCat[e.category || 'Autre'] || 0) + v; });
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const max = cats.length ? cats[0][1] : 1;
   const pct = budget ? Math.min(100, sOut / budget * 100) : 0;
@@ -239,6 +289,7 @@ function renderBudget() {
       <div class="stat"><b class="mono">${eur(sIn)}</b><span>rentrées</span></div>
       <div class="stat"><b class="mono ${sIn - sOut < 0 ? 'low' : 'good'}">${eur(sIn - sOut)}</b><span>solde du mois</span></div></div>
     ${planPanel(sOut, sIn, byCat)}
+    ${goalsPanel()}
     ${monthCal(month)}
     <details class="explain"><summary>Comment lire ces chiffres ?</summary>
       <ul>
@@ -246,6 +297,7 @@ function renderBudget() {
         <li><b>Rentrées</b> : tout l'argent reçu ce mois-ci (salaire, virements de la famille, remboursements…).</li>
         <li><b>Solde du mois</b> = rentrées − dépenses. Positif : tu as mis de côté ce mois-ci. Négatif : tu as dépensé plus que tu n'as reçu. Ce n'est pas l'argent sur tes comptes : ça, c'est le total de « Mes comptes » plus haut.</li>
         <li><b>Virements entre tes comptes</b> (Caisse d'Épargne ↔ Revolut, rechargements Top-Up) : l'argent ne fait que changer de poche, il n'est compté ni en dépense ni en rentrée${moved ? ` (ce mois-ci : ${eur(moved)} déplacés)` : ''}.</li>
+        <li><b>Remboursements</b> : quand quelqu'un te renvoie le même montant qu'une dépense dans les 45 jours (ex. 72 € chez le médecin puis 72 € de ton père), les deux s'annulent${refunded ? ` (ce mois-ci : ${eur(refunded)} remboursés)` : ''}. Pour corriger, touche la rentrée et choisis la dépense qu'elle rembourse, ou « Pas un remboursement ».</li>
         <li>Une opération mal classée ? Touche-la et coche ou décoche « Virement entre mes comptes ».</li>
       </ul></details>
     <section class="panel"><div class="panel-h"><h3>Budget mensuel</h3><button class="link" data-action="set-budget">${budget ? 'Modifier' : 'Définir'}</button><button class="link" data-action="set-caps">Par catégorie</button></div>
@@ -260,7 +312,7 @@ function renderBudget() {
     const cap = +caps[c] || 0, p = cap ? v / cap * 100 : v / max * 100;
     return `<div class="barrow"><span>${esc(c)}</span><span class="meter"><i class="${cap ? (p >= 100 ? 'low' : p >= 80 ? 'mid' : 'good') : ''}" style="width:${Math.min(100, p)}%"></i></span><b class="mono">${eur(v)}${cap ? `<small> / ${eur(cap)}</small>` : ''}</b></div>`;
   }).join('')}</div>${Object.keys(caps).length ? '' : '<p class="hint">Fixe un plafond par catégorie (ex. Restaurants 120 €) : tu es prévenu à 80 % puis en cas de dépassement.</p>'}</section>`;
-  html += `<section class="panel"><div class="panel-h"><h3>Opérations</h3><span class="n">${ex.length}</span></div><ul class="list">${ex.map(e => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtDM(e.date))} · ${esc(e.internal ? 'Entre tes comptes' : e.category || 'Autre')}${e.bank ? ` · <span class="tag">${esc(e.bank)}</span>` : ''}${e.pending ? ' · <span class="pill">en attente</span>' : ''}${exChip(e)}</span></button>${e.internal ? `<span class="amount mono muted" title="Pas compté : virement entre tes comptes">↔ ${eur(e.amount)}</span>` : `<span class="amount mono ${e.type === 'in' ? 'good' : ''}">${e.type === 'in' ? '+' : '−'}${eur(e.amount)}</span>`}</li>`).join('')}</ul></section></div>`;
+  html += `<section class="panel"><div class="panel-h"><h3>Opérations</h3><span class="n">${ex.length}</span></div><ul class="list">${ex.map(e => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtDM(e.date))} · ${esc(e.internal ? 'Entre tes comptes' : e.category || 'Autre')}${e.bank ? ` · <span class="tag">${esc(e.bank)}</span>` : ''}${e.pending ? ' · <span class="pill">en attente</span>' : ''}${refTag(e, R)}${exChip(e)}</span></button>${opAmount(e, R)}</li>`).join('')}</ul></section></div>`;
   return html;
 }
 
@@ -431,6 +483,19 @@ register({
       await S.updateSettings({ budgetPlan: { income, payDay: Math.min(31, Math.max(0, payDay)) }, catBudgets: { ...keep, ...v }, monthlyBudget: Math.round(subs + Object.values(v).reduce((a, x) => a + x, 0)) });
       closeSheet(); toast('Plan enregistré');
     });
+  },
+  'sg-photo': async input => {
+    const f = input.files && input.files[0], g = S.get(input.dataset.id); input.value = '';
+    if (!f || !g) return;
+    try { await S.save({ ...g, photo: await shrinkPhoto(f) }); toast('Photo ajoutée'); } catch (e) { toast(e.message); }
+  },
+  'sg-add': el => {
+    const g = S.get(el.dataset.id); if (!g) return;
+    openForm({ title: g.title, intro: `<p class="muted">${eur(sgSaved(g))} sur ${eur(g.target)}. Mets un montant négatif pour retirer.</p>`, submitLabel: 'Ajouter',
+      fields: [{ k: 'a', label: 'Montant mis de côté (€)', type: 'number', step: '1', required: true, full: true }, { k: 'd', label: 'Date', type: 'date', default: today(), full: true }],
+      values: { d: today() },
+      onSubmit: async v => { const a = +v.a; if (!a) return 'Indique un montant'; await S.save({ ...g, log: [...(g.log || []), { d: v.d || today(), a }] });
+        const s = sgSaved({ ...g, log: [...(g.log || []), { a }] }); toast(s >= g.target ? 'Objectif atteint 🎉' : `${eur(s)} de côté`); } });
   },
   'budget-day': el => {
     const d = el.dataset.d0, mk = d.slice(0, 7), plan = (monthEvents(mk)[d] || []).filter(x => !x.done);

@@ -627,3 +627,21 @@ a.banner { text-decoration: none; color: var(--ink); }
 .bc-d small { font-size: 10px; color: var(--muted); }
 .sheet h3.sub { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 4px 0 -6px; }
 .plan-ring { position: sticky; top: -22px; z-index: 2; background: var(--surface); padding: 4px 0 6px; margin: -6px 0 0; }
+/* objectifs d'épargne */
+.sg-list { display: flex; flex-direction: column; gap: 12px; }
+.sg-card { position: relative; border-radius: 18px; min-height: 190px; padding: 16px; color: #fff; background-size: cover; background-position: center; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; overflow: hidden; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.sg-hit { position: absolute; inset: 0; border: 0; background: transparent; cursor: pointer; }
+.sg-top, .sg-bot, .sg-acts, .sg-bar { position: relative; pointer-events: none; }
+.sg-acts .btn, .sg-acts label { pointer-events: auto; }
+.sg-top b { display: block; font-size: 22px; line-height: 1.15; }
+.sg-top span { font-size: 13px; opacity: .92; }
+.sg-bot { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.sg-bot b { display: block; font-size: 30px; line-height: 1.1; }
+.sg-bot span { font-size: 12.5px; opacity: .95; }
+.sg-pct { font-weight: 700; font-size: 14px !important; }
+.sg-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.35); overflow: hidden; }
+.sg-bar i { display: block; height: 100%; background: #fff; border-radius: 3px; }
+.sg-acts { display: flex; gap: 8px; }
+.sg-acts .btn { background: rgba(255,255,255,.92); color: #111; border-color: transparent; text-shadow: none; }
+.sg-acts .btn.ghost { background: rgba(0,0,0,.35); color: #fff; }
+.sg-pct { white-space: nowrap; }

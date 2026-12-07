@@ -2,7 +2,7 @@
 import * as S from './store.js';
 import { openForm } from './ui.js';
 import { today, toast, COLORS, fmtShort, COURSE_COLOR } from './util.js';
-import { normRule, SPORTS, INTENS } from './schedule.js';
+import { normRule, SPORTS, INTENS, refunds } from './schedule.js';
 import { qaThemes } from './views/questions.js';
 
 export const CATS = ['Perso', 'Administratif', 'Études', 'Santé', 'Maison', 'Finances', 'Travail'];
@@ -188,6 +188,16 @@ export const KINDS = {
     ],
     defaults: { done: false },
   },
+  savegoal: {
+    label: 'objectif', 
+    fields: () => [
+      { k: 'title', label: 'Objectif', required: true, full: true, placeholder: 'Ex. Voyage, permis, ordinateur' },
+      { k: 'target', label: 'Montant à atteindre (€)', type: 'number', step: '10', min: 1, required: true },
+      { k: 'deadline', label: 'Pour quand ?', type: 'date', optional: true },
+      { k: 'start', label: 'Déjà de côté au départ (€)', type: 'number', step: '1', min: 0, optional: true },
+    ],
+    map: v => ({ ...v, target: +v.target || 0, start: +v.start || 0 }),
+  },
   subscription: {
     label: 'abonnement',
     fields: () => [
@@ -202,7 +212,7 @@ export const KINDS = {
   },
   expense: {
     label: 'opération', fem: true,
-    fields: () => [
+    fields: (item = {}) => [
       { k: 'type', label: 'Type', type: 'select', options: [['out', 'Dépense'], ['in', 'Rentrée d’argent']], default: 'out' },
       { k: 'amount', label: 'Montant (€)', type: 'number', step: '0.01', min: 0, required: true },
       { k: 'title', label: 'Libellé', required: true, full: true, placeholder: 'Ex. Courses Lidl' },
@@ -210,9 +220,10 @@ export const KINDS = {
       { k: 'categoryIn', label: 'Catégorie', type: 'select', options: EXP_IN.map(c => [c, c]), showIf: v => v.type === 'in' },
       { k: 'date', label: 'Date', type: 'date', default: today() },
       { k: 'internal', label: 'Virement entre mes comptes (ni dépense ni rentrée)', type: 'checkbox' },
+      ...refundFields(item),
     ],
-    map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, internalManual: item.internalManual || (!!v.internal !== !!item.internal) }),
-    unmap: it => ({ ...it, categoryIn: it.type === 'in' ? it.category : null }),
+    map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, internalManual: item.internalManual || (!!v.internal !== !!item.internal), refundOf: v.refundOf === undefined ? undefined : v.refundOf || null, noRefund: v.noRefund === undefined ? undefined : !!v.noRefund }),
+    unmap: it => ({ ...it, categoryIn: it.type === 'in' ? it.category : null, refundOf: it.refundOf || '' }),
   },
   qa: {
     label: 'question', fem: true,
@@ -237,8 +248,23 @@ const TITLES = {
   grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouveau DE', 'Modifier le DE'], card: ['Nouvelle fiche', 'Modifier la fiche'],
   note: ['Nouvelle note de cours', 'Modifier la note de cours'], habit: ['Nouvelle habitude', "Modifier l'habitude"], routine: ['Nouvelle routine', 'Modifier la routine'],
   deadline: ['Nouvelle échéance', "Modifier l'échéance"], subscription: ['Nouvel abonnement', "Modifier l'abonnement"], expense: ['Nouvelle opération', "Modifier l'opération"],
-  qa: ['Nouvelle question', 'Modifier la question'], goal: ['Nouvel objectif', "Modifier l'objectif"], list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],
+  savegoal: ['Nouvel objectif d’épargne', 'Modifier l’objectif'], qa: ['Nouvelle question', 'Modifier la question'], goal: ['Nouvel objectif', "Modifier l'objectif"], list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],
 };
+
+/** Remboursement : pour une rentrée, choisir la dépense remboursée ; pour une dépense rapprochée, pouvoir refuser. */
+function refundFields(item = {}) {
+  if (!item.id) return [];
+  const all = S.all('expense'), R = refunds(all), r = R.get(item.id);
+  if (item.type !== 'in') return (r && !r.of) || item.noRefund ? [{ k: 'noRefund', label: r ? `Pas remboursée (annuler le rapprochement de ${r.refunded.toFixed(2).replace('.', ',')} €)` : 'Pas remboursée (ne pas rapprocher automatiquement)', type: 'checkbox', showIf: v => v.type !== 'in' }] : [];
+  const d = item.date || today(), lim = new Date(Date.parse(d + 'T12:00Z') - 60 * 864e5).toISOString().slice(0, 10), amt = +item.amount || 0;
+  const cands = all.filter(e => e.type !== 'in' && !e.internal && e.date && e.date <= d && e.date >= lim)
+    .sort((a, b) => Math.abs(+a.amount - amt) - Math.abs(+b.amount - amt) || b.date.localeCompare(a.date)).slice(0, 25);
+  if (item.refundOf && item.refundOf !== 'none' && !cands.some(c => c.id === item.refundOf)) { const o = S.get(item.refundOf); if (o) cands.unshift(o); }
+  const auto = r?.of && !item.refundOf ? S.get(r.of) : null;
+  return [{ k: 'refundOf', label: 'Remboursement d’une dépense ?', type: 'select', full: true, showIf: v => v.type === 'in',
+    options: [['', auto ? `Automatique (rembourse « ${auto.title} »)` : 'Automatique'], ['none', 'Pas un remboursement'],
+      ...cands.map(c => [c.id, `${c.date.slice(8)}/${c.date.slice(5, 7)} · ${c.title} · ${(+c.amount).toFixed(2).replace('.', ',')} €`])] }];
+}
 
 /** Ouvre le formulaire de création / modification d'un élément. */
 export function editItem(kind, item = {}, { after, occurrence } = {}) {
@@ -247,7 +273,7 @@ export function editItem(kind, item = {}, { after, occurrence } = {}) {
   const values = K.unmap ? K.unmap(item) : item;
   openForm({
     title: isNew ? TITLES[kind][0] : TITLES[kind][1],
-    fields: K.fields(),
+    fields: K.fields(item),
     values: { ...(K.defaults || {}), ...values },
     submitLabel: isNew ? 'Ajouter' : 'Enregistrer',
     onSubmit: async v => {
