@@ -1,4 +1,4 @@
-// « Complétude » : offres de cours (toutes les 5 min), élèves, heures et paie relevés dans l'espace intervenant.
+// « Complétude » : offres de cours (toutes les 2 min), élèves, heures et paie relevés dans l'espace intervenant.
 import * as S from '../store.js';
 import { esc, icon, ls, toast, plural, num } from '../util.js';
 import { openForm, subnav } from '../ui.js';
@@ -85,7 +85,7 @@ function renderOfferList() {
   const geo = shown.filter(o => o.lat != null).length;
   return `<div class="banner${st.ok === false ? ' bad' : ''}">${icon(st.ok === false ? 'bell' : 'repeat', 20)}<div>
     <b>${st.ok === false ? 'La surveillance a un problème' : p.enabled ? 'Surveillance active' : 'Surveillance en pause'}</b>
-    <span>${st.ok === false ? esc(st.error || '') : `Vérifié ${esc(ago(st.lastCheck))}. Toutes les 5 minutes de 8 h à 20 h, avec une notification pour chaque nouvelle offre.`}</span></div>
+    <span>${st.ok === false ? esc(st.error || '') : `Vérifié ${esc(ago(st.lastCheck))}. Toutes les 2 minutes de 8 h à 20 h, avec une notification pour chaque nouvelle offre.`}</span></div>
     <button class="btn sm" data-action="offers-check">Vérifier maintenant</button></div>
   <div class="toolbar"><a class="btn" href="https://professeur.completude.com/cap" target="_blank" rel="noopener">${icon('share', 16)}Ouvrir mon espace intervenant</a><button class="btn ghost" data-action="offers-prefs">${icon('settings', 16)}Filtres</button></div>
   <div class="toolbar"><div class="seg" role="group" aria-label="Affichage"><button data-action="offers-mode" data-m="liste" aria-pressed="${view.mode === 'liste'}">Liste</button><button data-action="offers-mode" data-m="carte" aria-pressed="${view.mode === 'carte'}">Carte</button></div></div>
@@ -129,7 +129,7 @@ function renderStudents() {
   const st = S.get('completude-status') || {};
   const list = students(), act = list.filter(s => s.active !== false), old = list.filter(s => s.active === false);
   const tot = act.reduce((a, s) => { const m = money(s); a.monthly += m.monthly; a.paid += m.paid; a.toCome += m.toCome; a.pending += m.pending; return a; }, { monthly: 0, paid: 0, toCome: 0, pending: 0 });
-  let html = `<div class="banner${st.accountError ? ' bad' : ''}">${icon('repeat', 20)}<div><b>${st.accountError ? 'Synchro des élèves en erreur' : 'Synchronisé avec ton espace intervenant'}</b><span>${st.accountError ? esc(st.accountError) : `Mis à jour ${esc(ago(st.accountAt || st.lastCheck))}, toutes les 5 minutes de 8 h à 20 h.`}</span></div><button class="btn sm" data-action="offers-check">Actualiser</button></div>`;
+  let html = `<div class="banner${st.accountError ? ' bad' : ''}">${icon('repeat', 20)}<div><b>${st.accountError ? 'Synchro des élèves en erreur' : 'Synchronisé avec ton espace intervenant'}</b><span>${st.accountError ? esc(st.accountError) : `Mis à jour ${esc(ago(st.accountAt || st.lastCheck))}, toutes les 10 minutes de 8 h à 20 h.`}</span></div><button class="btn sm" data-action="offers-check">Actualiser</button></div>`;
   if (!list.length) return html + `<div class="welcome"><h3>Aucun élève pour l'instant</h3><p>Dès qu'une famille te sera attribuée, elle apparaîtra ici avec ton tarif et tes heures.</p></div>`;
   html += `<section class="panel"><div class="panel-h"><h3>Ce que tu gagnes</h3></div>
     <div class="stat-row"><div class="stat"><b class="mono">${eur(tot.monthly)}</b><span>par mois (estimation, hors vacances)</span></div>

@@ -1,5 +1,5 @@
 // Surveillance des offres de cours Complétude (espace intervenant), avec l'accord explicite du titulaire du compte.
-// Appelée toutes les 5 min par pg_cron (active de 8 h à 20 h, heure de Paris), ou à la demande depuis l'appli.
+// Appelée toutes les 2 min par pg_cron (active de 8 h à 20 h, heure de Paris), ou à la demande depuis l'appli.
 // Se connecte avec COMPLETUDE_LOGIN / COMPLETUDE_PASSWORD (secrets Supabase), lit « Mes offres de cours »
 // comme le fait l'appli officielle, enregistre les offres dans Mon QG et envoie une notification par nouvelle offre.
 // Synchronise aussi les élèves (affectations), les heures déclarées / réglées, les paies, acomptes et récapitulatifs.
@@ -250,8 +250,10 @@ Deno.serve(async (req) => {
   }
   // Élèves, heures et paie (même connexion).
   let acct: { students: number; events: { title: string; body: string; tag: string }[] } | null = null, acctError: string | null = null;
-  try { if (lastGet) acct = await syncAccount(lastGet); } catch (e) { acctError = (e as Error).message; }
+  // Offres toutes les 2 min ; élèves, heures et paie changent rarement : toutes les 10 min suffisent.
+  const acctDue = manual || !status.accountAt || Date.now() - new Date(status.accountAt).getTime() > 9 * 60e3;
+  try { if (lastGet && acctDue) acct = await syncAccount(lastGet); } catch (e) { acctError = (e as Error).message; }
   if (acct && settings.notif?.offers !== false) for (const ev of acct.events.slice(0, 4)) await notify(ev.title, ev.body, ev.tag, './#offres/eleves');
-  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length, home, students: acct?.students ?? null, accountAt: acct ? now : (status.accountAt ?? null), accountError: acctError, ...(pushLog.length ? { lastPush: pushLog[pushLog.length - 1] } : {}) });
+  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length, home, students: acct ? acct.students : (status.students ?? null), accountAt: acct ? now : (status.accountAt ?? null), accountError: acctError, ...(pushLog.length ? { lastPush: pushLog[pushLog.length - 1] } : {}) });
   return json({ offers: raw.length, new: fresh.length, firstRun, students: acct?.students ?? null, accountError: acctError });
 });
