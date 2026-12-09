@@ -397,6 +397,12 @@ a.stat:active { transform: scale(.98); }
 .offer-top h3 { font-size: 18px; margin-right: auto; }
 .offer-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
 .offer-meta svg { vertical-align: -2px; color: var(--muted); }
+.offer-dist { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.offer-dist span { padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.offer-dist span b { color: var(--ink); font-weight: 600; }
+.offer-dist span.best { background: var(--ok-soft); color: var(--ok); }
+.offer-dist span.best b { color: inherit; }
+.offer-dist small { font-size: 11px; }
 .offer-price { margin: 0; font-weight: 600; color: var(--ok); }
 .banner.bad { background: var(--crit-soft); }
 .banner.bad > svg { color: var(--crit); }

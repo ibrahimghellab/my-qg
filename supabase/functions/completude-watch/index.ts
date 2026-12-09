@@ -156,6 +156,15 @@ const pick = (o: Offer) => ({
   eleve: o.EstFille === true ? 'Élève fille' : o.EstFille === false ? 'Élève garçon' : null,
   lat: approx(o.Latitude), lng: approx(o.Longitude),
 });
+// Même calcul que l'appli : distance depuis chez toi, ou depuis le travail / l'école (adresses dans les réglages)
+// si l'offre se fait en semaine. On garde la plus petite.
+const crow = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => { const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r, h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+function bestKm(o: ReturnType<typeof pick>, prefs: Record<string, any>) {
+  let best = o.distanceKm;
+  if (o.semaine && o.lat != null && o.lng != null) for (const pl of Object.values(prefs.places ?? {}) as any[])
+    if (pl && pl.lat != null && pl.lng != null && (pl.days ?? []).length) best = Math.min(best, crow({ lat: o.lat, lng: o.lng }, pl));
+  return Math.round(best * 10) / 10;
+}
 const label = (o: ReturnType<typeof pick>) => `${o.matiere} · ${o.niveau} à ${o.ville} (${String(o.distanceKm).replace('.', ',')} km)`;
 
 // Résultat du dernier envoi, gardé dans le statut pour pouvoir diagnostiquer une notification qui n'arrive pas.
@@ -189,7 +198,7 @@ Deno.serve(async (req) => {
   }
 
   const settings = (await getItem('settings')) ?? {};
-  const prefs = { enabled: true, maxKm: 50, skipIncompatible: true, ...(settings.completude ?? {}) };
+  const prefs: Record<string, any> = { enabled: true, maxKm: 50, skipIncompatible: true, noGirls: false, ...(settings.completude ?? {}) };
   if (!manual && !body.force) {
     if (!prefs.enabled) return json({ skipped: 'désactivé' });
     const h = parisHour();
@@ -230,7 +239,7 @@ Deno.serve(async (req) => {
     upserts.push({ id, kind: 'offer', data });
     const wasActive = prev && !prev.deleted && prev.data?.active;
     if (!wasActive) {
-      const ok = (!prefs.skipIncompatible || !p.incompatible) && p.distanceKm <= (+prefs.maxKm || 50);
+      const ok = (!prefs.skipIncompatible || !p.incompatible) && !(prefs.noGirls && p.eleve === 'Élève fille') && bestKm(p, prefs) <= (+prefs.maxKm || 50);
       if (ok) fresh.push(p);
     }
   }

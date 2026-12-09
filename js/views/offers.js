@@ -1,6 +1,6 @@
 // « Complétude » : offres de cours (toutes les 2 min), élèves, heures et paie relevés dans l'espace intervenant.
 import * as S from '../store.js';
-import { esc, icon, ls, toast, plural, num } from '../util.js';
+import { esc, icon, ls, toast, plural, num, DAYS_S } from '../util.js';
 import { openForm, subnav } from '../ui.js';
 import { register } from '../actions.js';
 
@@ -9,7 +9,7 @@ const view = Object.assign({ mode: 'liste' }, ls.get('qg-offers-view', {}));
 
 /* ---------- carte (Leaflet, fond CARTO / OpenStreetMap) ---------- */
 let map = null, mapEl = null, layer = null;
-const COL = { nouvelle: '#E8960C', ok: '#178A5A', off: '#8A93A6', home: '#3348D8' };
+const COL = { nouvelle: '#E8960C', ok: '#178A5A', off: '#8A93A6', home: '#3348D8', place: '#8A3FD1' };
 const isDark = () => document.documentElement.dataset.theme === 'dark' || (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 /** Monte la carte dans #offersMap. Entre deux rendus, la même carte est déplacée dans le nouvel emplacement (zoom conservé). */
 export function mountOffersMap() {
@@ -30,11 +30,11 @@ function drawMarkers(fit) {
   if (!map) return;
   layer.clearLayers();
   const p = prefs(), fresh = new Set(newOffers().map(o => o.id)), st = S.get('completude-status') || {};
-  const list = activeOffers().filter(o => o.lat != null && o.lng != null && (!p.skipIncompatible || !o.incompatible));
+  const list = activeOffers().filter(o => o.lat != null && o.lng != null && passes(o, p));
   const pts = [];
   list.forEach(o => {
     const c = fresh.has(o.id) ? COL.nouvelle : o.incompatible ? COL.off : COL.ok;
-    const html = `<b>${esc(o.matiere)} · ${esc(o.niveau)}</b><br>${esc(o.ville)} · ${esc(String(o.distanceKm).replace('.', ','))} km<br>${esc(o.frequence || '')}${o.duree ? ', ' + esc(o.duree) : ''}<br><span style="color:${COL.ok};font-weight:600">${esc((o.prix || '').split(' soit')[0])}</span>${fresh.has(o.id) ? '<br><b style="color:#E8960C">Nouvelle</b>' : ''}`;
+    const html = `<b>${esc(o.matiere)} · ${esc(o.niveau)}</b><br>${esc(o.ville)} · ${esc(distText(o, p))}<br>${esc(o.frequence || '')}${o.duree ? ', ' + esc(o.duree) : ''}<br><span style="color:${COL.ok};font-weight:600">${esc((o.prix || '').split(' soit')[0])}</span>${fresh.has(o.id) ? '<br><b style="color:#E8960C">Nouvelle</b>' : ''}`;
     L.circle([o.lat, o.lng], { radius: 800, color: c, weight: 2, fillColor: c, fillOpacity: .22 }).bindPopup(html).addTo(layer);
     L.circleMarker([o.lat, o.lng], { radius: 6, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1 }).bindPopup(html).addTo(layer);
     pts.push([o.lat, o.lng]);
@@ -43,6 +43,10 @@ function drawMarkers(fit) {
     L.circleMarker([st.home.lat, st.home.lng], { radius: 8, color: '#fff', weight: 3, fillColor: COL.home, fillOpacity: 1 }).bindTooltip('Chez toi', { direction: 'top' }).addTo(layer);
     pts.push([st.home.lat, st.home.lng]);
   }
+  for (const pl of places(p)) {
+    L.circleMarker([pl.lat, pl.lng], { radius: 8, color: '#fff', weight: 3, fillColor: COL.place, fillOpacity: 1 }).bindTooltip(`${pl.label} (${daysText(pl.days)})`, { direction: 'top' }).addTo(layer);
+    pts.push([pl.lat, pl.lng]);
+  }
   if (fit) { if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 13 }); else if (pts.length) map.setView(pts[0], 12); else map.setView([48.75, 2.35], 10); }
 }
 
@@ -50,16 +54,38 @@ export const seenIds = () => new Set(ls.get(SEEN, []));
 const markSeen = ids => ls.set(SEEN, [...new Set([...seenIds(), ...ids])].slice(-500));
 export const activeOffers = () => S.all('offer').filter(o => o.active).sort((a, b) => (b.firstSeen || '').localeCompare(a.firstSeen || ''));
 /** Offres apparues depuis moins de 3 jours et pas encore vues dans l'appli. */
-const prefs = () => ({ enabled: true, maxKm: 50, skipIncompatible: true, ...(S.settings().completude || {}) });
-const passes = (o, p = prefs()) => (!p.skipIncompatible || !o.incompatible) && o.distanceKm <= (+p.maxKm || 50);
+const prefs = () => ({ enabled: true, maxKm: 50, skipIncompatible: true, noGirls: false, ...(S.settings().completude || {}) });
+
+/* ---------- distances : chez toi, travail, école ---------- */
+// Les adresses et leurs coordonnées sont dans tes réglages (privés), jamais dans le code.
+const PLACE_DEF = { work: { label: 'Travail', days: [1, 2, 3] }, school: { label: 'École', days: [4, 5] } };
+const placeOf = (p, k) => ({ k, ...PLACE_DEF[k], ...((p.places || {})[k] || {}) });
+const places = (p = prefs()) => Object.keys(PLACE_DEF).map(k => placeOf(p, k)).filter(x => x.lat != null && x.lng != null && (x.days || []).length);
+const crow = (a, b) => { const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r, h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+/** « lun.–mer. », « jeu., ven. »… */
+export const daysText = days => { const d = [1, 2, 3, 4, 5, 6, 0].filter(x => (days || []).includes(x)), run = d.length > 1 && d.every((x, i) => i === 0 || x === d[i - 1] + 1); return run ? `${DAYS_S[d[0]]}–${DAYS_S[d[d.length - 1]]}` : d.map(x => DAYS_S[x]).join(', '); };
+/** Distances d'une offre : depuis chez toi (toujours, calculée par Complétude), puis depuis le travail et l'école
+ *  les jours concernés, si l'offre se fait en semaine. Ces deux-là sont à vol d'oiseau, à environ 1 km près. */
+export function dists(o, p = prefs()) {
+  const out = [{ k: 'home', label: 'Chez toi', km: +o.distanceKm || 0 }];
+  if (o.semaine !== false && o.lat != null && o.lng != null) for (const pl of places(p)) out.push({ k: pl.k, label: pl.label, days: pl.days, km: Math.round(crow(o, pl) * 10) / 10 });
+  return out;
+}
+export const bestKm = (o, p = prefs()) => Math.min(...dists(o, p).map(d => d.km));
+const kmS = v => `${String(v).replace('.', ',')} km`;
+const distText = (o, p) => dists(o, p).map(d => `${d.label} ${kmS(d.km)}`).join(' · ');
+const passes = (o, p = prefs()) => (!p.skipIncompatible || !o.incompatible) && !(p.noGirls && o.eleve === 'Élève fille') && bestKm(o, p) <= (+p.maxKm || 50);
 export const newOffers = () => { const s = seenIds(), p = prefs(); return activeOffers().filter(o => passes(o, p) && !s.has(o.id) && Date.now() - new Date(o.firstSeen).getTime() < 3 * 864e5); };
 const ago = iso => { if (!iso) return 'jamais'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`; };
 
-function card(o, isNew) {
+function card(o, isNew, p = prefs()) {
+  const ds = dists(o, p), b = Math.min(...ds.map(d => d.km));
+  const dist = `<div class="offer-dist">${ds.map(d => `<span class="${d.km === b ? 'best' : ''}">${esc(d.label)}${d.days ? ` <small>(${esc(daysText(d.days))})</small>` : ''} <b class="mono">${esc(kmS(d.km))}</b></span>`).join('')}</div>`;
   const dispo = [o.semaine && 'semaine', o.weekend && 'week-end', o.vacances && 'vacances'].filter(Boolean);
   return `<article class="offer${o.incompatible ? ' off' : ''}">
     <div class="offer-top"><h3>${esc(o.matiere)} <span class="muted">· ${esc(o.niveau)}</span></h3>${isNew ? '<span class="pill warn">Nouvelle</span>' : ''}${o.incompatible ? '<span class="pill">Incompatible</span>' : ''}</div>
-    <div class="offer-meta"><span>${icon('map', 14)} ${esc(o.ville)} · <b class="mono">${esc(String(o.distanceKm).replace('.', ','))} km</b></span><span>${esc(o.frequence || '')}${o.duree ? ', ' + esc(o.duree) : ''}</span></div>
+    <div class="offer-meta"><span>${icon('map', 14)} ${esc(o.ville)}</span><span>${esc(o.frequence || '')}${o.duree ? ', ' + esc(o.duree) : ''}</span></div>
+    ${dist}
     <p class="offer-price">${esc((o.prix || '').replace(' nets avant PAS', ' net avant impôt'))}</p>
     <div class="row-meta">${o.debut ? `<span>${esc(o.debut)}</span>` : ''}${dispo.length ? `<span class="tag">Compatible ${esc(dispo.join(', '))}</span>` : ''}${o.eleve ? `<span>${esc(o.eleve)}</span>` : ''}<span>repérée ${esc(ago(o.firstSeen))}</span></div>
   </article>`;
@@ -80,7 +106,8 @@ function renderOfferList() {
   const fresh = new Set(newOffers().map(o => o.id));
   const gone = S.all('offer').filter(o => !o.active).sort((a, b) => (b.goneAt || '').localeCompare(a.goneAt || '')).slice(0, 10);
   setTimeout(() => markSeen(list.map(o => o.id)), 2500);
-  const shown = list.filter(o => passes(o, p));
+  const shown = list.filter(o => passes(o, p)).sort((a, b) => bestKm(a, p) - bestKm(b, p));
+  if (needGeocode(p)) geocodePlaces(p);
   const hidden = list.length - shown.length;
   const geo = shown.filter(o => o.lat != null).length;
   return `<div class="banner${st.ok === false ? ' bad' : ''}">${icon(st.ok === false ? 'bell' : 'repeat', 20)}<div>
@@ -90,11 +117,12 @@ function renderOfferList() {
   <div class="toolbar"><a class="btn" href="https://professeur.completude.com/cap" target="_blank" rel="noopener">${icon('share', 16)}Ouvrir mon espace intervenant</a><button class="btn ghost" data-action="offers-prefs">${icon('settings', 16)}Filtres</button></div>
   <div class="toolbar"><div class="seg" role="group" aria-label="Affichage"><button data-action="offers-mode" data-m="liste" aria-pressed="${view.mode === 'liste'}">Liste</button><button data-action="offers-mode" data-m="carte" aria-pressed="${view.mode === 'carte'}">Carte</button></div></div>
   ${view.mode === 'carte' ? `<div id="offersMap" class="offers-map" role="region" aria-label="Carte des offres"></div>
-    <div class="map-legend"><span><i style="background:${COL.nouvelle}"></i>Nouvelle</span><span><i style="background:${COL.ok}"></i>Compatible</span>${p.skipIncompatible ? '' : `<span><i style="background:${COL.off}"></i>Incompatible</span>`}<span><i style="background:${COL.home}"></i>Chez toi</span></div>
+    <div class="map-legend"><span><i style="background:${COL.nouvelle}"></i>Nouvelle</span><span><i style="background:${COL.ok}"></i>Compatible</span>${p.skipIncompatible ? '' : `<span><i style="background:${COL.off}"></i>Incompatible</span>`}<span><i style="background:${COL.home}"></i>Chez toi</span>${places(p).length ? `<span><i style="background:${COL.place}"></i>Travail / école</span>` : ''}</div>
     <p class="hint">Positions approximatives (à environ 1 km près) : la zone colorée indique le secteur, pas l'adresse. ${geo < shown.length ? `${shown.length - geo} offre(s) sans position apparaîtront après la prochaine vérification.` : ''} Touche une zone pour voir l'offre.</p>` : ''}
-  ${view.mode === 'carte' ? '' : shown.length ? `<div class="offers">${shown.map(o => card(o, fresh.has(o.id))).join('')}</div>`
+  ${view.mode === 'carte' ? '' : shown.length ? `<div class="offers">${shown.map(o => card(o, fresh.has(o.id), p)).join('')}</div>`
     : `<div class="welcome"><h3>Aucune offre pour l'instant</h3><p>${st.lastCheck ? 'Dès qu’une offre apparaît dans ton espace intervenant, elle s’affiche ici et tu reçois une notification.' : 'La première vérification n’a pas encore eu lieu.'}</p></div>`}
-  ${hidden ? `<p class="hint">${plural(hidden, 'offre masquée')} par tes filtres (incompatibles ou au-delà de ${esc(String(p.maxKm))} km).</p>` : ''}
+  ${shown.length && view.mode !== 'carte' ? `<p class="hint">Triées de la plus proche à la plus loin, en comptant le lieu le plus pratique : chez toi, ou le travail / l'école les jours où tu y es.${places(p).length ? '' : ' Ajoute les adresses de ton travail et de ton école dans « Filtres ».'} Depuis le travail et l'école, distance à vol d'oiseau (à 1 km près).</p>` : ''}
+  ${hidden ? `<p class="hint">${plural(hidden, 'offre masquée')} par tes filtres (${[p.skipIncompatible && 'incompatibles', p.noGirls && 'élèves filles', `au-delà de ${esc(String(p.maxKm))} km`].filter(Boolean).join(', ')}).</p>` : ''}
   ${gone.length ? `<section class="panel"><details><summary>Offres disparues récemment (${gone.length})</summary><ul class="list">${gone.map(o => `<li class="row done"><span class="row-main"><span class="row-title">${esc(o.matiere)} · ${esc(o.niveau)} à ${esc(o.ville)}</span><span class="row-meta">disparue ${esc(ago(o.goneAt))}, sans doute attribuée</span></span></li>`).join('')}</ul></details></section>` : ''}
   <p class="hint">Ces offres contiennent des informations sur des familles : elles restent privées, dans ton compte uniquement.</p>`;
 }
@@ -186,6 +214,30 @@ function renderPay() {
   return html + `<p class="hint">Mis à jour ${esc(ago(p.at))}.</p>`;
 }
 
+/* ---------- adresses → coordonnées (Géoplateforme / Base Adresse Nationale, depuis le téléphone) ---------- */
+async function geocode(q) {
+  const e = encodeURIComponent(q);
+  for (const u of [`https://data.geopf.fr/geocodage/search?q=${e}&limit=1`, `https://api-adresse.data.gouv.fr/search/?q=${e}&limit=1`]) {
+    try { const r = await fetch(u); if (!r.ok) continue; const f = (await r.json()).features?.[0]; if (f) return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], found: f.properties.label }; } catch {}
+  }
+  return null;
+}
+const needGeocode = p => Object.keys(PLACE_DEF).some(k => { const x = (p.places || {})[k]; return x && x.address && x.lat == null && !x.notFound; });
+let geocoding = false;
+/** Adresse saisie mais pas encore localisée : on la localise une fois, puis on l'enregistre dans les réglages. */
+async function geocodePlaces(p) {
+  if (geocoding) return; geocoding = true;
+  try {
+    const pl = { ...(p.places || {}) };
+    for (const k of Object.keys(PLACE_DEF)) {
+      const x = pl[k]; if (!x || !x.address || x.lat != null) continue;
+      const g = await geocode(x.address);
+      pl[k] = g ? { ...x, ...g, notFound: false } : { ...x, notFound: true };
+    }
+    await S.updateSettings({ completude: { ...(S.settings().completude || {}), places: pl } });
+  } finally { geocoding = false; }
+}
+
 register({
   'offers-mode': el => { view.mode = el.dataset.m; ls.set('qg-offers-view', view); if (view.mode !== 'carte' && map) { map.remove(); map = null; mapEl = null; } },
   'offers-check': async el => {
@@ -200,16 +252,30 @@ register({
     const p = prefs(), n = S.settings().notif;
     openForm({
       title: 'Surveillance des offres',
-      values: { enabled: p.enabled, notify: n.offers !== false, maxKm: p.maxKm, skipIncompatible: p.skipIncompatible },
+      values: { enabled: p.enabled, notify: n.offers !== false, maxKm: p.maxKm, skipIncompatible: p.skipIncompatible, noGirls: p.noGirls,
+        workAddr: placeOf(p, 'work').address || '', workDays: placeOf(p, 'work').days, schoolAddr: placeOf(p, 'school').address || '', schoolDays: placeOf(p, 'school').days },
       fields: [
         { k: 'enabled', label: 'Surveiller mon espace intervenant', type: 'checkbox' },
         { k: 'notify', label: 'Notification pour chaque nouvelle offre', type: 'checkbox' },
         { k: 'skipIncompatible', label: 'Ignorer les offres incompatibles avec mon profil', type: 'checkbox' },
-        { k: 'maxKm', label: 'Distance maximale (km)', type: 'number', step: '1', min: 1, full: true },
+        { k: 'noGirls', label: 'Masquer les élèves filles (ni affichées, ni notifiées)', type: 'checkbox' },
+        { k: 'maxKm', label: 'Distance maximale (km), depuis le lieu le plus proche', type: 'number', step: '1', min: 1, full: true },
+        { k: 'workAddr', label: 'Adresse du travail', placeholder: 'N°, rue, code postal, ville', optional: true, full: true },
+        { k: 'workDays', label: 'Jours au travail', type: 'days' },
+        { k: 'schoolAddr', label: "Adresse de l'école", placeholder: 'N°, rue, code postal, ville', optional: true, full: true },
+        { k: 'schoolDays', label: "Jours à l'école", type: 'days', hint: 'Chez toi compte tous les jours, week-end compris. Les adresses restent dans ton compte.' },
       ],
       onSubmit: async v => {
-        await S.updateSettings({ completude: { enabled: v.enabled, maxKm: Math.min(50, Math.max(1, +v.maxKm || 50)), skipIncompatible: v.skipIncompatible }, notif: { ...S.settings().notif, offers: v.notify } });
-        toast('Réglages enregistrés');
+        const old = p.places || {}, pl = {}, miss = [];
+        for (const [k, a, d] of [['work', v.workAddr, v.workDays], ['school', v.schoolAddr, v.schoolDays]]) {
+          const addr = (a || '').trim(); if (!addr) continue;
+          let x = old[k] && old[k].address === addr && old[k].lat != null ? old[k] : null;
+          if (!x) { const g = await geocode(addr); if (!g) { miss.push(addr); continue; } x = { address: addr, ...g }; }
+          pl[k] = { address: addr, lat: x.lat, lng: x.lng, found: x.found, days: d || [] };
+        }
+        if (miss.length) return `Adresse introuvable : « ${miss[0]} ». Vérifie-la (numéro, rue, code postal, ville) ou ta connexion.`;
+        await S.updateSettings({ completude: { enabled: v.enabled, maxKm: Math.min(50, Math.max(1, +v.maxKm || 50)), skipIncompatible: v.skipIncompatible, noGirls: v.noGirls, places: pl }, notif: { ...S.settings().notif, offers: v.notify } });
+        toast(Object.keys(pl).length ? `Réglages enregistrés · ${Object.values(pl).map(x => x.found).join(' · ')}` : 'Réglages enregistrés');
       },
     });
   },
