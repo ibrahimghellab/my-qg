@@ -18,7 +18,7 @@ import { renderHealth } from './views/health.js';
 import { renderGym } from './views/gym.js';
 import { renderQuestions } from './views/questions.js';
 import { renderMoreRoute, authDo } from './views/more.js';
-import { pushState } from './push.js';
+import { pushState, syncPush } from './push.js';
 import { smartAdd } from './quickadd.js';
 import { initLock } from './lock.js';
 initLock();
@@ -214,5 +214,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 window.addEventListener('qg-recovery', () => { location.hash = 'reglages'; setTimeout(() => openPasswordForm(true), 200); });
 S.subscribe(render);
 checkTimer();
-S.init().then(() => { render(); setTimeout(() => { syncCourses(); autoRefresh(); }, 3000); });
+S.init().then(() => { render(); setTimeout(() => { syncCourses(); autoRefresh(); syncPush(); }, 3000); });
 render();

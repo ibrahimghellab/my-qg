@@ -37,6 +37,31 @@ export async function enablePush() {
   ls.set('qg-push', S.session.user.id);
 }
 
+/** Refait l'abonnement à neuf : iOS rend parfois un abonnement muet (Apple accepte, rien ne s'affiche). */
+export async function resetPush() {
+  if (!S.supa || !S.session) throw new Error('Connecte-toi d’abord.');
+  const reg = await navigator.serviceWorker.ready;
+  const old = await reg.pushManager.getSubscription();
+  // On retire tous les anciens appareils de ce compte (un seul téléphone utilisé) puis on se réabonne.
+  await S.supa.from('push_subscriptions').delete().eq('user_id', S.session.user.id);
+  if (old) await old.unsubscribe().catch(() => {});
+  ls.set('qg-push', null);
+  await enablePush();
+}
+
+/** Au démarrage : si les notifications sont autorisées, s'assure que l'abonnement de CE téléphone est bien connu du serveur. */
+export async function syncPush() {
+  try {
+    if (!S.supa || !S.session || !('PushManager' in window) || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
+    const j = sub.toJSON();
+    await S.supa.from('push_subscriptions').upsert({ user_id: S.session.user.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' });
+    ls.set('qg-push', S.session.user.id);
+  } catch (e) { console.warn('syncPush', e); }
+}
+
 export async function sendTest() {
   const { data, error } = await S.supa.functions.invoke('send-notifications', { body: { test: true } });
   if (error) throw new Error('Le serveur de notifications ne répond pas. Vérifie la fonction dans Supabase.');

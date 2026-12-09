@@ -5,7 +5,7 @@ import { EXP_OUT } from '../kinds.js';
 import { emptyBox, newBtn, jLabel, exChip } from './common.js';
 import { openForm, confirmSheet, openSheet, closeSheet } from '../ui.js';
 import { register } from '../actions.js';
-import { enablePush, pushState, sendTest } from '../push.js';
+import { enablePush, pushState, sendTest, resetPush } from '../push.js';
 import { loadExamples } from '../examples.js';
 import { activeOffers, newOffers } from './offers.js';
 import { programs, weekCount, liveSession } from './gym.js';
@@ -357,7 +357,7 @@ function renderSettings() {
   <section class="panel"><div class="panel-h"><h3>Notifications</h3></div>
     ${!standalone && isIOS ? `<div class="banner">${icon('download', 20)}<div><b>Installe d’abord l’appli</b><span>Sur iPhone, les notifications ne marchent qu’une fois l’appli ajoutée à l’écran d’accueil (voir plus bas).</span></div></div>` : ''}
     <div class="row"><span class="row-main"><span class="row-title">Notifications sur cet appareil</span><span class="row-meta">${esc(ps.label)}</span></span>
-      ${ps.canEnable ? '<button class="btn sm" data-action="push-enable">Activer</button>' : ''}${ps.enabled && S.session ? '<button class="btn sm ghost" data-action="push-test">Tester</button>' : ''}</div>
+      ${ps.canEnable ? '<button class="btn sm" data-action="push-enable">Activer</button>' : ''}${ps.enabled && S.session ? '<button class="btn sm ghost" data-action="push-test">Tester</button><button class="btn sm ghost" data-action="push-reset">Réparer</button>' : ''}</div>
     <div class="field"><label for="digestTime">Résumé du matin à</label><input id="digestTime" type="time" value="${esc(st.digestTime)}" data-change="digest-time"></div>
     <div class="toggles">${toggle('digest', 'Résumé de la journée')}${toggle('events', 'Rendez-vous')}${toggle('goals', 'Objectifs (rappel le dernier jour)')}${toggle('meds', 'Médicaments (à chaque prise)')}${toggle('budget', 'Budget (80 % et dépassement)')}${toggle('calories', 'Bilan calories du soir (21:00)')}${toggle('wird', 'Wird (à l’heure choisie)')}${toggle('reminders', 'Rappels')}${toggle('tasks', 'Tâches avec une heure')}${toggle('courses', 'Cours (15 min avant)')}${toggle('exams', 'Examens (J-7 et veille)')}${toggle('deadlines', 'Papiers et échéances')}${toggle('subs', 'Prélèvements (la veille)')}${toggle('habits', 'Habitudes')}${toggle('routines', 'Routines')}${toggle('review', 'Bilan du dimanche soir')}</div></section>
   <section class="panel"><div class="panel-h"><h3>Verrouillage</h3></div>
@@ -529,6 +529,7 @@ register({
   'auth-out': async () => { if (await confirmSheet('Se déconnecter ?', 'Les données de ce téléphone seront effacées. Elles restent sur ton compte et reviendront à la prochaine connexion.', 'Se déconnecter')) { await S.signOut(); toast('Déconnecté'); } },
   'sync-now': () => S.sync(),
   'push-enable': async () => { try { await enablePush(); toast('Notifications activées sur cet appareil'); } catch (e) { toast(e.message || String(e)); } },
+  'push-reset': async () => { try { await resetPush(); toast('Notifications réinstallées. Touche « Tester ».'); } catch (e) { toast(e.message || String(e)); } },
   'push-test': async () => { try { await sendTest(); toast('Notification de test envoyée'); } catch (e) { toast(e.message || 'Le test a échoué'); } },
   'notif-toggle': async el => { const n = S.settings().notif; await S.updateSettings({ notif: { ...n, [el.dataset.k]: !n[el.dataset.k] } }); },
   'digest-time': async el => { if (el.value) await S.updateSettings({ digestTime: el.value }); },
