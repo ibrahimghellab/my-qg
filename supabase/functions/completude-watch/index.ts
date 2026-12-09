@@ -158,16 +158,23 @@ const pick = (o: Offer) => ({
 });
 const label = (o: ReturnType<typeof pick>) => `${o.matiere} · ${o.niveau} à ${o.ville} (${String(o.distanceKm).replace('.', ',')} km)`;
 
+// Résultat du dernier envoi, gardé dans le statut pour pouvoir diagnostiquer une notification qui n'arrive pas.
+const pushLog: { at: string; tag: string; subs: number; ok: number; err?: string }[] = [];
 async function notify(title: string, body: string, tag: string, url = './#offres') {
-  const { data: subs } = await sb.from('push_subscriptions').select('*').eq('user_id', OWNER);
+  const { data: subs, error } = await sb.from('push_subscriptions').select('*').eq('user_id', OWNER);
+  const r = { at: new Date().toISOString(), tag, subs: subs?.length ?? 0, ok: 0, err: error ? `lecture abonnements : ${error.message}` : undefined as string | undefined };
   for (const s of subs ?? []) {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url, tag }), { TTL: 3600, urgency: 'high' });
+      r.ok++;
     } catch (e) {
       const c = (e as { statusCode?: number }).statusCode;
+      r.err = `${c ?? ''} ${String((e as { body?: string }).body || (e as Error).message).slice(0, 160)}`.trim();
       if (c === 404 || c === 410) await sb.from('push_subscriptions').delete().eq('id', s.id);
     }
   }
+  pushLog.push(r);
+  console.log('push', JSON.stringify(r));
 }
 
 Deno.serve(async (req) => {
@@ -245,6 +252,6 @@ Deno.serve(async (req) => {
   let acct: { students: number; events: { title: string; body: string; tag: string }[] } | null = null, acctError: string | null = null;
   try { if (lastGet) acct = await syncAccount(lastGet); } catch (e) { acctError = (e as Error).message; }
   if (acct && settings.notif?.offers !== false) for (const ev of acct.events.slice(0, 4)) await notify(ev.title, ev.body, ev.tag, './#offres/eleves');
-  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length, home, students: acct?.students ?? null, accountAt: acct ? now : (status.accountAt ?? null), accountError: acctError });
+  await setStatus({ lastCheck: now, lastOkAt: now, ok: true, error: null, authFailAt: null, count: raw.length, lastNew: fresh.length, home, students: acct?.students ?? null, accountAt: acct ? now : (status.accountAt ?? null), accountError: acctError, ...(pushLog.length ? { lastPush: pushLog[pushLog.length - 1] } : {}) });
   return json({ offers: raw.length, new: fresh.length, firstRun, students: acct?.students ?? null, accountError: acctError });
 });
