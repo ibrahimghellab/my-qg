@@ -172,11 +172,15 @@ export function refunds(expenses) {
     const back = n => new Date(Date.parse(i.date + 'T12:00Z') - n * 864e5).toISOString().slice(0, 10);
     // Le remboursement peut aussi arriver un peu AVANT le débit (paiement par carte débité 1 ou 2 jours après,
     // ou argent envoyé d'avance) : jusqu'à 5 jours avant la dépense. On prend la dépense la plus proche en date.
-    const gap = o => Math.abs(Date.parse(o.date) - Date.parse(i.date));
+    // Montant à 2 % près (1 € max) : frais de carte, arrondi (« 72 € » pour un débit de 72,16 €).
+    const gap = o => Math.abs(Date.parse(o.date) - Date.parse(i.date)) + Math.abs(+o.amount - +i.amount) * 864e5;
     const words = e => new Set(String(`${e.party || ''} ${e.title || ''}`).toLowerCase().normalize('NFD').replace(/[^a-z ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(vir|inst|mr|mme|ou|me|sepa|fact|carte|prlv|remb)$/.test(w)));
     const wi = words(i), org = /cpam|ameli|caf|urssaf|dgfip|impot|mutuelle/i.test(`${i.title} ${i.party || ''}`);
     const same = o => [...words(o)].some(w => wi.has(w));
-    const pool = outs.filter(o => !res.has(o.id) && o.date <= back(-5) && o.date >= back(45) && Math.abs(+o.amount - +i.amount) < 0.011 && (!org || o.category === 'Santé'))
+    const days = o => Math.abs(Date.parse(o.date) - Date.parse(i.date)) / 864e5, d = o => Math.abs(+o.amount - +i.amount);
+    // Montant exact, ou à 2 % près (1 € max) si même nom ou à 3 jours près.
+    const near = o => d(o) < 0.011 || (d(o) <= Math.min(1, +o.amount * 0.02) && (same(o) || days(o) <= 3));
+    const pool = outs.filter(o => !res.has(o.id) && o.date <= back(-5) && o.date >= back(45) && near(o) && (!org || o.category === 'Santé'))
       .sort((a, b) => gap(a) - gap(b));
     const c = pool.find(same) || pool.find(o => o.date >= back(21));
     if (c) link(c, i);
