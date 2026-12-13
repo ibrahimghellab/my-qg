@@ -651,3 +651,13 @@ a.banner { text-decoration: none; color: var(--ink); }
 .sg-acts .btn { background: rgba(255,255,255,.92); color: #111; border-color: transparent; text-shadow: none; }
 .sg-acts .btn.ghost { background: rgba(0,0,0,.35); color: #fff; }
 .sg-pct { white-space: nowrap; }
+
+/* Salle : choisir des exercices dans la bibliothèque */
+.pick-list { max-height: 46vh; overflow: auto; }
+.pick-list .row { padding: 0; }
+.pick-list .row[hidden] { display: none; }
+.pick-list .pick-row { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; padding: 10px 2px; text-align: left; color: inherit; font: inherit; }
+.pick-n { flex: 0 0 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.pick-row.on .pick-n { background: var(--ok); border-color: var(--ok); color: #fff; }
+.pick-t { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.acts.col { flex-direction: column; align-items: stretch; }

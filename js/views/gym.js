@@ -50,6 +50,27 @@ function lineOf(line) {
 }
 export const linesOf = p => (p?.exercises || []).map(lineOf);
 const lineId = x => x.exId || x.id;
+/** Séries et répétitions par défaut d'un exercice hors programme : celles d'un programme qui le contient, sinon de la dernière fois. */
+function defaultLine(exId) {
+  for (const p of programs()) { const l = (p.exercises || []).find(x => lineId(x) === exId); if (l) return { sets: l.sets ?? 3, reps: l.reps ?? '10' }; }
+  const r = runsOf(exId)[0], m = r && String(r.e.target || '').match(/^\s*(\d+)\s*×\s*(.+)$/);
+  return m ? { sets: +m[1], reps: m[2].trim() } : { sets: 3, reps: '10' };
+}
+const slug = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'exo';
+/** Crée (ou retrouve par son nom) une fiche d'exercice ; renvoie son exId. */
+async function ensureDef(name, fiche = {}) {
+  const same = library().find(d => (d.name || '').toLowerCase() === name.toLowerCase());
+  if (same) return same.exId;
+  let exId = slug(name); if (defOf(exId)) exId += '-' + S.newId().slice(0, 4);
+  await S.save({ id: 'gx-' + exId, kind: 'gymex', exId, name, perSide: false, assist: false, rest: null, note: '', weight: null, ...fiche });
+  return exId;
+}
+/** Exercice prêt pour une séance en direct, à la position donnée (first : rien n'a encore été fait). */
+function liveEx(ex, first) {
+  const [lo] = repRange(ex.reps), n = Math.max(1, +ex.sets || 3), w = startW(ex, first);
+  return { exId: ex.id, name: ex.name, target: `${n} × ${ex.reps || '10'}`, perSide: !!ex.perSide, assist: !!ex.assist, sets: [...Array(n)].map(() => ({ r: lo, w, ok: false })) };
+}
+const lineFor = exId => ({ ...lineOf({ exId }), ...defaultLine(exId) });
 
 /* ---------- historique et charge de départ ---------- */
 const fmtD = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -106,6 +127,7 @@ function renderHome() {
   h += `<section class="panel"><div class="panel-h"><h3>Cette semaine</h3><span class="n">${wk} / ${goal}</span></div>
     <span class="meter"><i class="${wk >= goal ? 'good' : 'mid'}" style="width:${Math.min(100, wk / goal * 100)}%"></i></span>
     <p class="muted">${wk >= goal ? 'Objectif atteint, bravo.' : `Encore ${plural(goal - wk, 'séance')} pour tenir ton objectif (le grappling est compté à part).`}</p></section>`;
+  h += `<div class="acts"><button class="btn ghost" data-action="gym-compose"${live ? ' disabled' : ''}>${icon('plus', 16)}Composer une séance</button></div>`;
   const progs = programs();
   h += progs.map(p => {
     const last = sessions().find(s => s.progId === p.id);
@@ -114,7 +136,7 @@ function renderHome() {
       <ul class="list">${linesOf(p).map((ex, i) => { const a = advice(ex, i === 0); return `<li class="row"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex, startW(ex, i === 0)))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
       <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(p.id)}"${live ? ' disabled' : ''}>${icon('flame', 16)}Commencer</button><button class="btn ghost sm" data-action="gym-ex-add" data-p="${esc(p.id)}">Ajouter un exercice</button></div></section>`;
   }).join('');
-  h += `<div class="acts"><button class="btn ghost" data-action="gym-prog-add">Nouveau programme</button></div>`;
+  h += `<div class="acts"><button class="btn ghost" data-action="gym-prog-add">Nouvelle séance habituelle (vide)</button></div>`;
   return h;
 }
 /* ---------- chrono ---------- */
@@ -199,7 +221,7 @@ function renderLive() {
         <label><input inputmode="numeric" data-change="gym-set" data-e="${ei}" data-s="${si}" data-f="r" value="${esc(t.r ?? '')}" aria-label="Répétitions"><small>reps</small></label>
         <label><input inputmode="decimal" data-change="gym-set" data-e="${ei}" data-s="${si}" data-f="w" value="${esc(t.w == null ? '' : String(t.w).replace('.', ','))}" aria-label="Charge"><small>${e.assist ? 'kg assist.' : e.perSide ? 'kg/côté' : 'kg'}</small></label>
         <button class="check${t.ok ? ' on' : ''}" data-action="gym-set-ok" data-e="${ei}" data-s="${si}" data-quiet="1" aria-label="Série faite">${icon('check', 18)}</button></div>`).join('')}</div></div>`; }).join('')}</details>`;
-  h += `<div class="acts gym-end">${c ? '<button class="btn ghost" data-action="gym-finish">Terminer la séance</button>' : ''}<button class="btn ghost" data-action="gym-cancel">Abandonner</button></div>`;
+  h += `<div class="acts gym-end"><button class="btn ghost" data-action="gym-live-add">${icon('plus', 16)}Ajouter un exercice</button>${c ? '<button class="btn ghost" data-action="gym-finish">Terminer la séance</button>' : ''}<button class="btn ghost" data-action="gym-cancel">Abandonner</button></div>`;
   setTimeout(tickClock, 0);
   return h;
 }
@@ -256,12 +278,8 @@ function showRest() {
 const saveLive = s => S.save({ ...s });
 function newSession(p) {
   return {
-    kind: 'gymsession', status: 'live', progId: p.id, title: p.title, date: today(), startedAt: Date.now(),
-    ex: linesOf(p).map((ex, i) => {
-      const [lo] = repRange(ex.reps), n = Math.max(1, +ex.sets || 3), w = startW(ex, i === 0);
-      return { exId: ex.id, name: ex.name, target: `${n} × ${ex.reps || '10'}`, perSide: !!ex.perSide, assist: !!ex.assist,
-        sets: [...Array(n)].map(() => ({ r: lo, w, ok: false })) };
-    }),
+    kind: 'gymsession', status: 'live', progId: p.id || null, title: p.title, date: today(), startedAt: Date.now(),
+    ex: (p.lines || linesOf(p)).map((ex, i) => liveEx(ex, i === 0)),
   };
 }
 async function finish(s) {
@@ -280,7 +298,6 @@ async function finish(s) {
   clearInterval(rest); clearInterval(clock);
   return { minutes, durationSec, kcal: w.kcal };
 }
-const slug = t => String(t).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'exo';
 /** Fiche d'exercice dans un programme : réglages communs (bibliothèque) + séries / répétitions propres au programme. */
 function exForm(p, ex) {
   const inProg = new Set((p.exercises || []).map(lineId)), pickable = library().filter(d => !inProg.has(d.exId));
@@ -311,9 +328,7 @@ function exForm(p, ex) {
         if (ex) await S.save({ ...d, ...fiche, name: v.name.trim() || d.name });
       } else {
         const name = (v.name || '').trim(); if (!name) return 'Choisis un exercice de ta bibliothèque ou donne un nom au nouvel exercice.';
-        const same = library().find(d => d.name.toLowerCase() === name.toLowerCase());
-        if (same) exId = same.exId;
-        else { exId = slug(name); if (defOf(exId)) exId += '-' + S.newId().slice(0, 4); await S.save({ id: 'gx-' + exId, kind: 'gymex', exId, name, ...fiche }); }
+        exId = await ensureDef(name, fiche);
       }
       await S.save({ ...p, exercises: ex ? p.exercises.map(x => lineId(x) === ex.id ? { exId, ...line } : x) : [...(p.exercises || []), { exId, ...line }] });
       toast(ex ? 'Exercice mis à jour' : 'Exercice ajouté');
@@ -327,7 +342,107 @@ function historyOf(ex) {
   return (a ? `<p class="hint good-txt">${esc(a)}</p>` : '') + (rows.length ? `<p class="hint"><b>Historique</b><br>${rows.map(esc).join('<br>')}</p>` : '');
 }
 
+/* ---------- composer une séance, ajouter un exercice, mettre à jour une séance habituelle ---------- */
+const pick = { ids: [], multi: true };
+const lastRun = exId => runsOf(exId)[0];
+/** Liste des exercices de la bibliothèque, les plus récemment faits en premier, avec un champ de recherche. */
+function pickList(exclude = new Set()) {
+  const rows = library().filter(d => !exclude.has(d.exId)).map(d => ({ d, r: lastRun(d.exId) }))
+    .sort((a, b) => (b.r?.s.endedAt || 0) - (a.r?.s.endedAt || 0) || a.d.name.localeCompare(b.d.name, 'fr'));
+  return `<div class="field full"><input type="search" id="gymPickQ" placeholder="Rechercher un exercice" autocomplete="off" aria-label="Rechercher un exercice"></div>
+    <ul class="list pick-list">${rows.map(({ d, r }) => `<li class="row" data-name="${esc(d.name.toLowerCase())}"><button class="row-main pick-row" data-action="gym-pick" data-id="${esc(d.exId)}"><span class="pick-n" aria-hidden="true"></span><span class="pick-t"><span class="row-title">${esc(d.name)}</span><span class="row-meta">${r ? `${esc(fmtD(r.s.date))} · ${esc(load(r.e, r.w))}` : 'jamais fait'}</span></span></button></li>`).join('')}</ul>`;
+}
+function wirePick(el) {
+  const q = el.querySelector('#gymPickQ');
+  q?.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); el.querySelectorAll('.pick-list li').forEach(li => { li.hidden = !!t && !li.dataset.name.includes(t); }); });
+  refreshPick();
+}
+function refreshPick() {
+  document.querySelectorAll('#modal .pick-row').forEach(b => { const i = pick.ids.indexOf(b.dataset.id); b.classList.toggle('on', i >= 0); b.querySelector('.pick-n').textContent = i >= 0 ? (pick.multi ? i + 1 : '✓') : ''; });
+  const go = document.getElementById('gymPickGo'); if (go) { go.disabled = !pick.ids.length; go.textContent = pick.multi ? `Commencer${pick.ids.length ? ` (${pick.ids.length})` : ''}` : 'Ajouter'; }
+}
+function composeSheet(ids = [], title = 'Séance libre') {
+  Object.assign(pick, { ids: [...ids], multi: true });
+  const el = openSheet(`<h2>Composer une séance</h2>
+    <label class="field full"><span class="lab">Nom</span><input id="gymCmpT" value="${esc(title)}" autocomplete="off"></label>
+    <p class="hint">Touche les exercices dans l'ordre où tu veux les faire. Les charges de départ suivent ton historique.</p>
+    ${pickList()}
+    <div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-action="close-sheet">Annuler</button><button class="btn" id="gymPickGo" data-action="gym-compose-go">Commencer</button></div>`);
+  wirePick(el);
+}
+function liveAddSheet() {
+  const s = liveSession(); if (!s) return;
+  Object.assign(pick, { ids: [], multi: false });
+  const el = openSheet(`<h2>Ajouter un exercice</h2>
+    ${pickList(new Set(s.ex.map(e => e.exId)))}
+    <label class="field full"><span class="lab">Ou un nouvel exercice</span><input id="gymNewEx" placeholder="Nom, ex. Pec fly (machine)" autocomplete="off"></label>
+    <div class="sheet-foot"><span class="spacer"></span><button class="btn ghost" data-action="close-sheet">Annuler</button><button class="btn" id="gymPickGo" data-action="gym-live-add-go">Ajouter</button></div>`);
+  el.querySelector('#gymNewEx').addEventListener('input', e => { if (e.target.value.trim()) { pick.ids = []; refreshPick(); } document.getElementById('gymPickGo').disabled = !pick.ids.length && !e.target.value.trim(); });
+  wirePick(el);
+}
+/** Exercices réellement faits, dans l'ordre, avec leurs séries / répétitions visées. */
+const doneLines = s => (s.ex || []).filter(e => (e.sets || []).some(t => t.ok)).map(e => { const m = String(e.target || '').match(/^\s*(\d+)\s*×\s*(.+)$/); return { exId: e.exId, sets: m ? +m[1] : e.sets.length, reps: m ? m[2].trim() : '10' }; });
+/** Après une séance : séance habituelle modifiée (exercices ajoutés) ou séance composée → proposer de l'enregistrer. */
+function tplPrompt(s) {
+  if (!s) return;
+  const p = s.progId && S.get(s.progId), done = doneLines(s);
+  if (!done.length) return;
+  const name = id => defOf(id)?.name || id;
+  if (p) {
+    const tpl = new Set((p.exercises || []).map(lineId)), added = done.filter(l => !tpl.has(l.exId));
+    if (!added.length) return;
+    openSheet(`<h2>Ta séance a changé</h2><p class="muted">Tu as ajouté ${esc(added.map(l => name(l.exId)).join(', '))} à « ${esc(p.title)} ».</p>
+      <div class="acts col"><button class="btn" data-action="gym-tpl" data-m="add" data-id="${esc(s.id)}">Les ajouter à « ${esc(p.title)} »</button>
+      <button class="btn ghost" data-action="gym-tpl" data-m="new" data-id="${esc(s.id)}">Enregistrer comme nouvelle séance habituelle</button>
+      <button class="btn ghost" data-action="close-sheet">Ne rien changer</button></div>`);
+  } else {
+    openSheet(`<h2>Garder cette séance ?</h2><p class="muted">${esc(plural(done.length, 'exercice'))} : ${esc(done.map(l => name(l.exId)).join(', '))}.</p>
+      <label class="field full"><span class="lab">Nom de la séance habituelle</span><input id="gymTplT" value="${esc(s.title)}" autocomplete="off"></label>
+      <div class="acts col"><button class="btn" data-action="gym-tpl" data-m="new" data-id="${esc(s.id)}">L'enregistrer comme séance habituelle</button>
+      <button class="btn ghost" data-action="close-sheet">Non merci</button></div>`);
+  }
+}
+
 register({
+  'gym-compose': () => { if (!liveSession()) composeSheet(); },
+  'gym-redo': el => { const s = S.get(el.dataset.id); if (!s || liveSession()) return; closeSheet(); composeSheet(doneLines(s).map(l => l.exId).filter(defOf), s.title); },
+  'gym-pick': el => {
+    const id = el.dataset.id, i = pick.ids.indexOf(id);
+    if (pick.multi) { if (i >= 0) pick.ids.splice(i, 1); else pick.ids.push(id); }
+    else { pick.ids = i >= 0 ? [] : [id]; const n = document.getElementById('gymNewEx'); if (n && pick.ids.length) n.value = ''; }
+    haptic(); refreshPick();
+  },
+  'gym-compose-go': async () => {
+    if (!pick.ids.length || liveSession()) return;
+    const title = (document.getElementById('gymCmpT')?.value || '').trim() || 'Séance libre';
+    await S.save(newSession({ id: null, title, lines: pick.ids.map(lineFor) })); closeSheet(); location.hash = 'salle/seance';
+  },
+  'gym-live-add': () => liveAddSheet(),
+  'gym-live-add-go': async () => {
+    const s = liveSession(); if (!s) return;
+    const nm = (document.getElementById('gymNewEx')?.value || '').trim();
+    const exId = pick.ids[0] || (nm ? await ensureDef(nm) : null); if (!exId) return;
+    const first = !s.ex.some(e => (e.sets || []).some(t => t.ok));
+    s.ex.push({ ...liveEx(lineFor(exId), first), added: true });
+    if (!s.restFrom) s.cur = s.ex.length - 1;
+    await saveLive(s); closeSheet(); toast(`${defOf(exId)?.name || nm} ajouté à la séance`);
+  },
+  'gym-tpl': async el => {
+    const s = S.get(el.dataset.id); if (!s) return;
+    const done = doneLines(s), p = s.progId && S.get(s.progId);
+    if (el.dataset.m === 'add' && p) {
+      // Les nouveaux exercices prennent leur place dans la séance habituelle, juste après celui qui les précédait.
+      const ex = [...(p.exercises || [])], tpl = new Set(ex.map(lineId));
+      done.forEach((l, i) => { if (tpl.has(l.exId)) return; const prev = done.slice(0, i).reverse().find(x => ex.some(y => lineId(y) === x.exId)); const at = prev ? ex.findIndex(y => lineId(y) === prev.exId) + 1 : 0; ex.splice(at, 0, l); tpl.add(l.exId); });
+      await S.save({ ...p, exercises: ex }); toast(`« ${p.title} » mise à jour`);
+    } else {
+      const title = (document.getElementById('gymTplT')?.value || '').trim() || (p ? `${p.title} (variante)` : s.title);
+      const np = await S.save({ kind: 'gymprog', title, order: programs().length, exercises: done });
+      if (!p) await S.save({ ...s, progId: np.id });
+      toast(`« ${title} » ajoutée à tes séances habituelles`);
+    }
+    closeSheet();
+  },
   'gym-start': async el => {
     if (liveSession()) { location.hash = 'salle/seance'; return; }
     const p = S.get(el.dataset.id); if (!p) return;
@@ -375,6 +490,7 @@ register({
     if (!nOk && !(await confirmSheet('Terminer sans série ?', 'Aucune série n’est cochée. La séance sera quand même enregistrée.', 'Terminer', false))) return;
     const r = await finish(s);
     toast(`Séance enregistrée : ${hms(r.durationSec * 1000)}, ≈ ${r.kcal} kcal`); location.hash = 'salle';
+    tplPrompt(S.get(s.id));
   },
   'gym-cancel': async () => {
     const s = liveSession(); if (!s) return;
@@ -386,7 +502,7 @@ register({
     openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}${s.restSec ? ` · dont ${esc(hms(s.restSec * 1000))} de repos` : ''}</p>
       ${(s.exTimes || []).length ? `<ul class="list">${s.exTimes.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-meta">${plural(x.sets, 'série')}</span></span><b class="mono">${esc(hms(x.sec * 1000))}</b></li>`).join('')}</ul>` : ''}
       ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span>${e.sessNote ? `<br><span class="hint">📝 ${esc(e.sessNote)}</span>` : ''}</p>`; }).join('')}
-      <div class="acts"><button class="btn ghost" data-action="gym-sess-del" data-id="${esc(s.id)}">Supprimer</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
+      <div class="acts"><button class="btn ghost" data-action="gym-sess-del" data-id="${esc(s.id)}">Supprimer</button><button class="btn ghost" data-action="gym-redo" data-id="${esc(s.id)}"${liveSession() ? ' disabled' : ''}>Refaire cette séance</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
   },
   'gym-sess-del': async el => {
     const s = S.get(el.dataset.id); if (!s) return;
