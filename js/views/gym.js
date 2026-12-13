@@ -9,7 +9,7 @@ import { register } from '../actions.js';
 import { openForm, openSheet, closeSheet, confirmSheet, subnav } from '../ui.js';
 import { currentKg } from './health.js';
 
-const TABS = [['salle', 'Séances'], ['salle/historique', 'Historique']];
+const TABS = [['salle', 'Séances'], ['salle/exercices', 'Exercices'], ['salle/historique', 'Historique']];
 const GOAL_ID = 'goal-salle';
 const REST = 90; // secondes de repos par défaut
 /** Repos conseillé selon l'exercice : polyarticulaire lourd 2 min 30, intermédiaire 2 min, isolation 1 min 15, mollets/abdos 1 min. */
@@ -118,6 +118,7 @@ export function renderGym(arg) {
   const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>${arg === 'seance' ? '' : subnav(TABS, arg ? 'salle/' + arg : 'salle')}`;
   if (arg === 'seance') return head + renderLive();
   if (arg === 'historique') return head + renderHistory();
+  if (arg === 'exercices') return head + renderExercises();
   return head + renderHome();
 }
 
@@ -127,6 +128,10 @@ function renderHome() {
   h += `<section class="panel"><div class="panel-h"><h3>Cette semaine</h3><span class="n">${wk} / ${goal}</span></div>
     <span class="meter"><i class="${wk >= goal ? 'good' : 'mid'}" style="width:${Math.min(100, wk / goal * 100)}%"></i></span>
     <p class="muted">${wk >= goal ? 'Objectif atteint, bravo.' : `Encore ${plural(goal - wk, 'séance')} pour tenir ton objectif (le grappling est compté à part).`}</p></section>`;
+  const sg = !live && suggestion();
+  if (sg) h += `<section class="panel gym-suggest"><div class="panel-h"><h3>Séance suggérée : ${esc(sg.p.title)}</h3></div>
+    <p class="muted">${sg.last ? `Dernière fois ${esc(ago(sg.last.date))} : c'est celle que tu n'as pas faite depuis le plus longtemps.` : 'Tu ne l’as encore jamais faite.'}</p>
+    <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(sg.p.id)}">${icon('flame', 16)}Commencer ${esc(sg.p.title)}</button></div></section>`;
   h += `<div class="acts"><button class="btn ghost" data-action="gym-compose"${live ? ' disabled' : ''}>${icon('plus', 16)}Composer une séance</button></div>`;
   const progs = programs();
   h += progs.map(p => {
@@ -224,6 +229,78 @@ function renderLive() {
   h += `<div class="acts gym-end"><button class="btn ghost" data-action="gym-live-add">${icon('plus', 16)}Ajouter un exercice</button>${c ? '<button class="btn ghost" data-action="gym-finish">Terminer la séance</button>' : ''}<button class="btn ghost" data-action="gym-cancel">Abandonner</button></div>`;
   setTimeout(tickClock, 0);
   return h;
+}
+
+/** Séance habituelle suggérée : celle qui n'a pas été faite depuis le plus longtemps (jamais faite d'abord). */
+function suggestion() {
+  const l = programs().filter(p => (p.exercises || []).length).map(p => ({ p, last: sessions().find(s => s.progId === p.id) }));
+  l.sort((a, b) => (a.last?.endedAt || 0) - (b.last?.endedAt || 0) || (a.p.order ?? 99) - (b.p.order ?? 99));
+  return l[0] || null;
+}
+
+/* ---------- page Exercices : progression et records ---------- */
+const better = (ex, a, b) => a > b; // charge plus haute = mieux ; l'assistance est négative, donc moins d'assistance = mieux
+const record = (ex, runs) => runs.filter(r => r.w != null).reduce((best, r) => !best || better(ex, r.w, best.w) || (r.w === best.w && Math.max(...r.ok.map(t => +t.r || 0)) > Math.max(...best.ok.map(t => +t.r || 0))) ? r : best, null);
+const setsTxt = r => `${r.ok.map(t => t.r).join(' · ')} × ${load(r.e, r.w)}`;
+const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtKg(Math.abs(v));
+/** Mini courbe décorative (la valeur exacte est écrite à côté). */
+function spark(runs) {
+  const pts = runs.filter(r => r.w != null).slice(0, 12).reverse(); if (pts.length < 2) return '';
+  const ws = pts.map(r => r.w), lo = Math.min(...ws), hi = Math.max(...ws), W = 64, H = 22, k = hi > lo ? (H - 6) / (hi - lo) : 0;
+  const xy = pts.map((r, i) => [3 + i * (W - 6) / (pts.length - 1), hi > lo ? H - 3 - (r.w - lo) * k : H / 2]);
+  return `<svg class="gym-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${xy.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/><circle cx="${xy[xy.length - 1][0].toFixed(1)}" cy="${xy[xy.length - 1][1].toFixed(1)}" r="2.5"/></svg>`;
+}
+function renderExercises() {
+  const rows = library().map(d => { const runs = runsOf(d.exId); return { d, runs }; })
+    .sort((a, b) => (b.runs[0]?.s.endedAt || 0) - (a.runs[0]?.s.endedAt || 0) || a.d.name.localeCompare(b.d.name, 'fr'));
+  if (!rows.length) return `<div class="welcome"><h3>Pas encore d’exercice</h3><p>Ils apparaîtront ici dès que tu en ajoutes à une séance.</p></div>`;
+  return `<p class="hint">Touche un exercice pour voir sa progression, ses records et sa fiche.</p><section class="panel"><ul class="list">${rows.map(({ d, runs }) => {
+    const last = runs[0], rec = record(d, runs), first = runs.filter(r => r.w != null).pop(), delta = last && first && last !== first && last.w != null ? last.w - first.w : 0;
+    return `<li class="row"><button class="row-main" data-action="gym-exo" data-id="${esc(d.exId)}"><span class="row-title">${esc(d.name)}</span><span class="row-meta">${last ? `<span>${esc(fmtD(last.s.date))} : ${esc(setsTxt(last))}</span>${rec ? `<span>record ${esc(load(d, rec.w))}</span>` : ''}${delta ? `<span class="tag${delta > 0 ? ' ok' : ''}">${esc(sign(d.assist ? -delta : delta))} kg${d.assist ? ' d’assistance' : ''}</span>` : ''}` : '<span>jamais fait</span>'}</span></button>${spark(runs)}</li>`;
+  }).join('')}</ul></section>`;
+}
+/** Courbe de la charge de travail, séance après séance (une série, pas de légende ; toucher un point affiche le détail). */
+function progressChart(ex, runs) {
+  const pts = runs.filter(r => r.w != null).slice(0, 20).reverse(); if (pts.length < 2) return '';
+  const W = 320, H = 150, L = 40, R = 14, T = 16, B = 24, ws = pts.map(r => r.w);
+  let lo = Math.min(...ws), hi = Math.max(...ws); if (hi === lo) { lo -= 2.5; hi += 2.5; }
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const x = i => L + i * (W - L - R) / (pts.length - 1), y = w => T + (hi - w) * (H - T - B) / (hi - lo);
+  const yl = v => ex.assist ? fmtKg(Math.abs(v)) : fmtKg(v), last = pts[pts.length - 1];
+  const grid = [hi - pad, lo + pad].map(v => `<line class="gc-grid" x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="gc-ax" x="${L - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${esc(yl(v))}</text>`).join('');
+  const line = `<polyline class="gc-line" points="${pts.map((r, i) => `${x(i).toFixed(1)},${y(r.w).toFixed(1)}`).join(' ')}"/>`;
+  const dots = pts.map((r, i) => `<circle class="gc-dot" cx="${x(i).toFixed(1)}" cy="${y(r.w).toFixed(1)}" r="4"/><circle class="gc-hit" data-action="gym-pt" data-t="${esc(`${fmtD(r.s.date)}${r.first ? ' (en 1er)' : ''} : ${setsTxt(r)}`)}" cx="${x(i).toFixed(1)}" cy="${y(r.w).toFixed(1)}" r="14"><title>${esc(`${fmtD(r.s.date)} : ${setsTxt(r)}`)}</title></circle>`).join('');
+  const xl = `<text class="gc-ax" x="${L}" y="${H - 6}">${esc(fmtD(pts[0].s.date))}</text><text class="gc-ax" x="${W - R}" y="${H - 6}" text-anchor="end">${esc(fmtD(last.s.date))}</text>`;
+  const lab = `<text class="gc-lab" x="${(x(pts.length - 1) - 8).toFixed(1)}" y="${(y(last.w) - 9).toFixed(1)}" text-anchor="end">${esc(load(ex, last.w))}</text>`;
+  return `<figure class="gym-chart"><figcaption class="muted">Charge de travail par séance${ex.assist ? ' (assistance : plus haut = moins assisté)' : ''}</figcaption>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Progression de ${esc(ex.name)} : de ${esc(load(ex, pts[0].w))} le ${esc(fmtD(pts[0].s.date))} à ${esc(load(ex, last.w))} le ${esc(fmtD(last.s.date))}">${grid}${line}${dots}${lab}${xl}</svg>
+    <p class="hint" id="gymPt">Touche un point pour voir la séance.</p></figure>`;
+}
+function exoSheet(exId) {
+  const d = defOf(exId); if (!d) return;
+  const runs = runsOf(exId), last = runs[0], rec = record(d, runs), first = runs.filter(r => r.w != null).pop();
+  const progs = programs().filter(p => (p.exercises || []).some(x => lineId(x) === exId)).map(p => p.title);
+  const e1 = !d.assist && runs.flatMap(r => r.ok.map(t => ({ r, t, v: (n2(t.w) || 0) * (1 + (+t.r || 0) / 30) }))).filter(x => x.v > 0).sort((a, b) => b.v - a.v)[0];
+  const stats = last ? `<div class="stat-row">
+      <div class="stat"><b class="mono">${esc(load(d, last.w))}</b><span>dernière fois, ${esc(fmtD(last.s.date))} (${esc(last.ok.map(t => t.r).join(' · '))})</span></div>
+      ${rec ? `<div class="stat"><b class="mono">${esc(load(d, rec.w))}</b><span>record, ${esc(fmtD(rec.s.date))}</span></div>` : ''}
+      ${first && first !== last && last.w != null ? `<div class="stat"><b class="mono">${esc(sign(d.assist ? -(last.w - first.w) : last.w - first.w))} kg</b><span>${d.assist ? 'd’assistance ' : ''}depuis le ${esc(fmtD(first.s.date))}</span></div>` : ''}
+      ${e1 ? `<div class="stat"><b class="mono">≈ ${esc(fmtKg(Math.round(e1.v * 2) / 2))} kg</b><span>max estimé sur 1 rép.${d.perSide ? ' (par côté)' : ''}</span></div>` : ''}
+    </div>` : '<p class="muted">Pas encore fait : sa progression apparaîtra après ta première séance.</p>';
+  const table = runs.length ? `<table class="gym-table"><thead><tr><th>Date</th><th>Place</th><th>Séries</th></tr></thead><tbody>${runs.slice(0, 20).map(r => `<tr><td>${esc(fmtD(r.s.date))}</td><td>${r.first ? '1er' : 'après'}</td><td>${esc(setsTxt(r))}</td></tr>`).join('')}</tbody></table>` : '';
+  openSheet(`<h2>${esc(d.name)}</h2><p class="muted">${progs.length ? `Dans ${esc(progs.join(', '))}` : 'Dans aucune séance habituelle'}${d.perSide ? ' · charge par côté' : ''}${d.assist ? ' · assistance' : ''}</p>
+    ${d.note ? `<p class="hint">📝 ${esc(d.note)}</p>` : ''}${stats}${progressChart(d, runs)}${table}
+    <div class="acts"><button class="btn ghost" data-action="gym-exo-edit" data-id="${esc(exId)}">Modifier la fiche</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
+}
+function exoForm(d) {
+  openForm({ title: d.name, values: { ...d, rest: d.rest ? String(d.rest) : '', weight: d.weight == null ? '' : String(Math.abs(d.weight)).replace('.', ',') }, fields: [
+    { k: 'name', label: 'Exercice', required: true, full: true },
+    { k: 'perSide', label: 'Charge par côté (barre, machine à disques)', type: 'checkbox' },
+    { k: 'assist', label: 'Assistance (tractions, dips assistés)', type: 'checkbox' },
+    { k: 'rest', label: 'Repos entre les séries', type: 'select', options: [['', 'Automatique selon l’exercice'], ['45', '45 s'], ['60', '1 min'], ['75', '1 min 15'], ['90', '1 min 30'], ['120', '2 min'], ['150', '2 min 30'], ['180', '3 min'], ['240', '4 min']], full: true },
+    { k: 'weight', label: 'Charge de départ (tant qu’il n’y a pas d’historique)', optional: true },
+    { k: 'note', label: 'Note / technique', type: 'textarea', optional: true, full: true },
+  ], onSubmit: async v => { await S.save({ ...d, name: v.name.trim(), perSide: !!v.perSide, assist: !!v.assist, rest: +v.rest || null, note: (v.note || '').trim(), weight: n2(v.weight) == null ? null : (v.assist ? -Math.abs(n2(v.weight)) : n2(v.weight)) }); toast('Fiche enregistrée'); } });
 }
 
 function renderHistory() {
@@ -405,6 +482,9 @@ function tplPrompt(s) {
 
 register({
   'gym-compose': () => { if (!liveSession()) composeSheet(); },
+  'gym-exo': el => exoSheet(el.dataset.id),
+  'gym-exo-edit': el => { const d = defOf(el.dataset.id); if (d) { closeSheet(); exoForm(d); } },
+  'gym-pt': el => { const c = document.getElementById('gymPt'); if (c) c.textContent = el.dataset.t; document.querySelectorAll('#modal .gc-dot').forEach(x => x.classList.remove('on')); el.previousElementSibling?.classList.add('on'); haptic(); },
   'gym-redo': el => { const s = S.get(el.dataset.id); if (!s || liveSession()) return; closeSheet(); composeSheet(doneLines(s).map(l => l.exId).filter(defOf), s.title); },
   'gym-pick': el => {
     const id = el.dataset.id, i = pick.ids.indexOf(id);
