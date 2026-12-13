@@ -35,7 +35,7 @@ let day = null;
 
 export function renderHealth(arg) {
   const tab = arg ? `sante/${arg}` : 'sante';
-  const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>${subnav(TABS, tab)}`;
+  const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a>${subnav(TABS, tab)}`;
   if (arg === 'poids') return head + renderWeight();
   if (arg === 'medicaments') return head + renderMeds();
   if (arg === 'profil') return head + renderProfile();

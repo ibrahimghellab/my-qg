@@ -1,6 +1,6 @@
 // Point d'entrée : routes, rendu, délégation d'événements.
 import * as S from './store.js';
-import { $, esc, icon, today, toast, ls } from './util.js';
+import { $, esc, icon, today, toast, ls, fmtLong } from './util.js';
 import { actions } from './actions.js';
 import { closeSheet, sheetOpen } from './ui.js';
 import { activeAlerts, dismiss, updateAppBadge } from './alerts.js';
@@ -25,20 +25,24 @@ initLock();
 import './views/common.js';
 
 /* ---------- thème ---------- */
+/* Thème (Papier, Brume, Nuit calme ou Classique) + apparence (auto, clair, sombre). */
 window.applyTheme = () => {
-  const t = ls.get('qg-theme', 'auto');
-  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+  const root = document.documentElement, t = ls.get('qg-theme', 'auto'), sk = ls.get('qg-skin', 'papier');
+  if (t === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = t;
+  if (sk === 'classique') root.removeAttribute('data-skin'); else root.dataset.skin = sk;
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0E1120' : '#F1F3F7');
+  root.dataset.mode = dark ? 'dark' : 'light';
+  const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg || (dark ? '#0E1120' : '#F1F3F7'));
 };
 window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Calendrier', calendriers: 'Mes calendriers', offres: 'Complétude', wird: 'Wird', taches: 'À faire', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'À faire', plus: 'Plus', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé', salle: 'Salle', questions: 'Questions religieuses' };
-const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', etudes: 'etudes', cours: 'etudes', reviser: 'etudes', quotidien: 'taches', wird: 'taches' };
+const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Agenda', calendriers: 'Mes calendriers', offres: 'Complétude', wird: 'Wird', taches: 'Tâches', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'Tâches', plus: 'Modules', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé', salle: 'Salle', questions: 'Questions religieuses' };
+const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', quotidien: 'taches', wird: 'taches' };
 const NEW_OF = {
-  'aujourdhui': ['task', 'Nouvelle tâche'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
+  'aujourdhui': ['task', 'Ajouter'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
   'etudes': ['course', 'Nouveau cours'], 'etudes/notes': ['grade', 'Nouvelle note'], 'etudes/examens': ['exam', 'Nouvel examen'], 'etudes/fiches': ['card', 'Nouvelle fiche'],
   'quotidien': ['habit', 'Nouvelle habitude'], 'quotidien/objectifs': ['goal', 'Nouvel objectif'], 'quotidien/routines': ['routine', 'Nouvelle routine'], 'quotidien/rappels': ['reminder', 'Nouveau rappel'],
   'papiers': ['deadline', 'Nouvelle échéance'], 'abonnements': ['subscription', 'Nouvel abonnement'], 'budget': ['expense', 'Nouvelle opération'], 'listes': ['list', 'Nouvelle liste'],
@@ -69,11 +73,15 @@ function doRender() {
   if (r.base === 'cours') title = S.get(r.arg)?.title || 'Cours';
   if (r.base === 'liste') title = 'Listes';
   $('#viewTitle').textContent = title;
+  const eb = $('#viewEyebrow'), ebt = r.base === 'aujourdhui' ? fmtLong(today()) : '';
+  eb.hidden = !ebt; eb.textContent = ebt;
+  document.documentElement.dataset.route = r.base;
   document.title = title === "Aujourd'hui" ? 'Mon QG' : `${title} · Mon QG`;
 
   const nk = r.base === 'cours' ? ['task', 'Nouveau devoir'] : NEW_OF[r.full] || NEW_OF[r.base + (r.arg ? '/' + r.arg : '')] || null;
   const nb = $('#newBtn');
   nb.hidden = !nk;
+  nb.dataset.action = r.base === 'aujourdhui' ? 'quick-add' : 'new';
   if (nk) { nb.dataset.kind = nk[0]; nb.setAttribute('aria-label', nk[1]); $('#newLabel').textContent = nk[1]; nb.dataset.preset = r.base === 'cours' ? JSON.stringify({ courseId: r.arg, category: 'Études' }) : r.base === 'aujourdhui' ? JSON.stringify({ due: today() }) : r.base === 'calendrier' ? JSON.stringify({ date: calSelected() }) : ''; }
 
   const v = $('#view');
@@ -177,7 +185,7 @@ document.addEventListener('submit', async e => {
   inp.value = '';
   const q = f.dataset.quick;
   if (q === 'weight') { await actions['quick-weight'](title); return; }
-  if (q === 'today') { await smartAdd(title); return; }
+  if (q === 'today') { if (f.closest('#modal')) closeSheet(); await smartAdd(title); return; }
   if (q === 'list') {
     const l = S.get(f.dataset.id);
     if (l) await S.save({ ...l, entries: [...(l.entries || []), { t: title, d: false }] });

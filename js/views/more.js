@@ -11,34 +11,62 @@ import { activeOffers, newOffers } from './offers.js';
 import { programs, weekCount, liveSession } from './gym.js';
 import { targets, dayTotals } from './health.js';
 import { lockOn, enableLock, disableLock } from '../lock.js';
+import { wirdStarted, plan } from './wird.js';
+
+const SKINS = [
+  ['papier', 'Papier', 'Crème, filets fins, vert sauge', ['#F7F5F0', '#1D1C1A', '#3D6B55']],
+  ['brume', 'Brume', 'Cartes douces, indigo', ['#F3F4F7', '#FFFFFF', '#4C56C9']],
+  ['nuit', 'Nuit calme', 'Sombre, chiffres à empattements, sable', ['#111315', '#1B1E21', '#D9BC8C']],
+  ['classique', 'Classique', 'L’ancien style de l’appli', ['#F1F3F7', '#FFFFFF', '#3348D8']],
+];
 
 /* ---------- menu ---------- */
 export function renderMore() {
+  const mods = modules(), pins = ls.get('qg-pins', DEFAULT_PINS).filter(id => mods.some(m => m.id === id));
+  const tile = m => `<a class="mod-tile" href="#${m.id}"><span class="mt-top"><span class="mt-ic">${icon(m.ic, 20)}</span>${m.badge ? `<span class="mt-badge">${esc(String(m.badge))}</span>` : ''}</span><span><b>${esc(m.title)}</b><br><span class="mt-sub">${esc(m.sub)}</span></span></a>`;
+  const item = m => `<a class="menu-item" href="#${m.id}"><span class="mi-ic">${icon(m.ic, 20)}</span><span class="row-main"><span class="row-title">${esc(m.title)}${m.badge ? ` <span class="pill warn">${esc(String(m.badge))}</span>` : ''}</span><span class="row-meta">${esc(m.sub)}</span></span>${icon('chev-r', 18)}</a>`;
+  const rest = mods.filter(m => !pins.includes(m.id));
+  return `${pins.length ? `<div class="mod-label">Épinglés<button class="link" data-action="mod-pins">Personnaliser</button></div><div class="mod-pins">${pins.map(id => tile(mods.find(m => m.id === id))).join('')}</div>` : ''}
+    <div class="mod-label">${pins.length ? 'Tous les modules' : 'Modules'}${pins.length ? '' : '<button class="link" data-action="mod-pins">Épingler</button>'}</div>
+    <div class="menu">${rest.map(item).join('')}</div>
+    <div class="menu">${item({ id: 'reglages', ic: 'settings', title: 'Réglages', sub: S.session ? `Thème, synchro · ${S.session.user.email}` : 'Thème, notifications, données' })}</div>`;
+}
+const DEFAULT_PINS = ['sante', 'salle', 'offres', 'etudes'];
+/** Les modules de l'appli, avec un résumé du jour. */
+function modules() {
   const td = today();
   const dl = S.all('deadline').filter(d => !d.done && d.date && diffDays(td, d.date) <= 30).length;
   const monthly = S.all('subscription').filter(s => s.active !== false).reduce((a, s) => a + perMonth(s), 0);
   const spent = S.all('expense').filter(e => e.type !== 'in' && monthKey(e.date || '') === monthKey(td)).reduce((a, e) => a + (+e.amount || 0), 0);
-  const item = (href, ic, title, sub) => `<a class="menu-item" href="#${href}"><span class="mi-ic">${icon(ic, 20)}</span><span class="row-main"><span class="row-title">${title}</span><span class="row-meta">${sub}</span></span>${icon('chev-r', 18)}</a>`;
-  const nOff = activeOffers().length, nNew = newOffers().length;
+  const nOff = activeOffers().length, nNew = newOffers().length, nStu = S.all('cplstudent').filter(x => x.active !== false).length;
   const ht = targets(), hd = dayTotals(td);
-  return `<div class="menu">
-    ${S.get('completude-status') || nOff ? item('offres', 'search', `Complétude${nNew ? ` <span class="pill warn">${nNew} nouvelle${nNew > 1 ? 's' : ''}</span>` : ''}`, [nOff ? plural(nOff, 'offre') : 'aucune offre', S.all('cplstudent').filter(x => x.active !== false).length ? plural(S.all('cplstudent').filter(x => x.active !== false).length, 'élève') : ''].filter(Boolean).join(' · ')) : ''}
-    ${item('sante', 'flame', 'Santé et calories', hd.meals.length || ht ? `${Math.round(hd.kcal)} kcal aujourd'hui${ht ? ` sur ${ht.target + hd.sport}` : ''}` : 'Repas en photo, médicaments, sport, poids')}
-    ${item('salle', 'flame', 'Salle', liveSession() ? 'Séance en cours' : programs().length ? `${weekCount()} / ${+(S.get('goal-salle')?.target) || 3} séances cette semaine` : 'Programmes, séries, charges')}
-    ${item('questions', 'book', 'Questions religieuses', S.all('qa').length ? [plural(S.all('qa').length, 'question'), S.all('qa').filter(q => !q.answer).length ? `${S.all('qa').filter(q => !q.answer).length} à chercher` : ''].filter(Boolean).join(' · ') : 'Tes recherches : question, réponse, source')}
-    ${item('papiers', 'file', 'Papiers et échéances', dl ? `${plural(dl, 'échéance')} dans les 30 jours` : 'Impôts, CAF, papiers à renouveler')}
-    ${item('abonnements', 'repeat', 'Abonnements', S.all('subscription').length ? `${eur(monthly)} par mois` : 'Ce que tu paies chaque mois')}
-    ${item('budget', 'wallet', 'Budget', `${eur(spent)} dépensés en ${fmtMonth(monthKey(td)).split(' ')[0]}`)}
-    ${item('listes', 'list', 'Listes', S.all('list').length ? plural(S.all('list').length, 'liste') : 'Courses, idées, à lire…')}
-  </div>
-  <div class="menu">${item('reglages', 'settings', 'Réglages', S.session ? `Synchronisé · ${esc(S.session.user.email)}` : S.supa ? 'Compte, notifications, données' : 'Notifications, apparence, données')}</div>`;
+  const exam = S.all('exam').filter(e => e.date >= td).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const hw = S.all('task').filter(t => !t.done && t.courseId).length;
+  const out = [];
+  if (S.get('completude-status') || nOff) out.push({ id: 'offres', ic: 'search', title: 'Complétude', badge: nNew || '', sub: [nNew ? `${nNew} nouvelle${nNew > 1 ? 's' : ''}` : nOff ? plural(nOff, 'offre') : 'aucune offre', nStu ? plural(nStu, 'élève') : ''].filter(Boolean).join(' · ') });
+  out.push({ id: 'sante', ic: 'leaf', title: 'Santé', sub: ht ? `reste ${Math.round(ht.target + hd.sport - hd.kcal)} kcal` : hd.meals.length ? `${Math.round(hd.kcal)} kcal aujourd'hui` : 'Repas, médicaments, poids' });
+  out.push({ id: 'salle', ic: 'flame', title: 'Salle', sub: liveSession() ? 'Séance en cours' : programs().length ? `${weekCount()} / ${+(S.get('goal-salle')?.target) || 3} cette semaine` : 'Programmes, séries, charges' });
+  out.push({ id: 'etudes', ic: 'book', title: 'Études', sub: exam ? `examen ${diffDays(td, exam.date) === 0 ? "aujourd'hui" : 'J-' + diffDays(td, exam.date)}` : hw ? plural(hw, 'devoir') : S.all('course').length ? plural(S.all('course').length, 'matière') : 'Cours, notes, fiches' });
+  if (wirdStarted()) { const p = plan(td); out.push({ id: 'wird', ic: 'book', title: 'Wird', sub: p.revDone ? 'révision faite' : `partie ${p.rev.key} à réciter` }); }
+  out.push({ id: 'questions', ic: 'book', title: 'Questions religieuses', sub: S.all('qa').length ? plural(S.all('qa').length, 'question') : 'Question, réponse, source' });
+  out.push({ id: 'papiers', ic: 'file', title: 'Papiers et échéances', sub: dl ? `${plural(dl, 'échéance')} dans les 30 jours` : 'Papiers à renouveler' });
+  out.push({ id: 'abonnements', ic: 'repeat', title: 'Abonnements', sub: S.all('subscription').length ? `${eur(monthly)} par mois` : 'Ce que tu paies chaque mois' });
+  out.push({ id: 'budget', ic: 'wallet', title: 'Budget', sub: `${eur(spent)} en ${fmtMonth(monthKey(td)).split(' ')[0]}` });
+  out.push({ id: 'listes', ic: 'list', title: 'Listes', sub: S.all('list').length ? plural(S.all('list').length, 'liste') : 'Courses, idées, à lire…' });
+  return out;
+}
+function pinsSheet() {
+  const pins = ls.get('qg-pins', DEFAULT_PINS);
+  openSheet(`<h2>Modules épinglés</h2><p class="muted">Ils s'affichent en grandes tuiles en haut de Modules, dans cet ordre.</p>
+    <ul class="list">${modules().map(m => `<li class="row"><span class="row-main"><span class="row-title">${esc(m.title)}</span></span><button class="switch" role="switch" aria-checked="${pins.includes(m.id)}" aria-label="Épingler ${esc(m.title)}" data-action="mod-pin" data-id="${m.id}"></button></li>`).join('')}</ul>
+    <div class="acts"><button class="btn" data-action="close-sheet">Terminé</button></div>`);
 }
 
 /* ---------- papiers ---------- */
 function renderPapers() {
   const td = today();
   const ds = S.all('deadline').sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a><div class="toolbar">${newBtn('deadline', 'Nouvelle échéance')}</div>`;
+  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a><div class="toolbar">${newBtn('deadline', 'Nouvelle échéance')}</div>`;
   if (!ds.length) return html + emptyBox('Aucune échéance', 'Note ici tout ce qui a une date limite : déclaration d’impôts, dossier CAF, renouvellement du passeport ou de la carte Vitale, fin de bail, contrôle technique… Tu es prévenu à l’avance, et les échéances annuelles se reprogramment toutes seules.');
   const open = ds.filter(d => !d.done), done = ds.filter(d => d.done).slice(-15).reverse();
   const groups = [
@@ -217,7 +245,7 @@ function monthCal(mk) {
 function renderSubs() {
   const td = today();
   const subs = S.all('subscription').map(s => ({ ...s, next: nextOccurrence(s.anchor, s.period || 'monthly', td) })).sort((a, b) => (a.active === false) - (b.active === false) || (a.next || '').localeCompare(b.next || ''));
-  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>`;
+  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a>`;
   if (!subs.length) return html + detectedPanel() + `<div class="toolbar">${newBtn('subscription', 'Nouvel abonnement')}</div>` + emptyBox('Aucun abonnement', 'Forfait mobile, streaming, salle de sport, assurance… Vois combien tu dépenses vraiment chaque mois et sois prévenu la veille de chaque prélèvement.');
   const active = subs.filter(s => s.active !== false);
   const m = active.reduce((a, s) => a + perMonth(s), 0);
@@ -281,7 +309,7 @@ function renderBudget() {
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const max = cats.length ? cats[0][1] : 1;
   const pct = budget ? Math.min(100, sOut / budget * 100) : 0;
-  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>
+  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a>
     ${bankPanel()}
     <div data-swipe="month"><div class="weeknav"><button class="iconbtn sm" data-action="month" data-d="-1" aria-label="Mois précédent">${icon('chev-l', 18)}</button><span class="cap">${esc(fmtMonth(month))}</span><button class="iconbtn sm" data-action="month" data-d="1" aria-label="Mois suivant">${icon('chev-r', 18)}</button></div>
     <div class="stat-row">
@@ -319,7 +347,7 @@ function renderBudget() {
 /* ---------- listes ---------- */
 function renderLists() {
   const ls_ = S.all('list').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a><div class="toolbar">${newBtn('list', 'Nouvelle liste')}</div>`;
+  let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a><div class="toolbar">${newBtn('list', 'Nouvelle liste')}</div>`;
   if (!ls_.length) return html + emptyBox('Aucune liste', 'Liste de courses, idées de cadeaux, livres à lire, films à voir, choses à acheter pour l’appart…');
   return html + `<div class="menu">${ls_.map(l => { const e = l.entries || [], left = e.filter(x => !x.d).length; return `<a class="menu-item" href="#liste/${esc(l.id)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(l.title)} ${exChip(l)}</span><span class="row-meta">${left ? plural(left, 'élément') + ' à faire' : e.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>`;
 }
@@ -352,7 +380,7 @@ function renderSettings() {
   else acc = `<div class="row"><span class="row-main"><span class="row-title">${esc(S.session.user.email)}</span><span class="row-meta">${syncLabel()}</span></span><button class="btn sm ghost" data-action="sync-now">Synchroniser</button></div>
       <div class="acts"><button class="btn sm ghost" data-action="auth-password">Changer mon mot de passe</button><button class="btn sm danger" data-action="auth-out">Se déconnecter</button></div>`;
   const toggle = (k, label) => `<label class="toggle-row"><span>${label}</span><button class="switch" role="switch" aria-checked="${!!n[k]}" data-action="notif-toggle" data-k="${k}"></button></label>`;
-  return `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>
+  return `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a>
   <section class="panel"><div class="panel-h"><h3>Compte et synchronisation</h3></div>${acc}</section>
   <section class="panel"><div class="panel-h"><h3>Notifications</h3></div>
     ${!standalone && isIOS ? `<div class="banner">${icon('download', 20)}<div><b>Installe d’abord l’appli</b><span>Sur iPhone, les notifications ne marchent qu’une fois l’appli ajoutée à l’écran d’accueil (voir plus bas).</span></div></div>` : ''}
@@ -362,8 +390,10 @@ function renderSettings() {
     <div class="toggles">${toggle('digest', 'Résumé de la journée')}${toggle('events', 'Rendez-vous')}${toggle('goals', 'Objectifs (rappel le dernier jour)')}${toggle('meds', 'Médicaments (à chaque prise)')}${toggle('budget', 'Budget (80 % et dépassement)')}${toggle('calories', 'Bilan calories du soir (21:00)')}${toggle('wird', 'Wird (à l’heure choisie)')}${toggle('reminders', 'Rappels')}${toggle('tasks', 'Tâches avec une heure')}${toggle('courses', 'Cours (15 min avant)')}${toggle('exams', 'Examens (J-7 et veille)')}${toggle('deadlines', 'Papiers et échéances')}${toggle('subs', 'Prélèvements (la veille)')}${toggle('habits', 'Habitudes')}${toggle('routines', 'Routines')}${toggle('review', 'Bilan du dimanche soir')}</div></section>
   <section class="panel"><div class="panel-h"><h3>Verrouillage</h3></div>
     <label class="toggle-row"><span>Demander Face ID à l'ouverture<br><small class="muted">Sur cet appareil. Pas de nouvelle demande si tu reviens en moins d'une minute.</small></span><button class="switch" role="switch" aria-checked="${lockOn()}" data-action="lock-toggle"></button></label></section>
-  <section class="panel"><div class="panel-h"><h3>Apparence</h3></div>
-    <div class="seg" role="group" aria-label="Thème">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-action="theme" data-v="${v}" aria-pressed="${(ls.get('qg-theme', 'auto')) === v}">${l}</button>`).join('')}</div></section>
+  <section class="panel"><div class="panel-h"><h3>Thème</h3></div>
+    <div class="skin-pick">${SKINS.map(([v, l, d, sw]) => `<button data-action="skin" data-v="${v}" aria-pressed="${ls.get('qg-skin', 'papier') === v}"><span class="sw">${sw.map(c => `<i style="background:${c}"></i>`).join('')}</span><b>${l}</b><span>${d}</span></button>`).join('')}</div>
+    <div class="panel-h"><h3>Apparence</h3></div>
+    <div class="seg" role="group" aria-label="Apparence">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-action="theme" data-v="${v}" aria-pressed="${(ls.get('qg-theme', 'auto')) === v}">${l}</button>`).join('')}</div></section>
   <section class="panel"><div class="panel-h"><h3>Installer sur iPhone</h3></div>
     ${standalone ? '<p class="empty">L’appli est installée. Tu peux l’ouvrir depuis ton écran d’accueil.</p>' : `<ol class="steps"><li>Ouvre cette page dans <b>Safari</b>.</li><li>Touche le bouton <b>Partager</b> ${icon('share', 16)} en bas de l’écran.</li><li>Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li><li>Ouvre Mon QG depuis l’icône, connecte-toi, puis active les notifications ici.</li></ol>`}</section>
   <section class="panel"><div class="panel-h"><h3>Mes données</h3></div>
@@ -534,6 +564,9 @@ register({
   'notif-toggle': async el => { const n = S.settings().notif; await S.updateSettings({ notif: { ...n, [el.dataset.k]: !n[el.dataset.k] } }); },
   'digest-time': async el => { if (el.value) await S.updateSettings({ digestTime: el.value }); },
   'theme': el => { ls.set('qg-theme', el.dataset.v); window.applyTheme(); },
+  'mod-pins': () => pinsSheet(),
+  'mod-pin': el => { const p = ls.get('qg-pins', DEFAULT_PINS), id = el.dataset.id; ls.set('qg-pins', p.includes(id) ? p.filter(x => x !== id) : [...p, id]); pinsSheet(); },
+  'skin': el => { ls.set('qg-skin', el.dataset.v); window.applyTheme(); },
   'export': () => {
     const data = JSON.stringify({ app: 'mon-qg', exportedAt: new Date().toISOString(), items: S.all().map(({ _u, _s, ...i }) => i) }, null, 2);
     const a = document.createElement('a');

@@ -93,7 +93,7 @@ function card(o, isNew, p = prefs()) {
 
 const TABS = [['offres', 'Offres'], ['offres/eleves', 'Élèves'], ['offres/paie', 'Paie']];
 export function renderOffers(arg) {
-  const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>${subnav(TABS, arg ? 'offres/' + arg : 'offres')}`;
+  const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a>${subnav(TABS, arg ? 'offres/' + arg : 'offres')}`;
   if (arg === 'eleves') return head + renderStudents();
   if (arg === 'paie') return head + renderPay();
   return head + renderOfferList();

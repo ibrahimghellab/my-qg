@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors connexion + réception des notifications push.
-const VERSION = 'qg-v1.26.0';
+const VERSION = 'qg-v1.27.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/zxing/share.js', './vendor/zxing/reader/index.js', './vendor/zxing/zxing_reader.wasm',
   './js/app.js', './js/actions.js', './js/alerts.js', './js/config.js', './js/db.js', './js/examples.js', './js/kinds.js',
@@ -7,6 +7,7 @@ const SHELL = [
   './js/views/calendar.js', './js/views/calendars.js', './js/views/offers.js', './js/views/wird.js', './js/views/health.js', './js/views/gym.js', './js/views/questions.js', './js/ics.js', './js/courses-sync.js', './js/views/common.js', './js/views/daily.js', './js/views/more.js', './js/views/study.js', './js/views/tasks.js', './js/views/today.js',
   './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2',
   './fonts/bricolage-grotesque-latin-700-normal.woff2', './fonts/jetbrains-mono-latin-500-normal.woff2',
+  './fonts/manrope-latin-400-normal.woff2', './fonts/manrope-latin-500-normal.woff2', './fonts/manrope-latin-600-normal.woff2', './fonts/manrope-latin-700-normal.woff2', './fonts/plus-jakarta-sans-latin-400-normal.woff2', './fonts/plus-jakarta-sans-latin-500-normal.woff2', './fonts/plus-jakarta-sans-latin-600-normal.woff2', './fonts/plus-jakarta-sans-latin-700-normal.woff2', './fonts/plus-jakarta-sans-latin-800-normal.woff2', './fonts/instrument-serif-latin-400-normal.woff2',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/badge-72.png',
 ];
 

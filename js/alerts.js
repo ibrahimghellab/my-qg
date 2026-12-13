@@ -39,6 +39,7 @@ export function computeAlerts() {
 }
 
 const dismissed = () => { const d = ls.get('qg-dismissed', { date: '', keys: [] }); return d.date === today() ? d.keys : []; };
+export const isDismissed = k => dismissed().includes(k);
 export const dismiss = keys => ls.set('qg-dismissed', { date: today(), keys: [...new Set([...dismissed(), ...keys])] });
 export const activeAlerts = () => { const dk = dismissed(); return computeAlerts().filter(a => !dk.includes(a.key)); };
 

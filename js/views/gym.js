@@ -115,7 +115,7 @@ const lastLine = (ex, first) => {
 
 /* ---------- vues ---------- */
 export function renderGym(arg) {
-  const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Plus</a>${arg === 'seance' ? '' : subnav(TABS, arg ? 'salle/' + arg : 'salle')}`;
+  const head = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a>${arg === 'seance' ? '' : subnav(TABS, arg ? 'salle/' + arg : 'salle')}`;
   if (arg === 'seance') return head + renderLive();
   if (arg === 'historique') return head + renderHistory();
   if (arg === 'exercices') return head + renderExercises();
@@ -232,7 +232,7 @@ function renderLive() {
 }
 
 /** Séance habituelle suggérée : celle qui n'a pas été faite depuis le plus longtemps (jamais faite d'abord). */
-function suggestion() {
+export function suggestion() {
   const l = programs().filter(p => (p.exercises || []).length).map(p => ({ p, last: sessions().find(s => s.progId === p.id) }));
   l.sort((a, b) => (a.last?.endedAt || 0) - (b.last?.endedAt || 0) || (a.p.order ?? 99) - (b.p.order ?? 99));
   return l[0] || null;
