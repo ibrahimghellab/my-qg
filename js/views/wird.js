@@ -39,7 +39,7 @@ const saveWird = w => S.save({ ...w, id: 'wird', kind: 'wird' });
 export const wirdStarted = () => !!S.get('wird');
 
 /** Parties de la rotation (une par jour, au plus ~1 juz' = 20 pages) :
- *  A = An-Nâs → An-Naba' ; B = Al-Moursalât → Al-Jinn (1re page), qui grossit à chaque demi-page apprise ;
+ *  A = An-Naba' → An-Nâs ; B = Al-Jinn (1re page) → Al-Moursalât, qui grossit à chaque demi-page apprise ;
  *  quand une partie atteint 20 pages, la suivante (C, D…) démarre. */
 export const MAX_PAGES = 20;
 const fmtPages = n => `${String(n).replace('.', ',')} page${n > 1 ? 's' : ''}`;
@@ -61,6 +61,8 @@ export function groups(w = wird()) {
     const complete = !last.half && !UNITS.some((u, i) => i > lastIdx && u.s === last.s);
     x.to = SURAHS[last.s][0] + (complete ? '' : ' (en partie)');
   });
+  // Affichage dans l'ordre du mushaf : de la sourate la plus haute à la plus basse (An-Naba' → An-Nâs).
+  g.forEach(x => { [x.from, x.to] = [x.to, x.from]; });
   return g;
 }
 
