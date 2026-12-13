@@ -1,5 +1,7 @@
 // « Salle » : programmes de musculation, séance en direct (séries, charges, repos), historique et progression.
 // Une séance terminée crée une activité « Musculation » (calories) et compte pour l'objectif « 3 séances par semaine ».
+// Bibliothèque : chaque exercice est une fiche « gymex » (id gx-<exId> : nom, réglages, technique). Un programme ne garde
+// que des références { exId, sets, reps } ; la charge de départ vient de l'historique de l'exercice.
 import * as S from '../store.js';
 import { esc, icon, today, num, toast, haptic, plural } from '../util.js';
 import { addDays, diffDays, goalKey, sportKcal } from '../schedule.js';
@@ -38,24 +40,57 @@ function load(ex, w = ex.weight) {
 }
 const repRange = r => { const m = String(r || '').match(/(\d+)\s*[-–à]\s*(\d+)/); const one = parseInt(r, 10); return m ? [+m[1], +m[2]] : Number.isFinite(one) ? [one, one] : [8, 12]; };
 
-/** Dernière exécution d'un exercice (séance terminée). */
-function lastOf(exId, before = Infinity) {
-  for (const s of sessions()) { if ((s.endedAt || 0) >= before) continue; const e = (s.ex || []).find(x => x.exId === exId && (x.sets || []).some(t => t.ok)); if (e) return { s, e }; }
-  return null;
+/* ---------- bibliothèque d'exercices ---------- */
+export const library = () => S.all('gymex').sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr'));
+const defOf = exId => S.get('gx-' + exId);
+/** Ligne de programme complète : fiche de l'exercice + séries / répétitions du programme (ancien format accepté). */
+function lineOf(line) {
+  const id = line.exId || line.id, d = defOf(id) || line;
+  return { ...d, sets: line.sets ?? d.sets ?? 3, reps: line.reps ?? d.reps ?? '10', id, exId: id };
 }
-/** Conseil de progression : toutes les séries validées au haut de la fourchette → on monte la charge. */
-function advice(ex) {
-  const l = lastOf(ex.id); if (!l) return null;
-  const done = l.e.sets.filter(t => t.ok), [, hi] = repRange(ex.reps);
-  if (done.length < (+ex.sets || 3)) return null;
-  if (done.every(t => (+t.r || 0) >= hi)) {
-    const step = ex.perSide ? 1.25 : 2.5, w = n2(done[done.length - 1].w);
-    if (w == null) return 'Toutes les séries réussies : augmente un peu la difficulté.';
-    return ex.assist ? `Toutes les séries à ${hi} : réduis l'assistance à ${fmtKg(Math.max(0, Math.abs(w) - 2.5))} kg.` : `Toutes les séries à ${hi} : passe à ${fmtKg(w + step)} kg${ex.perSide ? ' / côté' : ''}.`;
+export const linesOf = p => (p?.exercises || []).map(lineOf);
+const lineId = x => x.exId || x.id;
+
+/* ---------- historique et charge de départ ---------- */
+const fmtD = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+/** Exécutions passées d'un exercice, de la plus récente à la plus ancienne. first : fait en 1er dans la séance.
+ *  w : charge de travail (la plus haute des séries réussies, hors dégressives). */
+function runsOf(exId, before = Infinity) {
+  const out = [];
+  for (const s of sessions()) {
+    if ((s.endedAt || 0) >= before) continue;
+    const done = (s.ex || []).filter(x => (x.sets || []).some(t => t.ok)), i = done.findIndex(x => x.exId === exId);
+    if (i < 0) continue;
+    const e = done[i], ok = e.sets.filter(t => t.ok && !t.drop), ws = ok.map(t => n2(t.w)).filter(w => w != null);
+    out.push({ s, e, first: i === 0, ok, w: ws.length ? Math.max(...ws) : null });
   }
-  return null;
+  return out;
 }
-const lastLine = ex => { const l = lastOf(ex.id); if (!l) return ''; const d = l.e.sets.filter(t => t.ok); return `Dernière fois (${new Date(l.s.date + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}) : ${d.map(t => t.r).join(' · ')} × ${load(l.e, d[d.length - 1]?.w)}`; };
+/** Charge de référence, sur les séances où l'exercice était à la même place (en 1er ou après d'autres) :
+ *  la dernière charge, sauf si elle est plus basse que celle d'avant, auquel cas on repart de celle d'avant. */
+function refOf(exId, first) {
+  const all = runsOf(exId), same = all.filter(r => r.first === !!first), runs = same.length ? same : all;
+  const [a, b] = runs; if (!a) return null;
+  return b && a.w != null && b.w != null && b.w > a.w ? { ...b, last: a, kept: true } : { ...a, last: a };
+}
+const targetOf = (t, reps) => { const m = String(t || '').match(/^\s*(\d+)\s*×\s*(.+)$/); return m ? { n: +m[1], range: repRange(m[2]) } : { n: 0, range: repRange(reps) }; };
+/** Conseil de progression : sur la séance de référence, toutes les séries réussies au moins au haut de l'objectif
+ *  d'alors, à la charge de référence → on monte (2,5 kg, ou 2,5 kg d'assistance en moins). */
+function advice(ex, first) {
+  const r = refOf(ex.id, first); if (!r) return null;
+  const { n, range: [, hi] } = targetOf(r.e.target, ex.reps), atW = r.ok.filter(t => n2(t.w) === r.w);
+  if (atW.length < (n || +ex.sets || 3) || !atW.every(t => (+t.r || 0) >= hi)) return null;
+  if (r.w == null) return { txt: 'Toutes les séries réussies : augmente un peu la difficulté.' };
+  if (ex.assist) { const w = -Math.max(0, Math.abs(r.w) - 2.5); return { w, txt: `Toutes les séries à ${hi} ou plus : réduis l'assistance à ${fmtKg(Math.abs(w))} kg.` }; }
+  const w = r.w + 2.5; return { w, txt: `Toutes les séries à ${hi} ou plus à ${fmtKg(r.w)} kg : passe à ${fmtKg(w)} kg${ex.perSide ? ' / côté' : ''}.` };
+}
+/** Charge proposée au départ : conseil de progression, sinon référence, sinon charge saisie sur la fiche. */
+const startW = (ex, first) => advice(ex, first)?.w ?? refOf(ex.id, first)?.w ?? (ex.weight ?? null);
+const lastLine = (ex, first) => {
+  const r = refOf(ex.id, first); if (!r) return '';
+  const fmt = x => `${fmtD(x.s.date)} : ${x.ok.map(t => t.r).join(' · ')} × ${load(x.e, x.w)}`;
+  return r.kept ? `Dernière fois (${fmt(r.last)}), plus léger que la fois d'avant (${fmt(r)}) : on repart de ${load(r.e, r.w)}.` : `Dernière fois${r.first !== !!first ? '' : first ? ' en 1er' : ''} (${fmt(r)})`;
+};
 
 /* ---------- vues ---------- */
 export function renderGym(arg) {
@@ -75,8 +110,8 @@ function renderHome() {
   h += progs.map(p => {
     const last = sessions().find(s => s.progId === p.id);
     return `<section class="panel gym-prog"><div class="panel-h"><h3>${esc(p.title)}</h3><button class="link" data-action="gym-prog-edit" data-id="${esc(p.id)}">Modifier</button></div>
-      <p class="row-meta"><span>${plural((p.exercises || []).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span>${(() => { const a = gymAverages(p.id); return a ? `<span>⏱ ${esc(hm(a.mins))} en moyenne</span>` : ''; })()}</p>
-      <ul class="list">${(p.exercises || []).map(ex => { const a = advice(ex); return `<li class="row"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
+      <p class="row-meta"><span>${plural(linesOf(p).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span>${(() => { const a = gymAverages(p.id); return a ? `<span>⏱ ${esc(hm(a.mins))} en moyenne</span>` : ''; })()}</p>
+      <ul class="list">${linesOf(p).map((ex, i) => { const a = advice(ex, i === 0); return `<li class="row"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex, startW(ex, i === 0)))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
       <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(p.id)}"${live ? ' disabled' : ''}>${icon('flame', 16)}Commencer</button><button class="btn ghost sm" data-action="gym-ex-add" data-p="${esc(p.id)}">Ajouter un exercice</button></div></section>`;
   }).join('');
   h += `<div class="acts"><button class="btn ghost" data-action="gym-prog-add">Nouveau programme</button></div>`;
@@ -115,7 +150,7 @@ function cursor(s) {
   if (ei < 0) return null;
   return { ei, si: s.ex[ei].sets.findIndex(t => !t.ok) };
 }
-const exOf = (s, e) => (S.get(s.progId)?.exercises || []).find(x => x.id === e.exId) || e;
+const exOf = (s, e) => { const l = (S.get(s.progId)?.exercises || []).find(x => lineId(x) === e.exId); return l ? lineOf(l) : { ...(defOf(e.exId) || e), id: e.exId }; };
 /** Dernière série cochée (la plus récente). */
 const lastDone = s => { let best = null; s.ex.forEach((e, ei) => e.sets.forEach((t, si) => { if (t.ok && (!best || (t.at || 0) >= best.at)) best = { ei, si, at: t.at || 0 }; })); return best; };
 const setTxt = (e, t) => `${t.r ?? '?'} × ${load(e, t.w)}`;
@@ -138,7 +173,7 @@ function renderLive() {
       ${(() => { const le = s.ex[s.lastEx ?? -1]; return le ? `<label class="gym-note"><span>Note sur ${esc(le.name)}</span><textarea rows="2" data-change="gym-note" data-e="${s.lastEx}" placeholder="Ex. plus léger pour bien cibler l’épaule, siège au cran 3…">${esc(le.sessNote ?? exOf(s, le).note ?? '')}</textarea><small class="muted">Gardée pour la prochaine fois.</small></label>` : ''; })()}
       <button class="btn big" data-action="gym-rest-stop">${nx ? 'Repos fini · série suivante' : 'Repos fini'}</button>${lastDone(s) ? '<button class="link gym-back" data-action="gym-back">↩ Revenir à la série d’avant</button>' : ''}</section>`;
   } else if (c) {
-    const e = s.ex[c.ei], t = e.sets[c.si], ex = exOf(s, e), a = advice(ex), ll = lastLine(ex);
+    const e = s.ex[c.ei], t = e.sets[c.si], ex = exOf(s, e), a = advice(ex, c.ei === 0)?.txt, ll = lastLine(ex, c.ei === 0);
     const done = e.sets.map((x, k) => x.ok ? `<span class="pill ok">S${k + 1} · ${esc(setTxt(e, x))}</span>` : '').join('');
     h += `<section class="panel gym-focus">
       <span class="eyebrow">Exercice ${c.ei + 1}/${nEx} · Série ${c.si + 1}/${e.sets.length}</span>
@@ -222,11 +257,10 @@ const saveLive = s => S.save({ ...s });
 function newSession(p) {
   return {
     kind: 'gymsession', status: 'live', progId: p.id, title: p.title, date: today(), startedAt: Date.now(),
-    ex: (p.exercises || []).map(ex => {
-      const l = lastOf(ex.id), [lo] = repRange(ex.reps), n = Math.max(1, +ex.sets || 3);
-      const prev = l ? l.e.sets.filter(t => t.ok) : [];
+    ex: linesOf(p).map((ex, i) => {
+      const [lo] = repRange(ex.reps), n = Math.max(1, +ex.sets || 3), w = startW(ex, i === 0);
       return { exId: ex.id, name: ex.name, target: `${n} × ${ex.reps || '10'}`, perSide: !!ex.perSide, assist: !!ex.assist,
-        sets: [...Array(n)].map((_, i) => ({ r: prev[i]?.r ?? lo, w: ex.weight ?? prev[i]?.w ?? null, ok: false })) };
+        sets: [...Array(n)].map(() => ({ r: lo, w, ok: false })) };
     }),
   };
 }
@@ -238,37 +272,50 @@ async function finish(s) {
   const w = { kind: 'workout', sport: 'muscu', intensity: 'normal', minutes, date: s.date, note: s.title, gymSessionId: s.id };
   w.kcal = sportKcal(w, currentKg() || 70);
   const wo = await S.save(w);
-  // Les charges réussies deviennent les charges du programme pour la prochaine fois.
-  const p = S.get(s.progId);
-  if (p) {
-    const exs = (p.exercises || []).map(ex => { const e = (s.ex || []).find(x => x.exId === ex.id), ok = (e?.sets || []).filter(t => t.ok); const note = e?.sessNote != null ? { note: e.sessNote } : {}; return ok.length ? { ...ex, ...note, weight: n2(ok[ok.length - 1].w) ?? ex.weight } : { ...ex, ...note }; });
-    await S.save({ ...p, exercises: exs });
-  }
+  // Les notes prises pendant la séance vont sur la fiche de l'exercice ; les charges, elles, se lisent dans l'historique.
+  for (const e of s.ex || []) { const d = defOf(e.exId); if (d && e.sessNote != null && e.sessNote !== d.note) await S.save({ ...d, note: e.sessNote }); }
   const g = S.get(GOAL_ID);
   if (g) { const k = goalKey(g, s.date); await S.save({ ...g, log: { ...(g.log || {}), [k]: (+(g.log || {})[k] || 0) + 1 } }); }
   await S.save({ ...s, status: 'done', endedAt: Date.now(), minutes, durationSec, restSec: Math.min(s.restSec || 0, durationSec), exTimes: exTimes(s), workoutId: wo.id });
   clearInterval(rest); clearInterval(clock);
   return { minutes, durationSec, kcal: w.kcal };
 }
+const slug = t => String(t).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'exo';
+/** Fiche d'exercice dans un programme : réglages communs (bibliothèque) + séries / répétitions propres au programme. */
 function exForm(p, ex) {
+  const inProg = new Set((p.exercises || []).map(lineId)), pickable = library().filter(d => !inProg.has(d.exId));
   openForm({
-    title: ex ? ex.name : 'Nouvel exercice', submitLabel: ex ? 'Enregistrer' : 'Ajouter',
-    intro: ex ? historyOf(ex) : '',
-    values: ex ? { ...ex, rest: ex.rest ? String(ex.rest) : '', weight: ex.weight == null ? '' : String(Math.abs(ex.weight)).replace('.', ',') } : { sets: 3, reps: '10' },
+    title: ex ? ex.name : 'Ajouter un exercice', submitLabel: ex ? 'Enregistrer' : 'Ajouter',
+    intro: ex ? historyOf(ex) : '<p class="hint">Choisis un exercice déjà enregistré (son historique et ses charges le suivent), ou crée-en un nouveau.</p>',
+    values: ex ? { ...ex, rest: ex.rest ? String(ex.rest) : '', weight: ex.weight == null ? '' : String(Math.abs(ex.weight)).replace('.', ',') } : { sets: 3, reps: '10', pick: '' },
     fields: [
-      { k: 'name', label: 'Exercice', required: true, full: true },
+      ...(ex || !pickable.length ? [] : [{ k: 'pick', label: 'Exercice de ta bibliothèque', type: 'select', full: true, options: [['', 'Nouvel exercice…'], ...pickable.map(d => [d.exId, d.name])] }]),
+      { k: 'name', label: ex ? 'Exercice' : 'Nom (nouvel exercice)', required: !!ex, full: true },
       { k: 'sets', label: 'Séries', type: 'number', min: 1, step: '1', default: 3 },
       { k: 'reps', label: 'Répétitions', placeholder: '10 ou 8-12' },
-      { k: 'weight', label: 'Charge (kg)', optional: true, placeholder: 'Ex. 50 ou 12,5' },
+      { k: 'weight', label: 'Charge de départ (tant qu’il n’y a pas d’historique)', optional: true, placeholder: 'Ex. 50 ou 12,5' },
       { k: 'perSide', label: 'Charge par côté (barre, machine à disques)', type: 'checkbox' },
       { k: 'assist', label: 'Assistance (tractions, dips assistés)', type: 'checkbox' },
       { k: 'rest', label: 'Repos entre les séries', type: 'select', options: [['', 'Automatique selon l’exercice'], ['45', '45 s'], ['60', '1 min'], ['75', '1 min 15'], ['90', '1 min 30'], ['120', '2 min'], ['150', '2 min 30'], ['180', '3 min'], ['240', '4 min']], full: true },
       { k: 'note', label: 'Note / technique', type: 'textarea', optional: true, full: true },
     ],
-    onDelete: ex ? async () => { await S.save({ ...p, exercises: p.exercises.filter(x => x.id !== ex.id) }); toast('Exercice retiré'); } : null,
+    deleteLabel: 'Retirer du programme',
+    onDelete: ex ? async () => { await S.save({ ...p, exercises: p.exercises.filter(x => lineId(x) !== ex.id) }); toast('Exercice retiré du programme (il reste dans ta bibliothèque)'); } : null,
     onSubmit: async v => {
-      const it = { ...(ex || { id: S.newId() }), name: v.name.trim(), sets: Math.max(1, Math.round(+v.sets || 3)), reps: String(v.reps || '10').trim(), weight: n2(v.weight) == null ? null : (v.assist ? -Math.abs(n2(v.weight)) : n2(v.weight)), perSide: !!v.perSide, assist: !!v.assist, rest: +v.rest || null, note: (v.note || '').trim() };
-      await S.save({ ...p, exercises: ex ? p.exercises.map(x => x.id === ex.id ? it : x) : [...(p.exercises || []), it] });
+      const line = { sets: Math.max(1, Math.round(+v.sets || 3)), reps: String(v.reps || '10').trim() };
+      const fiche = { perSide: !!v.perSide, assist: !!v.assist, rest: +v.rest || null, note: (v.note || '').trim(), weight: n2(v.weight) == null ? null : (v.assist ? -Math.abs(n2(v.weight)) : n2(v.weight)) };
+      let exId = ex?.id || v.pick;
+      if (exId) {
+        const d = defOf(exId) || { id: 'gx-' + exId, kind: 'gymex', exId, name: ex?.name };
+        // Exercice choisi dans la bibliothèque : on garde sa fiche telle quelle.
+        if (ex) await S.save({ ...d, ...fiche, name: v.name.trim() || d.name });
+      } else {
+        const name = (v.name || '').trim(); if (!name) return 'Choisis un exercice de ta bibliothèque ou donne un nom au nouvel exercice.';
+        const same = library().find(d => d.name.toLowerCase() === name.toLowerCase());
+        if (same) exId = same.exId;
+        else { exId = slug(name); if (defOf(exId)) exId += '-' + S.newId().slice(0, 4); await S.save({ id: 'gx-' + exId, kind: 'gymex', exId, name, ...fiche }); }
+      }
+      await S.save({ ...p, exercises: ex ? p.exercises.map(x => lineId(x) === ex.id ? { exId, ...line } : x) : [...(p.exercises || []), { exId, ...line }] });
       toast(ex ? 'Exercice mis à jour' : 'Exercice ajouté');
     },
   });
@@ -276,7 +323,7 @@ function exForm(p, ex) {
 function historyOf(ex) {
   const rows = [];
   for (const s of sessions()) { const e = (s.ex || []).find(x => x.exId === ex.id); const ok = (e?.sets || []).filter(t => t.ok); if (ok.length) rows.push(`${new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} : ${ok.map(t => `${t.r}×${fmtKg(Math.abs(n2(t.w) ?? 0))}`).join(', ')}`); if (rows.length >= 6) break; }
-  const a = advice(ex);
+  const a = advice(ex)?.txt;
   return (a ? `<p class="hint good-txt">${esc(a)}</p>` : '') + (rows.length ? `<p class="hint"><b>Historique</b><br>${rows.map(esc).join('<br>')}</p>` : '');
 }
 
@@ -349,7 +396,7 @@ register({
     await S.remove(s.id); closeSheet(); toast('Séance supprimée');
   },
   'close-sheet': () => closeSheet(),
-  'gym-ex-edit': el => { const p = S.get(el.dataset.p); const ex = p?.exercises.find(x => x.id === el.dataset.id); if (ex) exForm(p, ex); },
+  'gym-ex-edit': el => { const p = S.get(el.dataset.p); const l = p?.exercises.find(x => lineId(x) === el.dataset.id); if (l) exForm(p, lineOf(l)); },
   'gym-ex-add': el => { const p = S.get(el.dataset.p); if (p) exForm(p, null); },
   'gym-prog-add': () => openForm({ title: 'Nouveau programme', fields: [{ k: 'title', label: 'Nom', required: true, full: true, placeholder: 'Ex. Épaules abdos' }], submitLabel: 'Créer',
     onSubmit: async v => { await S.save({ kind: 'gymprog', title: v.title.trim(), order: programs().length, exercises: [] }); toast('Programme créé : ajoute ses exercices'); } }),
