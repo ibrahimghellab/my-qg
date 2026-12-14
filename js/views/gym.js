@@ -35,7 +35,7 @@ const weekGoal = () => +(S.get(GOAL_ID)?.target) || 3;
 /** Charge affichée : « 50 kg », « 10 kg / côté », « assistance 11,3 kg ». */
 function load(ex, w = ex.weight) {
   if (w == null || w === '') return ex.assist ? 'assistance ?' : 'charge libre';
-  if (ex.assist) return `assistance ${fmtKg(Math.abs(w))} kg`;
+  if (ex.assist) return +w ? `assistance ${fmtKg(Math.abs(w))} kg` : 'sans assistance';
   return `${fmtKg(w)} kg${ex.perSide ? ' / côté' : ''}`;
 }
 const repRange = r => { const m = String(r || '').match(/(\d+)\s*[-–à]\s*(\d+)/); const one = parseInt(r, 10); return m ? [+m[1], +m[2]] : Number.isFinite(one) ? [one, one] : [8, 12]; };
@@ -579,8 +579,10 @@ register({
   },
   'gym-sess': el => {
     const s = S.get(el.dataset.id); if (!s) return;
+    // Temps par exercice recalculés depuis les séries ; masqués si la séance a été corrigée après coup (horaires de saisie faux).
+    const tl = s.edited ? [] : exTimes(s).length ? exTimes(s) : s.exTimes || [];
     openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}${s.restSec ? ` · dont ${esc(hms(s.restSec * 1000))} de repos` : ''}</p>
-      ${(s.exTimes || []).length ? `<ul class="list">${s.exTimes.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-meta">${plural(x.sets, 'série')}</span></span><b class="mono">${esc(hms(x.sec * 1000))}</b></li>`).join('')}</ul>` : ''}
+      ${tl.length ? `<ul class="list">${tl.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-meta">${plural(x.sets, 'série')}</span></span><b class="mono">${esc(hms(x.sec * 1000))}</b></li>`).join('')}</ul>` : ''}
       ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span>${e.sessNote ? `<br><span class="hint">📝 ${esc(e.sessNote)}</span>` : ''}</p>`; }).join('')}
       <div class="acts"><button class="btn ghost" data-action="gym-sess-del" data-id="${esc(s.id)}">Supprimer</button><button class="btn ghost" data-action="gym-redo" data-id="${esc(s.id)}"${liveSession() ? ' disabled' : ''}>Refaire cette séance</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
   },
