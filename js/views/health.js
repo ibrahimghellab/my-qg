@@ -61,7 +61,7 @@ function renderJournal() {
       <div class="stat-row">
         <div class="stat"><b class="mono">${num(d.kcal, 0)}</b><span>mangées</span></div>
         <div class="stat"><b class="mono">${num(d.sport, 0)}</b><span>${d.appleExtra ? 'brûlées (sport + pas)' : 'brûlées au sport'}</span></div>
-        ${t ? `<div class="stat"><b class="mono">${num(t.target, 0)}</b><span>objectif du jour</span></div>` : ''}
+        ${t ? `<div class="stat"><b class="mono">${num(t.target + d.sport, 0)}</b><span>${d.sport ? `objectif du jour (${num(t.target, 0)} + sport)` : 'objectif du jour'}</span></div>` : ''}
       </div>
       ${d.apple ? `<p class="macros">${d.apple.steps != null ? `<span><b>${num(d.apple.steps, 0)}</b> pas</span>` : ''}${d.apple.activeKcal != null ? `<span><b>${num(d.apple.activeKcal, 0)}</b> kcal actives</span>` : ''}${d.apple.sleepHours != null ? `<span><b>${num(d.apple.sleepHours)}</b> h de sommeil</span>` : ''}<span class="muted">Apple Santé</span></p>` : ''}
       <p class="macros"><span><b>${num(d.protein, 0)}</b>${t ? ` / ${t.protein}` : ''} g protéines</span><span><b>${num(d.carbs, 0)}</b> g glucides</span><span><b>${num(d.fat, 0)}</b> g lipides</span></p>
