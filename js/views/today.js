@@ -21,6 +21,7 @@ const ring = ({ href, p, txt, label, aria, cls = '' }) => `<a class="ring-item" 
 const prioCard = ({ hot, crit, ic, title, sub, href, key }) => key
   ? `<div class="prio-card${hot ? ' hot' : ''}${crit ? ' crit' : ''}"><span class="pc-ic">${icon(ic, 18)}</span><a class="pc-main" href="${href}"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</a><button class="pc-x" data-action="dismiss" data-key="${esc(key)}" aria-label="Masquer jusqu'à demain">${icon('x', 16)}</button></div>`
   : `<a class="prio-card${hot ? ' hot' : ''}${crit ? ' crit' : ''}" href="${href}"><span class="pc-ic">${icon(ic, 18)}</span><span class="pc-main"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span><span class="pc-chev">${icon('chev-r', 18)}</span></a>`;
+const evL = e => ({ rendu: 'Rendu', quiz: 'Quiz', de: 'DE', oral: 'Oral' }[e.type] || 'Examen');
 const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dur = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${m} min`;
 const km = v => String(Math.round(v * 10) / 10).replace('.', ',');
@@ -31,7 +32,7 @@ function nowPanel(td) {
   const items = dayEntries(td, { tasks: false }).filter(x => x.t >= 0).map(x => {
     const it = x.it;
     if (x.kind === 'slot') return { st: toMin(x.s.start), en: toMin(x.s.end) ?? toMin(x.s.start) + 60, title: it.title, sub: x.s.place || it.place || 'Cours', href: `#cours/${it.id}` };
-    if (x.kind === 'exam') return { st: toMin(it.time), en: toMin(it.time) + 120, title: it.title, sub: 'Examen' + (it.place ? ' · ' + it.place : ''), href: '#etudes/examens' };
+    if (x.kind === 'exam') return { st: toMin(it.time), en: toMin(it.time) + 120, title: it.title, sub: evL(it) + (it.place ? ' · ' + it.place : ''), href: '#etudes/evaluations' };
     const st = toMin(it.start); return { st, en: toMin(it.end) ?? st + 60, title: it.title, sub: it.place || '', href: '#calendrier' };
   }).filter(x => x.st != null);
   const now = items.find(x => x.st <= nm && nm < x.en), next = items.find(x => x.st > nm);
@@ -62,7 +63,7 @@ export function renderToday() {
   const cplT = cplTodo();
   if (cplT.length && !isDismissed('today-cpl:' + td)) prio.push(prioCard({ ic: 'bell', title: `Complétude : ${cplT.map(s => s.aFaire[0]).join(', ')}`, sub: cplT.map(s => `${s.eleve} (${s.matieres})`).join(' · '), href: '#offres/eleves', key: 'today-cpl:' + td }));
   if (late.length && !isDismissed('today-late:' + td)) prio.push(prioCard({ crit: true, ic: 'tasks', title: `${plural(late.length, 'tâche')} en retard`, sub: late.slice(0, 2).map(t => t.title).join(' · '), href: '#taches', key: 'today-late:' + td }));
-  S.all('exam').filter(e => e.date >= td && diffDays(td, e.date) <= 2).forEach(e => { const k = `today-exam:${e.id}:${td}`, n = diffDays(td, e.date); if (!isDismissed(k)) prio.push(prioCard({ ic: 'book', title: `Examen ${n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : 'après-demain'} : ${e.title}`, sub: [e.time, e.place].filter(Boolean).join(' · '), href: '#etudes/examens', key: k })); });
+  S.all('exam').filter(e => e.date >= td && diffDays(td, e.date) <= 2).forEach(e => { const k = `today-exam:${e.id}:${td}`, n = diffDays(td, e.date); if (!isDismissed(k)) prio.push(prioCard({ ic: 'book', title: `${evL(e)} ${n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : 'après-demain'} : ${e.title}`, sub: [e.time, e.place].filter(Boolean).join(' · '), href: '#etudes/evaluations', key: k })); });
   S.all('deadline').filter(d => !d.done && d.date && diffDays(td, d.date) <= 3).forEach(d => { const k = `today-dl:${d.id}:${td}`, n = diffDays(td, d.date); if (!isDismissed(k)) prio.push(prioCard({ crit: n < 0, ic: 'file', title: d.title, sub: n < 0 ? 'Échéance dépassée' : n === 0 ? "Échéance aujourd'hui" : `Échéance dans ${plural(n, 'jour')}`, href: '#papiers', key: k })); });
   let html = prio.length ? `<div class="prio-zone" aria-label="À traiter">${prio.join('')}</div>` : '';
 
@@ -117,7 +118,7 @@ export function renderToday() {
   const upcoming = [];
   S.all('exam').filter(e => e.date >= td && diffDays(td, e.date) <= 21).forEach(e => {
     const c = e.courseId ? S.get(e.courseId) : null;
-    upcoming.push({ d: e.date, html: `<li class="row"><span class="jbadge${diffDays(td, e.date) <= 3 ? ' hot' : ''}">${jLabel(diffDays(td, e.date))}</span><a class="row-main" href="#etudes/examens"><span class="row-title">${esc(e.title)}</span><span class="row-meta">Examen${c ? ' · ' + esc(c.title) : ''} · ${esc(fmtShort(e.date))}</span></a></li>` });
+    upcoming.push({ d: e.date, html: `<li class="row"><span class="jbadge${diffDays(td, e.date) <= 3 ? ' hot' : ''}">${jLabel(diffDays(td, e.date))}</span><a class="row-main" href="#eval/${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${evL(e)}${c ? ' · ' + esc(c.title) : ''} · ${esc(fmtShort(e.date))}</span></a></li>` });
   });
   S.all('deadline').filter(d => !d.done && d.date && d.date >= td && diffDays(td, d.date) <= Math.max(+d.remindDays || 7, 7)).forEach(d => {
     upcoming.push({ d: d.date, html: `<li class="row"><span class="jbadge${diffDays(td, d.date) <= 3 ? ' hot' : ''}">${jLabel(diffDays(td, d.date))}</span><a class="row-main" href="#papiers"><span class="row-title">${esc(d.title)}</span><span class="row-meta">Papiers${d.org ? ' · ' + esc(d.org) : ''}</span></a></li>` });

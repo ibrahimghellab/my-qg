@@ -1,0 +1,145 @@
+// Moodle de l'école (API officielle de l'appli mobile, appelée directement depuis le téléphone).
+// Le jeton personnel reste sur cet appareil (localStorage), jamais synchronisé ni envoyé ailleurs.
+// Ce qui est récupéré et rangé dans tes données :
+// - pour chaque cours reconnu : ses sections (= chapitres) et ses fichiers récents ;
+// - les devoirs et activités datés (rendus, quiz) → évaluations de type « Rendu » ;
+// - les notes publiées dans le carnet de notes Moodle → notes du cours.
+// Ce que tu ajoutes toi-même (statut des chapitres, créneaux, coefficients) n'est jamais écrasé.
+import * as S from './store.js';
+import { ls, today } from './util.js';
+import { courseKey } from './courses-sync.js';
+
+export const MOODLE_URL = 'https://moodle.myefrei.fr';
+const API = MOODLE_URL + '/webservice/rest/server.php';
+const KEY = 'qg-moodle';
+export const moodle = () => ls.get(KEY, null);
+const setMoodle = v => v ? ls.set(KEY, v) : localStorage.removeItem(KEY);
+
+/** Paramètres Moodle « à plat » : { courseids: [1, 2] } → courseids[0]=1&courseids[1]=2. */
+function flat(obj, pre = '', out = {}) {
+  Object.entries(obj).forEach(([k, v]) => {
+    const key = pre ? `${pre}[${k}]` : k;
+    if (v && typeof v === 'object') flat(v, key, out); else if (v != null) out[key] = String(v);
+  });
+  return out;
+}
+export async function call(fn, params = {}, token = moodle()?.token) {
+  if (!token) throw new Error('Moodle n’est pas connecté.');
+  const res = await fetch(API, { method: 'POST', body: new URLSearchParams({ wstoken: token, wsfunction: fn, moodlewsrestformat: 'json', ...flat(params) }) });
+  if (!res.ok) throw new Error(`Moodle a répondu ${res.status}`);
+  const j = await res.json();
+  if (j && j.exception) { const e = new Error(j.errorcode === 'invalidtoken' ? 'Clé Moodle refusée : elle a peut-être été réinitialisée.' : j.message || j.errorcode); e.code = j.errorcode; throw e; }
+  return j;
+}
+/** Lien de téléchargement d'un fichier Moodle (le jeton est ajouté au moment d'ouvrir). */
+export const fileLink = url => { const t = moodle()?.token; return t && url ? url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(t) : url; };
+
+/* ---------- correspondance cours Moodle → cours de l'appli ---------- */
+const STOP = new Set(['cours', 'avec', 'pour', 'dans', 'des', 'les', 'une', 'and', 'the', 'ing', 'semestre']);
+const words = t => courseKey(t).split(' ').filter(w => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w));
+export function matchCourse(name, list = S.all('course')) {
+  const a = new Set(words(name));
+  let best = null, score = 0;
+  list.forEach(c => {
+    const b = words(c.title); if (!a.size || !b.length) return;
+    const common = b.filter(w => a.has(w)).length, s = common / Math.min(a.size, b.length);
+    if (s > score) { score = s; best = c; }
+  });
+  return score >= 0.6 ? best : null;
+}
+const mapOf = () => S.settings().moodleMap || {};
+/** Cours de l'appli lié à un cours Moodle : choix manuel d'abord, sinon reconnaissance par le nom. */
+export function linked(mc) {
+  const m = mapOf()[mc.id];
+  if (m === 'none') return null;
+  return (m && S.get(m)) || matchCourse(mc.fullname || mc.shortname);
+}
+export const setLink = (mdlId, courseId) => S.updateSettings({ moodleMap: { ...mapOf(), [mdlId]: courseId || 'none' } });
+
+/* ---------- connexion ---------- */
+export async function connect(token) {
+  token = String(token || '').trim();
+  if (!/^[a-f0-9]{32}$/i.test(token)) throw new Error('Une clé Moodle fait 32 caractères (chiffres et lettres a à f).');
+  const info = await call('core_webservice_get_site_info', {}, token);
+  setMoodle({ token, userid: info.userid, name: info.fullname, site: info.sitename, lastSync: null });
+  return sync({ force: true });
+}
+export const disconnect = () => setMoodle(null);
+
+/* ---------- synchronisation ---------- */
+const day = ts => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const hm = ts => { const d = new Date(ts * 1000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+let running = null;
+
+/** Synchronise (au plus toutes les 6 h, sauf force). Renvoie un résumé { courses, sections, evals, grades }. */
+export function sync({ force = false } = {}) {
+  const m = moodle();
+  if (!m?.token) return Promise.resolve(null);
+  if (!force && m.lastSync && Date.now() - m.lastSync < 6 * 3600e3) return Promise.resolve(m.summary || null);
+  return running ??= doSync(m).finally(() => { running = null; });
+}
+
+async function doSync(m) {
+  const now = Math.floor(Date.now() / 1000), changes = [];
+  const put = (id, data) => { const old = S.get(id); const next = { ...(old || {}), ...data, id }; if (!old || !same({ ...old, _u: 0 }, { ...next, _u: 0 })) changes.push(next); };
+  const mcs = await call('core_enrol_get_users_courses', { userid: m.userid });
+  const list = (mcs || []).map(mc => ({ id: mc.id, name: mc.fullname || mc.shortname, course: linked(mc) }));
+  const linkedList = list.filter(x => x.course);
+  let nSec = 0, nEval = 0, nGrade = 0;
+
+  for (const x of linkedList) {
+    // Sections du cours = chapitres. On ignore la section d'en-tête sans nom et les sections vides.
+    let secs = [];
+    try { secs = await call('core_course_get_contents', { courseid: x.id }); } catch { secs = []; }
+    const files = [];
+    const sections = secs.filter(s => s.visible !== 0 && (s.modules || []).length && (s.section > 0 || (s.name && !/^g[ée]n[ée]ralit/i.test(s.name))))
+      .map(s => {
+        (s.modules || []).forEach(md => (md.contents || []).filter(f => f.type === 'file').forEach(f => files.push({ name: f.filename, url: f.fileurl, t: f.timemodified || 0, sec: s.name })));
+        return { id: `m${s.id}`, name: s.name || `Section ${s.section}`, n: (s.modules || []).length };
+      });
+    nSec += sections.length;
+    files.sort((a, b) => b.t - a.t);
+    put(x.course.id, { mdlId: x.id, mdlSections: sections, mdlFiles: files.slice(0, 30) });
+  }
+
+  // Devoirs (dates limites), puis les autres activités datées du calendrier (quiz…).
+  const byMdl = new Map(linkedList.map(x => [x.id, x.course]));
+  const seen = new Set();
+  try {
+    const a = await call('mod_assign_get_assignments', { courseids: linkedList.map(x => x.id) });
+    (a.courses || []).forEach(c => (c.assignments || []).forEach(as => {
+      if (!as.duedate || as.duedate < now - 30 * 86400) return;
+      seen.add(`assign:${as.id}`); nEval++;
+      put(`mdl-a-${as.id}`, { kind: 'exam', source: 'moodle', type: 'rendu', title: as.name, date: day(as.duedate), time: hm(as.duedate), courseId: byMdl.get(c.id)?.id || null, url: `${MOODLE_URL}/mod/assign/view.php?id=${as.cmid}` });
+    }));
+  } catch {}
+  try {
+    const ev = await call('core_calendar_get_action_events_by_timesort', { timesortfrom: now - 86400, limitnum: 50 });
+    (ev.events || []).forEach(e => {
+      if (seen.has(`${e.modulename}:${e.instance}`) || !e.timesort) return;
+      const c = byMdl.get(e.course?.id); if (!c) return;
+      nEval++;
+      put(`mdl-e-${e.id}`, { kind: 'exam', source: 'moodle', type: e.modulename === 'quiz' ? 'quiz' : 'rendu', title: (e.activityname || e.name || '').replace(/ (est dû|doit être effectué|ferme|closes|is due).*$/i, '') || e.name, date: day(e.timesort), time: hm(e.timesort), courseId: c.id, url: e.url || null });
+    });
+  } catch {}
+
+  // Notes publiées dans Moodle.
+  for (const x of linkedList) {
+    try {
+      const g = await call('gradereport_user_get_grade_items', { courseid: x.id, userid: m.userid });
+      (g.usergrades || []).forEach(u => (u.gradeitems || []).forEach(it => {
+        if (it.itemtype === 'course' || it.itemtype === 'category' || it.graderaw == null || !it.grademax) return;
+        nGrade++;
+        const ts = it.gradedategraded || it.gradedatesubmitted;
+        put(`mdl-g-${x.id}-${it.id}`, { kind: 'grade', source: 'moodle', courseId: x.course.id, title: it.itemname || 'Note Moodle', value: Math.round(it.graderaw * 100) / 100, outOf: it.grademax, coef: S.get(`mdl-g-${x.id}-${it.id}`)?.coef ?? 1, date: ts ? day(ts) : today() });
+      }));
+    } catch {}
+  }
+
+  const summary = { courses: list.length, linked: linkedList.length, sections: nSec, evals: nEval, grades: nGrade, unlinked: list.filter(x => !x.course).map(x => ({ id: x.id, name: x.name })) };
+  setMoodle({ ...moodle(), lastSync: Date.now(), summary, all: list.map(x => ({ id: x.id, name: x.name })) });
+  if (changes.length) await S.saveMany(changes); // déclenche aussi le rafraîchissement de l'écran
+  else window.dispatchEvent(new Event('hashchange'));
+  return summary;
+}

@@ -408,8 +408,9 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
   if (n.exams) of('exam').forEach(e => {
     if (!e.date) return;
     const d = diffDays(date, e.date);
-    if (d === 7) push(`exam7:${e.id}:${date}`, MORNING, `Examen dans une semaine`, e.title, '/#etudes/examens');
-    if (d === 1) push(`exam1:${e.id}:${date}`, 18 * 60, `Examen demain${e.time ? ' à ' + e.time : ''}`, e.title, '/#etudes/examens');
+    const L = { rendu: 'Rendu', quiz: 'Quiz', de: 'DE', oral: 'Oral' }[e.type] || 'Examen', link = `/#eval/${e.id}`;
+    if (d === 7 && e.type !== 'rendu' && e.type !== 'quiz') push(`exam7:${e.id}:${date}`, MORNING, `${L} dans une semaine`, e.title, link);
+    if (d === 1) push(`exam1:${e.id}:${date}`, 18 * 60, `${L} demain${e.time ? ' à ' + e.time : ''}`, e.title, link);
   });
 
   if (n.deadlines) of('deadline').forEach(dl => {

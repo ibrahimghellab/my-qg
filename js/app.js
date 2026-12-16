@@ -21,6 +21,10 @@ import './views/offers.js';
 import './views/health.js';
 import './views/gym.js';
 import './views/study.js';
+import './views/evals.js';
+import './views/focus.js';
+import './views/school.js';
+import { sync as syncMoodle } from './moodle.js';
 import './views/questions.js';
 import './views/budget.js';
 import './views/subs.js';
@@ -180,7 +184,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeS
 
 const scrollTop = () => { const m = document.querySelector('main'); if (m) m.scrollTop = 0; window.scrollTo(0, 0); };
 window.addEventListener('hashchange', () => { resetReview(); closeNotifs(); render(); scrollTop(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkTimer(); render(); autoRefresh(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkTimer(); render(); autoRefresh(); syncMoodle().catch(() => {}); } });
 
 /* ---------- horloge : rafraîchit l'affichage toutes les 30 s ---------- */
 let lastDay = today();
@@ -200,5 +204,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 window.addEventListener('qg-recovery', () => { location.hash = 'reglages'; setTimeout(() => openPasswordForm(true), 200); });
 S.subscribe(render);
 checkTimer();
-S.init().then(() => { render(); setTimeout(() => { syncCourses(); autoRefresh(); syncPush(); }, 3000); });
+S.init().then(() => { render(); setTimeout(() => { syncCourses(); autoRefresh(); syncPush(); syncMoodle().catch(() => {}); }, 3000); });
 render();

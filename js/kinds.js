@@ -114,6 +114,9 @@ export const KINDS = {
       { k: 'place', label: 'Lieu ou lien', optional: true },
       { k: 'color', label: 'Couleur', type: 'color', default: COURSE_COLOR },
       { k: 'coef', label: 'Coefficient', type: 'number', step: '0.5', min: 0, default: 1, hint: 'Pour la moyenne générale.' },
+      { k: 'ue', label: 'UE', optional: true, placeholder: 'Ex. Informatique', hint: 'Pour regrouper les moyennes.' },
+      { k: 'ects', label: 'Crédits ECTS', type: 'number', step: '0.5', min: 0, optional: true },
+      { k: 'examWeight', label: 'Poids de l’examen final (%)', type: 'number', step: '5', min: 0, max: 100, optional: true, hint: 'Ex. 50 si l’examen compte pour moitié : l’appli calcule la note à viser.' },
       { k: 'slots', label: 'Créneaux chaque semaine', type: 'slots' },
       { k: 'notes', label: 'Infos utiles', type: 'textarea', full: true, optional: true },
     ],
@@ -134,14 +137,16 @@ export const KINDS = {
   exam: {
     label: 'DE',
     fields: () => [
-      { k: 'title', label: 'DE / examen', required: true, full: true, placeholder: 'Ex. DE de rhétorique' },
+      { k: 'title', label: 'Intitulé', required: true, full: true, placeholder: 'Ex. DE de rhétorique' },
+      { k: 'type', label: 'Type', type: 'select', options: [['de', 'DE en classe'], ['examen', 'Examen'], ['oral', 'Oral'], ['rendu', 'Rendu'], ['quiz', 'Quiz']], default: 'de' },
       { k: 'courseId', label: 'Cours', type: 'select', options: courseOpts(), full: true },
       { k: 'date', label: 'Date', type: 'date', required: true },
       { k: 'time', label: 'Heure', type: 'time', optional: true },
       { k: 'place', label: 'Lieu', optional: true, full: true },
       { k: 'big', label: 'Gros examen (partiel, tout le semestre) : réviser dès 2 semaines avant', type: 'checkbox', full: true },
-      { k: 'notes', label: 'Chapitres à réviser', type: 'textarea', full: true, optional: true },
+      { k: 'notes', label: 'Notes', type: 'textarea', full: true, optional: true },
     ],
+    map: v => ({ ...v, big: v.type === 'examen' ? true : v.big }),
   },
   card: {
     label: 'fiche', fem: true,
@@ -260,7 +265,7 @@ export const KINDS = {
 
 const TITLES = {
   task: ['Nouvelle tâche', 'Modifier la tâche'], reminder: ['Nouveau rappel', 'Modifier le rappel'], course: ['Nouveau cours', 'Modifier le cours'],
-  grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouveau DE', 'Modifier le DE'], card: ['Nouvelle fiche', 'Modifier la fiche'],
+  grade: ['Nouvelle note', 'Modifier la note'], exam: ['Nouvelle évaluation', 'Modifier l’évaluation'], card: ['Nouvelle fiche', 'Modifier la fiche'],
   note: ['Nouvelle note de cours', 'Modifier la note de cours'], habit: ['Nouvelle habitude', "Modifier l'habitude"], routine: ['Nouvelle routine', 'Modifier la routine'],
   deadline: ['Nouvelle échéance', "Modifier l'échéance"], subscription: ['Nouvel abonnement', "Modifier l'abonnement"], expense: ['Nouvelle opération', "Modifier l'opération"],
   savegoal: ['Nouvel objectif d’épargne', 'Modifier l’objectif'], qa: ['Nouvelle question', 'Modifier la question'], goal: ['Nouvel objectif', "Modifier l'objectif"], list: ['Nouvelle liste', 'Renommer la liste'], event: ['Nouveau rendez-vous', 'Modifier le rendez-vous'],

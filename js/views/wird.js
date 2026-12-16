@@ -20,6 +20,12 @@ const SURAHS = {
   71: ['Noûh', 570], 72: ['Al-Jinn', 572], 73: ['Al-Mouzzammil', 574], 74: ['Al-Mouddaththir', 575], 75: ['Al-Qiyâma', 577],
   76: ['Al-Insân', 578], 77: ['Al-Moursalât', 580], 78: ["An-Naba' (Amma yatasâ'aloûn)", 582],
 };
+/** Noms des sourates 79 à 114 (juz' Amma), pour noter une révision faite en partie. */
+const AMMA = ["An-Nâzi'ât", "'Abasa", 'At-Takwîr', 'Al-Infitâr', 'Al-Moutaffifîn', 'Al-Inchiqâq', 'Al-Bouroûj', 'At-Târiq', "Al-A'lâ (Sabbih)",
+  'Al-Ghâchiya', 'Al-Fajr', 'Al-Balad', 'Ach-Chams', 'Al-Layl', 'Ad-Douhâ', 'Ach-Charh', 'At-Tîn', "Al-'Alaq", 'Al-Qadr', 'Al-Bayyina',
+  'Az-Zalzala', "Al-'Âdiyât", "Al-Qâri'a", 'At-Takâthour', "Al-'Asr", 'Al-Houmaza', 'Al-Fîl', 'Qouraych', "Al-Mâ'oûn", 'Al-Kawthar',
+  'Al-Kâfiroûn', 'An-Nasr', 'Al-Masad', 'Al-Ikhlâs', 'Al-Falaq', 'An-Nâs'];
+export const surahName = s => s >= 79 ? AMMA[s - 79] : s === 78 ? "An-Naba' (Amma)" : SURAHS[s]?.[0] || `Sourate ${s}`;
 const ORD = ['', '1re', '2e', '3e', '4e', '5e', '6e'];
 
 /** Portions à réactiver, dans l'ordre : Al-Jinn 2e page, puis Noûh, Al-Ma'ârij… jusqu'à Adh-Dhâriyât. */
@@ -67,6 +73,19 @@ export function groups(w = wird()) {
   return g;
 }
 
+/** Sourates d'une partie de la rotation, dans l'ordre du mushaf. */
+export function surahsOf(g) {
+  const set = new Set(g.key === 'A' ? Array.from({ length: 37 }, (_, i) => 78 + i) : g.key === 'B' ? [72, 73, 74, 75, 76, 77] : []);
+  (g.units || []).forEach(u => set.add(u.s));
+  return [...set].sort((a, b) => a - b);
+}
+/** Suites de sourates consécutives : [[78..87], [90..92]] → « An-Naba' → Al-A'lâ, Al-Balad → Al-Layl ». */
+export function runs(list) {
+  const out = [];
+  list.forEach(s => { const r = out[out.length - 1]; if (r && s === r[r.length - 1] + 1) r.push(s); else out.push([s]); });
+  return out.map(r => r.length > 1 ? `${surahName(r[0])} → ${surahName(r[r.length - 1])}` : surahName(r[0])).join(', ');
+}
+
 /** Ce que tu dois faire un jour donné. */
 export function plan(date = today(), w = wird()) {
   const g = groups(w), log = (w.log || {})[date] || {};
@@ -79,7 +98,13 @@ export function plan(date = today(), w = wird()) {
   const base = consolidation ? [] : UNITS.slice(w.unit, w.unit + (log.unit === 'ok' ? 0 : halfMode ? 1 : Math.max(1, +w.pace || 1)));
   const news = halfMode ? base.map(u => ({ ...u, label: `${u.label} · ${w.half ? '2e moitié, puis la page entière' : '1re moitié (haut de la page)'}` })) : base;
   const week = UNITS.slice(Math.max(0, w.unit - 6), w.unit);
-  return { rev, next, extras, newExtra: +log.newExtra || 0, newMore: log.unit === 'more', forceNew: !!log.forceNew, todayIdx, halfMode, half: +w.half || 0, revDone: !!log.rev, news, newDone: log.unit === 'ok', consolidation, week, prev: UNITS[w.unit - 1] || null, groups: g };
+  // Révision faite en partie : on ne garde que ce qui reste de la partie.
+  let revShown = rev;
+  if (w.part && w.part.key === rev.key && !log.rev) {
+    const done = new Set(w.part.done || []), rest = surahsOf(rev).filter(x => !done.has(x));
+    if (rest.length) revShown = { ...rev, rest, doneList: [...done].sort((a, b) => a - b) };
+  }
+  return { rev: revShown, next, extras, newExtra: +log.newExtra || 0, newMore: log.unit === 'more', forceNew: !!log.forceNew, todayIdx, halfMode, half: +w.half || 0, revDone: !!log.rev, news, newDone: log.unit === 'ok', consolidation, week, prev: UNITS[w.unit - 1] || null, groups: g };
 }
 
 /** Habitude « … wird … » existante : elle est suivie ici, plus affichée à part. */
@@ -101,7 +126,7 @@ function streakFrom(count, start) {
   return n;
 }
 export function wirdStreak(w = wird()) {
-  const count = new Map(Object.entries(w.log || {}).filter(([, l]) => l && l.rev).map(([d, l]) => [d, 1 + (+l.revExtra || 0)]));
+  const count = new Map(Object.entries(w.log || {}).filter(([, l]) => l && (l.rev || l.part)).map(([d, l]) => [d, 1 + (+l.revExtra || 0)]));
   Object.keys((wirdHabit() || {}).log || {}).forEach(d => { if (!count.has(d)) count.set(d, 1); });
   const td = today(), done = count.has(td);
   const n = streakFrom(count, done ? td : addDays(td, -1));
@@ -116,14 +141,15 @@ export function wirdStreak(w = wird()) {
 }
 const streakTxt = s => s.n ? `${s.n} jour${s.n > 1 ? 's' : ''} d'affilée` : 'Commence ta série aujourd’hui';
 
-const groupLabel = x => `Partie ${x.key} : ${x.from} → ${x.to} (${fmtPages(x.pages)})`;
+const groupLabel = x => x.rest ? `Partie ${x.key}, la suite : ${runs(x.rest)} (${plural(x.rest.length, 'sourate')})` : `Partie ${x.key} : ${x.from} → ${x.to} (${fmtPages(x.pages)})`;
+const revTitle = x => x.rest ? `partie ${x.key}, la suite : ${runs(x.rest)}` : `révision ${x.key} : ${x.from} → ${x.to}`;
 
 /* ---------- lignes pour « À faire » / « Aujourd'hui » ---------- */
 export function wirdRows(td = today()) {
   if (!wirdStarted()) return [];
   const w = wird(), p = plan(td, w), t = w.time ? +w.time.slice(0, 2) * 60 + +w.time.slice(3) : null;
   const rows = [{ done: p.revDone, t, rank: 2.5, html: `<li class="row${p.revDone ? ' done' : ''}"><button class="check${p.revDone ? ' on' : ''}" data-action="wird-rev" aria-label="Révision faite">${icon('check', 14)}</button>
-    <a class="row-main" href="#wird"><span class="row-title">Wird · révision ${esc(p.rev.key)} : ${esc(p.rev.from)} → ${esc(p.rev.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${fmtPages(p.rev.pages)}</span>${(() => { const s = wirdStreak(w); return s.n ? `<span class="streak">${streakTxt(s)}</span>` : ''; })()}</span></a></li>` }];
+    <a class="row-main" href="#wird"><span class="row-title">Wird · ${esc(revTitle(p.rev))}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.rev.rest ? `déjà fait : ${esc(runs(p.rev.doneList))}` : fmtPages(p.rev.pages)}</span>${(() => { const s = wirdStreak(w); return s.n ? `<span class="streak">${streakTxt(s)}</span>` : ''; })()}</span></a></li>` }];
   // Rattrapage de série : parties en plus faites aujourd'hui (cochées) et celles encore à faire.
   const k = wirdStreak(w), n = p.groups.length;
   p.extras.forEach(x => rows.push({ done: true, t, rank: 2.55, html: `<li class="row done"><button class="check on" data-action="wird-rev-less" aria-label="Annuler la partie en plus">${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · partie en plus ${esc(x.key)} : ${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>rattrapage / avance</span></span></a></li>` }));
@@ -171,7 +197,8 @@ export function renderWird() {
       <p class="big-portion">${esc(groupLabel(p.rev))}</p>
       ${p.rev.units.length ? `<p class="hint">Inclut les portions réactivées : ${esc(p.rev.units.slice(-3).map(u => u.label).join(', '))}${p.rev.units.length > 3 ? '…' : ''}</p>` : ''}
       ${p.extras.length ? `<p class="hint">Aussi révisé${p.extras.length > 1 ? 'es' : 'e'} pour avancer : ${p.extras.map(x => `partie ${esc(x.key)}`).join(', ')}</p>` : ''}
-      <div class="acts"><button class="btn${p.revDone ? ' ghost' : ''}" data-action="wird-rev">${p.revDone ? 'Révision faite' : 'Révision faite'}</button>${p.revDone && p.groups.length > 1 && p.extras.length < p.groups.length - 1 ? `<button class="btn ghost" data-action="wird-rev-more">${icon('plus', 14)} Avancer : partie ${esc(p.next.key)} aussi</button>` : ''}</div>
+      ${p.rev.rest ? `<p class="hint">Déjà fait : ${esc(runs(p.rev.doneList))}.</p>` : ''}
+      <div class="acts"><button class="btn${p.revDone ? ' ghost' : ''}" data-action="wird-rev">${p.revDone ? 'Révision faite' : p.rev.rest ? 'J’ai fini la partie' : 'Révision faite'}</button>${!p.revDone ? `<button class="btn ghost" data-action="wird-part">J’en ai fait une partie</button>` : ''}${p.revDone && p.groups.length > 1 && p.extras.length < p.groups.length - 1 ? `<button class="btn ghost" data-action="wird-rev-more">${icon('plus', 14)} Avancer : partie ${esc(p.next.key)} aussi</button>` : ''}</div>
       ${(() => { const k = wirdStreak(w); return k.catchUp && p.groups.length > 1 ? `<p class="banner warn-soft">Tu as raté ${k.catchUp > 2 ? `${k.catchUp - 1} jours` : 'hier'} : révise <b>${k.catchUp} parties en tout</b> aujourd'hui (avec « Avancer ») pour rattraper et garder ta série à ${k.catchStreak} jours.</p>` : ''; })()}
       ${!p.revDone && p.groups.length > 1 ? `<p class="hint">Pas pu la faire hier ou tu préfères une autre partie ? « Changer de partie » passe à la suivante.</p>` : ''}</section>
     ${newBlock}
@@ -190,15 +217,42 @@ const markHabit = async () => {
 };
 const setLog = (w, patch) => ({ ...w, log: Object.fromEntries(Object.entries({ ...(w.log || {}), [today()]: { ...((w.log || {})[today()] || {}), ...patch } }).sort().slice(-400)) });
 
-register({
+const actionsRef = register({
   'wird-start': async el => { await saveWird({ ...DEFAULT, nextGroup: +el.dataset.g, createdAt: Date.now() }); toast('Programme lancé'); },
   'wird-rev': async () => {
     let w = wird(); const n = groups(w).length, done = !!((w.log || {})[today()] || {}).rev; haptic();
     const extra = done ? +((w.log || {})[today()] || {}).revExtra || 0 : 0;
-    w = setLog(w, { rev: !done, revExtra: 0 });
+    const l0 = (w.log || {})[today()] || {};
+    w = setLog(w, { rev: !done, revExtra: 0, partBefore: done ? null : w.part || null });
     w.nextGroup = done ? (((w.nextGroup - 1 - extra) % n) + n) % n : (w.nextGroup + 1) % n;
+    w.part = done ? l0.partBefore || null : null;
     await saveWird(w);
     if (!done) { await markHabit(); toast('Révision faite, qu\'Allah te la facilite'); }
+  },
+  'wird-part': () => {
+    const w = wird(), p = plan(today(), w), list = p.rev.rest || surahsOf(p.rev);
+    if (list.length < 2) return;
+    const opts = list.map(x => [String(x), surahName(x)]);
+    openForm({
+      title: `Partie ${p.rev.key} : ce que tu as fait`,
+      intro: '<p class="hint">Choisis la première et la dernière sourate récitées. Le reste de la partie t’attend demain (ou plus tard aujourd’hui).</p>',
+      values: { a: String(list[0]), b: String(list[Math.min(list.length - 1, 9)]) },
+      fields: [
+        { k: 'a', label: 'De', type: 'select', options: opts, full: true },
+        { k: 'b', label: 'Jusqu’à', type: 'select', options: opts, full: true },
+      ],
+      submitLabel: 'Enregistrer',
+      onSubmit: async v => {
+        const [a, b] = [+v.a, +v.b].sort((x, y) => x - y);
+        let x = wird(); const prev = x.part && x.part.key === p.rev.key ? x.part.done || [] : [];
+        const done = [...new Set([...prev, ...list.filter(s => s >= a && s <= b)])].sort((m, n) => m - n);
+        const rest = surahsOf(p.rev).filter(s => !done.includes(s));
+        if (!rest.length) { await saveWird({ ...x, part: null }); await actionsRef['wird-rev'](); return; }
+        x = setLog({ ...x, part: { key: p.rev.key, done } }, { part: true });
+        await saveWird(x); await markHabit();
+        toast(`Noté. Il reste : ${runs(rest)}`);
+      },
+    });
   },
   'wird-rev-more': async () => {
     let w = wird(); const n = groups(w).length, l = (w.log || {})[today()] || {}; if (!l.rev) return; haptic();
@@ -225,7 +279,7 @@ register({
   },
   'wird-undo': async () => { let w = wird(); const l = (w.log || {})[today()] || {}; if (l.unit === 'ok' || l.unit === 'more') { w.unit = l.from ?? Math.max(0, w.unit - 1); w.half = l.fromHalf ?? 0; w = setLog(w, { unit: null, newExtra: 0 }); await saveWird(w); } },
   'wird-conso': async () => { let w = wird(); const d = !!((w.log || {})[today()] || {}).conso; await saveWird(setLog(w, { conso: !d })); },
-  'wird-swap': async () => { const w = wird(), n = groups(w).length; await saveWird({ ...w, nextGroup: (w.nextGroup + 1) % n }); },
+  'wird-swap': async () => { const w = wird(), n = groups(w).length; await saveWird({ ...w, part: null, nextGroup: (w.nextGroup + 1) % n }); },
   'wird-settings': () => {
     const w = wird();
     openForm({
