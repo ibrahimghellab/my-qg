@@ -32,6 +32,9 @@ export const SUB_CATS = ['Streaming', 'Téléphone et internet', 'Logiciels', 'S
 const courseOpts = (none = 'Aucun') => () => [['', none], ...S.all('course').sort((a, b) => a.title.localeCompare(b.title, 'fr')).map(c => [c.id, c.title])];
 const catList = () => [...new Set([...CATS, ...S.all('task').map(t => t.category).filter(Boolean)])];
 
+/** Nom de commerçant simplifié (même règle que la fonction bancaire) : « KAPTAIN FRY FACT 110926 … » → « kaptain fry ». */
+export const shopKey = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\bfact\b.*$/, '').replace(/\b(prlv|sepa|vir|inst|cb|carte|paiement|achat)\b/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+
 export const KINDS = {
   task: {
     label: 'tâche', fem: true,
@@ -205,6 +208,7 @@ export const KINDS = {
       { k: 'amount', label: 'Montant (€)', type: 'number', step: '0.01', min: 0, required: true },
       { k: 'period', label: 'Fréquence', type: 'select', options: [['monthly', 'Mensuel'], ['yearly', 'Annuel'], ['weekly', 'Hebdomadaire']], default: 'monthly' },
       { k: 'anchor', label: 'Date d’un prélèvement', type: 'date', required: true, default: today(), hint: 'N’importe quel prélèvement passé ou à venir.' },
+      { k: 'match', label: 'Nom sur le relevé bancaire', optional: true, full: true, placeholder: 'Ex. BASIC FIT, ou le nom de la personne à qui tu fais le virement', hint: 'Sert à retrouver le vrai prélèvement : la date se recale toute seule dessus.' },
       { k: 'category', label: 'Catégorie', list: SUB_CATS, optional: true },
       { k: 'active', label: 'Abonnement actif', type: 'checkbox', default: true },
     ],
@@ -220,10 +224,20 @@ export const KINDS = {
       { k: 'categoryIn', label: 'Catégorie', type: 'select', options: EXP_IN.map(c => [c, c]), showIf: v => v.type === 'in' },
       { k: 'date', label: 'Date', type: 'date', default: today() },
       { k: 'internal', label: 'Virement entre mes comptes (ni dépense ni rentrée)', type: 'checkbox' },
+      ...(item.source === 'bank' && shopKey(item.party || item.title) ? [{ k: 'catAll', label: `Toujours ranger « ${shopKey(item.party || item.title)} » dans cette catégorie`, type: 'checkbox', default: true, hint: 'Les opérations passées et futures de ce commerçant suivent.' }] : []),
       ...refundFields(item),
     ],
-    map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, internalManual: item.internalManual || (!!v.internal !== !!item.internal), refundOf: v.refundOf === undefined ? undefined : v.refundOf || null, noRefund: v.noRefund === undefined ? undefined : !!v.noRefund }),
+    map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, catAll: v.catAll ? true : undefined, internalManual: item.internalManual || (!!v.internal !== !!item.internal), refundOf: v.refundOf === undefined ? undefined : v.refundOf || null, noRefund: v.noRefund === undefined ? undefined : !!v.noRefund }),
     unmap: it => ({ ...it, categoryIn: it.type === 'in' ? it.category : null, refundOf: it.refundOf || '' }),
+    // « Toujours ranger » : retient la catégorie pour ce commerçant et reclasse ses autres opérations.
+    afterSave: async (saved, before) => {
+      const key = shopKey(saved.party || saved.title), cat = saved.category;
+      if (!saved.catAll || saved.source !== 'bank' || !key || !cat) return;
+      const dir = saved.type === 'in' ? 'in' : 'out';
+      await S.updateSettings({ catRules: { ...(S.settings().catRules || {}), [`${dir}:${key}`]: cat } });
+      const same = S.all('expense').filter(e => e.id !== saved.id && e.source === 'bank' && (e.type === 'in' ? 'in' : 'out') === dir && shopKey(e.party || e.title) === key && e.category !== cat);
+      if (same.length) { await S.saveMany(same.map(e => ({ ...e, category: cat }))); toast(`${same.length} autre${same.length > 1 ? 's' : ''} opération${same.length > 1 ? 's' : ''} « ${key} » reclassée${same.length > 1 ? 's' : ''}`); }
+    },
   },
   qa: {
     label: 'question', fem: true,
@@ -282,6 +296,7 @@ export function editItem(kind, item = {}, { after, occurrence } = {}) {
       let data = K.map ? K.map(v, item) : v;
       Object.keys(data).forEach(k => data[k] === undefined && delete data[k]);
       const saved = await S.save({ ...(K.defaults || {}), ...item, ...data, kind });
+      if (K.afterSave) await K.afterSave(saved, item);
       toast(isNew ? `${K.label[0].toUpperCase() + K.label.slice(1)} ajouté${K.fem ? 'e' : ''}` : 'Modifications enregistrées');
       after && after(saved);
     },

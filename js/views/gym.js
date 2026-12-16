@@ -138,8 +138,9 @@ function renderHome() {
     const last = sessions().find(s => s.progId === p.id);
     return `<section class="panel gym-prog"><div class="panel-h"><h3>${esc(p.title)}</h3><button class="link" data-action="gym-prog-edit" data-id="${esc(p.id)}">Modifier</button></div>
       <p class="row-meta"><span>${plural(linesOf(p).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span>${(() => { const a = gymAverages(p.id); return a ? `<span>⏱ ${esc(hm(a.mins))} en moyenne</span>` : ''; })()}</p>
-      <ul class="list">${linesOf(p).map((ex, i) => { const a = advice(ex, i === 0); return `<li class="row"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex, startW(ex, i === 0)))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
-      <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(p.id)}"${live ? ' disabled' : ''}>${icon('flame', 16)}Commencer</button><button class="btn ghost sm" data-action="gym-ex-add" data-p="${esc(p.id)}">Ajouter un exercice</button></div></section>`;
+      <ul class="list sortable" data-sort-p="${esc(p.id)}">${linesOf(p).map((ex, i) => { const a = advice(ex, i === 0); return `<li class="row" data-sort-id="${esc(ex.id)}"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex, startW(ex, i === 0)))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
+      ${linesOf(p).length > 1 ? '<p class="hint">Reste appuyé sur un exercice puis fais-le glisser pour changer l’ordre.</p>' : ''}
+      <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(p.id)}"${live ? ' disabled' : ''}>${icon('flame', 16)}Commencer</button><button class="btn ghost sm" data-action="gym-ex-add" data-p="${esc(p.id)}">${icon('plus', 14)}Ajouter des exercices</button></div></section>`;
   }).join('');
   h += `<div class="acts"><button class="btn ghost" data-action="gym-prog-add">Nouvelle séance habituelle (vide)</button></div>`;
   return h;
@@ -376,6 +377,63 @@ async function finish(s) {
   return { minutes, durationSec, kcal: w.kcal };
 }
 /** Fiche d'exercice dans un programme : réglages communs (bibliothèque) + séries / répétitions propres au programme. */
+/* ---------- réordonner un programme : appui long puis glisser ---------- */
+(function sortable() {
+  let timer = null, drag = null, sx = 0, sy = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  const start = (li, y) => {
+    const ul = li.parentElement, items = [...ul.children], r = li.getBoundingClientRect();
+    drag = { li, ul, y0: y, h: r.height, from: items.indexOf(li), to: items.indexOf(li), items };
+    li.classList.add('dragging'); ul.classList.add('sorting'); haptic && haptic();
+  };
+  const move = y => {
+    const d = drag, dy = y - d.y0; d.li.style.transform = `translateY(${dy}px)`;
+    const to = Math.max(0, Math.min(d.items.length - 1, d.from + Math.round(dy / d.h)));
+    if (to !== d.to) { d.to = to; haptic && haptic(); }
+    d.items.forEach((it, i) => { if (it === d.li) return; let off = 0; if (d.from < d.to && i > d.from && i <= d.to) off = -d.h; if (d.from > d.to && i >= d.to && i < d.from) off = d.h; it.style.transform = off ? `translateY(${off}px)` : ''; });
+  };
+  const end = async () => {
+    const d = drag; drag = null; if (!d) return;
+    d.items.forEach(it => { it.style.transform = ''; }); d.li.classList.remove('dragging'); d.ul.classList.remove('sorting');
+    // Le relâcher ne doit pas ouvrir la fiche de l'exercice.
+    const stop = e => { e.stopPropagation(); e.preventDefault(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 400);
+    if (d.from === d.to) return;
+    const p = S.get(d.ul.dataset.sortP); if (!p) return;
+    const ex = [...(p.exercises || [])], [m] = ex.splice(d.from, 1); ex.splice(d.to, 0, m);
+    await S.save({ ...p, exercises: ex }); toast('Ordre enregistré');
+  };
+  const pt = e => e.touches ? e.touches[0] : e;
+  const down = e => {
+    const li = e.target.closest?.('.sortable > li'); if (!li || (e.button != null && e.button !== 0)) return;
+    const t = pt(e); sx = t.clientX; sy = t.clientY; cancel();
+    timer = setTimeout(() => { timer = null; start(li, sy); }, 380);
+  };
+  const mv = e => {
+    const t = pt(e);
+    if (timer && Math.hypot(t.clientX - sx, t.clientY - sy) > 8) cancel();
+    if (drag) { e.preventDefault(); move(t.clientY); }
+  };
+  document.addEventListener('touchstart', down, { passive: true });
+  document.addEventListener('touchmove', mv, { passive: false });
+  document.addEventListener('touchend', () => { cancel(); end(); });
+  document.addEventListener('touchcancel', () => { cancel(); end(); });
+  document.addEventListener('mousedown', down);
+  document.addEventListener('mousemove', e => drag && mv(e));
+  document.addEventListener('mouseup', () => { cancel(); end(); });
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('.sortable > li')) e.preventDefault(); });
+})();
+
+/** Bibliothèque d'exercices : on coche ceux à mettre dans la séance (ajout en fin de liste), recherche en haut. */
+function libPicker(p) {
+  const inProg = new Set((p.exercises || []).map(lineId));
+  const rows = library().map(d => `<li><button class="lib-row${inProg.has(d.exId) ? ' on' : ''}" aria-pressed="${inProg.has(d.exId)}" data-action="gym-lib-add" data-p="${esc(p.id)}" data-ex="${esc(d.exId)}" data-q="${esc((d.name || '').toLowerCase())}">
+    <span class="lib-ck" aria-hidden="true">${icon('check', 14)}</span><span class="lib-n">${esc(d.name)}</span><span class="muted">${esc(load(d))}</span></button></li>`).join('');
+  const sh = openSheet(`<h2>Ajouter à ${esc(p.title)}</h2><p class="hint">Touche un exercice pour l’ajouter à la fin (touche encore pour le retirer). Tu changes l’ordre ensuite en restant appuyé dessus.</p>
+    <input type="search" class="lib-q" placeholder="Rechercher un exercice" aria-label="Rechercher un exercice">
+    <ul class="lib-list">${rows || '<li class="empty">Ta bibliothèque est vide.</li>'}</ul>
+    <div class="acts"><button class="btn ghost" data-action="gym-lib-new" data-p="${esc(p.id)}">${icon('plus', 14)}Nouvel exercice</button><button class="btn" data-action="close-sheet">Terminé</button></div>`);
+  sh.querySelector('.lib-q')?.addEventListener('input', e => { const q = e.target.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); sh.querySelectorAll('.lib-row').forEach(b => { b.parentElement.hidden = !!q && !b.dataset.q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q); }); });
+}
 function exForm(p, ex) {
   const inProg = new Set((p.exercises || []).map(lineId)), pickable = library().filter(d => !inProg.has(d.exId));
   openForm({
@@ -595,7 +653,17 @@ register({
   },
   'close-sheet': () => closeSheet(),
   'gym-ex-edit': el => { const p = S.get(el.dataset.p); const l = p?.exercises.find(x => lineId(x) === el.dataset.id); if (l) exForm(p, lineOf(l)); },
-  'gym-ex-add': el => { const p = S.get(el.dataset.p); if (p) exForm(p, null); },
+  'gym-ex-add': el => { const p = S.get(el.dataset.p); if (p) libPicker(p); },
+  'gym-lib-add': async el => {
+    const p = S.get(el.dataset.p), exId = el.dataset.ex; if (!p || !exId) return;
+    const has = (p.exercises || []).some(x => lineId(x) === exId);
+    if (has) { await S.save({ ...p, exercises: p.exercises.filter(x => lineId(x) !== exId) }); el.classList.remove('on'); el.setAttribute('aria-pressed', 'false'); return; }
+    // Séries et répétitions : celles d'un autre programme qui contient déjà cet exercice, sinon 3 × 10.
+    const other = programs().flatMap(q => q.exercises || []).find(x => lineId(x) === exId);
+    await S.save({ ...p, exercises: [...(p.exercises || []), { exId, sets: other?.sets || 3, reps: other?.reps || '10' }] });
+    el.classList.add('on'); el.setAttribute('aria-pressed', 'true'); haptic && haptic();
+  },
+  'gym-lib-new': el => { const p = S.get(el.dataset.p); if (p) exForm(p, null); },
   'gym-prog-add': () => openForm({ title: 'Nouveau programme', fields: [{ k: 'title', label: 'Nom', required: true, full: true, placeholder: 'Ex. Épaules abdos' }], submitLabel: 'Créer',
     onSubmit: async v => { await S.save({ kind: 'gymprog', title: v.title.trim(), order: programs().length, exercises: [] }); toast('Programme créé : ajoute ses exercices'); } }),
   'gym-prog-edit': el => {

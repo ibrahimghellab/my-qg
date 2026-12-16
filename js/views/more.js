@@ -123,6 +123,23 @@ function detectedPanel() {
 }
 
 /* ---------- abonnements ---------- */
+/** Dernier prélèvement réellement passé à la banque pour un abonnement (nom sur le relevé + montant proche). */
+export function lastDebit(sub, since = addDays(today(), -75)) {
+  const keys = [sub.match, sub.title].map(merchant).filter(Boolean), amt = +sub.amount || 0;
+  return S.all('expense').filter(e => e.source === 'bank' && e.type !== 'in' && e.date >= since && Math.abs((+e.amount || 0) - amt) <= Math.max(1, amt * 0.2))
+    .filter(e => { const k = merchant(e.party || e.title); return k && keys.some(m => k.includes(m) || m.includes(k)); })
+    .sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+/** Recale la date de chaque abonnement sur son dernier vrai prélèvement (les rappels de la veille suivent). */
+let subSyncDay = '';
+export async function syncSubsFromBank() {
+  const td = today(); if (subSyncDay === td) return; subSyncDay = td;
+  for (const s of S.all('subscription')) {
+    if (s.active === false || !s.anchor) continue;
+    const d = lastDebit(s); if (!d) continue;
+    if (d.date !== s.anchor || s.lastPaid !== d.date) await S.save({ ...s, anchor: d.date, lastPaid: d.date });
+  }
+}
 const perMonth = s => s.period === 'yearly' ? (+s.amount || 0) / 12 : s.period === 'weekly' ? (+s.amount || 0) * 52 / 12 : (+s.amount || 0);
 /* ---------- objectifs d'épargne ---------- */
 const sgSaved = g => (+g.start || 0) + (g.log || []).reduce((a, x) => a + (+x.a || 0), 0);
@@ -243,7 +260,7 @@ function monthCal(mk) {
     <div class="bcal">${cells}</div><p class="hint">Pastilles : prélèvements prévus (abonnements) et rentrées. Petit chiffre gris : ce que tu as dépensé ce jour-là. Touche un jour pour le détail.</p></section>`;
 }
 function renderSubs() {
-  const td = today();
+  const td = today(); setTimeout(syncSubsFromBank, 0);
   const subs = S.all('subscription').map(s => ({ ...s, next: nextOccurrence(s.anchor, s.period || 'monthly', td) })).sort((a, b) => (a.active === false) - (b.active === false) || (a.next || '').localeCompare(b.next || ''));
   let html = `<a class="back" href="#plus">${icon('chev-l', 16)}Modules</a>`;
   if (!subs.length) return html + detectedPanel() + `<div class="toolbar">${newBtn('subscription', 'Nouvel abonnement')}</div>` + emptyBox('Aucun abonnement', 'Forfait mobile, streaming, salle de sport, assurance… Vois combien tu dépenses vraiment chaque mois et sois prévenu la veille de chaque prélèvement.');
@@ -252,7 +269,7 @@ function renderSubs() {
   html += `<div class="avg-hero"><span class="eyebrow">Total des abonnements actifs</span><b class="mono">${eur(m)}</b><span class="muted">par mois, soit ${eur(m * 12)} par an</span></div>
     ${detectedPanel()}<div class="toolbar">${newBtn('subscription', 'Nouvel abonnement')}</div>
     <section class="panel"><ul class="list">${subs.map(s => `<li class="row${s.active === false ? ' off' : ''}"><button class="row-main" data-action="edit" data-id="${esc(s.id)}"><span class="row-title">${esc(s.title)}</span>
-      <span class="row-meta">${s.active === false ? 'En pause' : s.next ? `Prochain prélèvement : ${esc(fmtShort(s.next))}` : ''}${s.category ? ` · ${esc(s.category)}` : ''}${exChip(s)}</span></button>
+      <span class="row-meta">${s.active === false ? 'En pause' : s.next ? `Prochain : ${esc(fmtShort(s.next))}` : ''}${s.active !== false && s.lastPaid ? ` · <span class="good-txt">passé le ${esc(fmtDM(s.lastPaid))} ✓</span>` : ''}${s.category ? ` · ${esc(s.category)}` : ''}${exChip(s)}</span></button>
       <span class="amount mono">${eur(s.amount)}<small>/${s.period === 'yearly' ? 'an' : s.period === 'weekly' ? 'sem.' : 'mois'}</small></span></li>`).join('')}</ul></section>`;
   return html;
 }
@@ -292,7 +309,7 @@ function refTag(e, R) {
   return ` · <span class="pill ok">${r.refunded >= +e.amount - 0.01 ? 'remboursé' : `remboursé ${eur(r.refunded)}`}</span>`;
 }
 function renderBudget() {
-  const td = today();
+  const td = today(); setTimeout(syncSubsFromBank, 0);
   month = month || monthKey(td);
   const st = S.settings();
   const ex = S.all('expense').filter(e => monthKey(e.date || '') === month).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
@@ -479,7 +496,7 @@ register({
   'sub-detect-add': async el => {
     const x = JSON.parse(el.dataset.v);
     const title = x.title.replace(/\b(PRLV SEPA|PRLV|CB|CARTE)\b/gi, '').replace(/\s+/g, ' ').trim();
-    await S.save({ kind: 'subscription', title, amount: x.amount, period: 'monthly', anchor: x.anchor, category: x.cat, active: true });
+    await S.save({ kind: 'subscription', title, amount: x.amount, period: 'monthly', anchor: x.anchor, category: x.cat, active: true, match: x.key });
     toast(`${title} ajouté aux abonnements`);
   },
   'sub-detect-ignore': async el => { const st = S.settings(); await S.updateSettings({ subIgnore: [...new Set([...(st.subIgnore || []), el.dataset.k])] }); },

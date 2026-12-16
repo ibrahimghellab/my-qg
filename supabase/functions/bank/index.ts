@@ -85,7 +85,13 @@ function isInternal(o: { party: string; info: string; bank: string; counterIban:
   const who = party || (info.match(/\bTO (.+)$/)?.[1] ?? '') || info;
   return isMe(who, names) || (!party && isMe(info, names));
 }
-const guess = (text: string, out: boolean) => { for (const [re, c] of out ? RULES : IN_RULES) if (re.test(text)) return c; return 'Autre'; };
+/** Nom de commerçant simplifié, identique côté appli (kinds.js) : « KAPTAIN FRY FACT 110926 … » → « kaptain fry ». */
+const shopKey = (t: string) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\bfact\b.*$/, '').replace(/\b(prlv|sepa|vir|inst|cb|carte|paiement|achat)\b/g, ' ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+/** Tes corrections de catégorie (réglages › catRules) passent avant les règles automatiques. */
+const guess = (text: string, out: boolean, learned: Record<string, string> = {}, key = '') => {
+  if (key && learned[`${out ? 'out' : 'in'}:${key}`]) return learned[`${out ? 'out' : 'in'}:${key}`];
+  for (const [re, c] of out ? RULES : IN_RULES) if (re.test(text)) return c; return 'Autre';
+};
 
 function hash(s: string) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^(CB|PRLV SEPA|VIR SEPA|PAIEMENT PAR CARTE|ACHAT CB)\s*/i, '').trim().slice(0, 80);
@@ -100,6 +106,7 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
   if (new Date(c.validUntil) < new Date()) { await put([{ id: conn.id, kind: 'bankconn', data: { ...c, error: 'Accord expiré : reconnecte ta banque.' } }]); return 0; }
   const ownIbans = new Set((await byKind('bankconn')).flatMap(x => (x.data.accounts ?? []).map((a: any) => a.iban)).filter(Boolean));
   const names = await ownNames();
+  const learned = (await sb.from('items').select('data').eq('user_id', OWNER).eq('id', 'settings').maybeSingle()).data?.data?.catRules ?? {};
   const longest = history || !c.lastSync; // première synchro ou demande explicite : le plus d'historique possible
   const from = longest ? new Date(Date.now() - 730 * 864e5) : new Date(Date.parse(c.lastSync) - 10 * 864e5);
   let oldest: string | null = c.oldest ?? null;
@@ -129,7 +136,7 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
         const id = 'bk-' + hash(`${a.hash}|${t.entry_reference ?? `${date}|${t.transaction_amount?.amount}|${info}`}`);
         return { id, kind: 'expense', data: {
           title: clean(party || info) || (out ? 'Dépense' : 'Rentrée'), amount: Math.abs(+t.transaction_amount.amount), type: out ? 'out' : 'in',
-          category: guess(text, out), date, source: 'bank', bank: c.aspsp.name, account: a.label,
+          category: guess(text, out, learned, shopKey(party || info)), date, source: 'bank', bank: c.aspsp.name, account: a.label,
           internal: isInternal({ party, info, bank: c.aspsp.name, counterIban }, names, ownIbans), party: party || null, counterIban: counterIban || null, note: info.slice(0, 200) || null, createdAt: Date.now(),
           ...(t.status === 'PDNG' ? { pending: true } : {}),
         } };
