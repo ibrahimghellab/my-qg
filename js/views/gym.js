@@ -2,6 +2,7 @@
 // Une séance terminée crée une activité « Musculation » (calories) et compte pour l'objectif « 3 séances par semaine ».
 // Bibliothèque : chaque exercice est une fiche « gymex » (id gx-<exId> : nom, réglages, technique). Un programme ne garde
 // que des références { exId, sets, reps } ; la charge de départ vient de l'historique de l'exercice.
+import { route, module } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, today, num, toast, haptic, plural } from '../util.js';
 import { addDays, diffDays, goalKey, sportKcal } from '../schedule.js';
@@ -217,7 +218,7 @@ function renderLive() {
       ${done ? `<div class="chips">${done}</div>` : ''}
       <div class="acts"><button class="btn ghost sm" data-action="gym-set-add" data-e="${c.ei}">+ Série</button>${e.sets.length > 1 && !e.sets[e.sets.length - 1].ok ? `<button class="btn ghost sm" data-action="gym-set-del" data-e="${c.ei}">− Série</button>` : ''}<button class="btn ghost sm" data-action="gym-skip-ex" data-e="${c.ei}">Passer l’exercice</button></div>${lastDone(s) ? '<button class="link gym-back" data-action="gym-back">↩ Revenir à la série d’avant</button>' : ''}</section>`;
   } else {
-    h += `<section class="panel gym-focus"><h2>Toutes les séries sont faites 💪</h2><p class="muted">Termine la séance pour l’enregistrer.</p><button class="btn big ok" data-action="gym-finish">Terminer la séance</button>${lastDone(s) ? '<button class="link gym-back" data-action="gym-back">↩ Revenir à la série d’avant</button>' : ''}</section>`;
+    h += `<section class="panel gym-focus"><h2>Toutes les séries sont faites</h2><p class="muted">Termine la séance pour l’enregistrer.</p><button class="btn big ok" data-action="gym-finish">Terminer la séance</button>${lastDone(s) ? '<button class="link gym-back" data-action="gym-back">↩ Revenir à la série d’avant</button>' : ''}</section>`;
   }
   // Vue d'ensemble : changer d'exercice (machine prise…) ou corriger une série.
   h += `<details class="panel gym-all"><summary><b>Toute la séance</b><span class="muted"> · changer d’exercice, corriger une série</span></summary>
@@ -290,7 +291,7 @@ function exoSheet(exId) {
     </div>` : '<p class="muted">Pas encore fait : sa progression apparaîtra après ta première séance.</p>';
   const table = runs.length ? `<table class="gym-table"><thead><tr><th>Date</th><th>Place</th><th>Séries</th></tr></thead><tbody>${runs.slice(0, 20).map(r => `<tr><td>${esc(fmtD(r.s.date))}</td><td>${r.first ? '1er' : 'après'}</td><td>${esc(setsTxt(r))}</td></tr>`).join('')}</tbody></table>` : '';
   openSheet(`<h2>${esc(d.name)}</h2><p class="muted">${progs.length ? `Dans ${esc(progs.join(', '))}` : 'Dans aucune séance habituelle'}${d.perSide ? ' · charge par côté' : ''}${d.assist ? ' · assistance' : ''}</p>
-    ${d.note ? `<p class="hint">📝 ${esc(d.note)}</p>` : ''}${stats}${progressChart(d, runs)}${table}
+    ${d.note ? `<p class="hint">${icon('note', 14)} ${esc(d.note)}</p>` : ''}${stats}${progressChart(d, runs)}${table}
     <div class="acts"><button class="btn ghost" data-action="gym-exo-edit" data-id="${esc(exId)}">Modifier la fiche</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
 }
 function exoForm(d) {
@@ -493,7 +494,7 @@ function wirePick(el) {
   refreshPick();
 }
 function refreshPick() {
-  document.querySelectorAll('#modal .pick-row').forEach(b => { const i = pick.ids.indexOf(b.dataset.id); b.classList.toggle('on', i >= 0); b.querySelector('.pick-n').textContent = i >= 0 ? (pick.multi ? i + 1 : '✓') : ''; });
+  document.querySelectorAll('#modal .pick-row').forEach(b => { const i = pick.ids.indexOf(b.dataset.id); b.classList.toggle('on', i >= 0); b.querySelector('.pick-n').innerHTML = i >= 0 ? (pick.multi ? String(i + 1) : icon('check', 12)) : ''; });
   const go = document.getElementById('gymPickGo'); if (go) { go.disabled = !pick.ids.length; go.textContent = pick.multi ? `Commencer${pick.ids.length ? ` (${pick.ids.length})` : ''}` : 'Ajouter'; }
 }
 function composeSheet(ids = [], title = 'Séance libre') {
@@ -641,7 +642,7 @@ register({
     const tl = s.edited ? [] : exTimes(s).length ? exTimes(s) : s.exTimes || [];
     openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}${s.restSec ? ` · dont ${esc(hms(s.restSec * 1000))} de repos` : ''}</p>
       ${tl.length ? `<ul class="list">${tl.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-meta">${plural(x.sets, 'série')}</span></span><b class="mono">${esc(hms(x.sec * 1000))}</b></li>`).join('')}</ul>` : ''}
-      ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span>${e.sessNote ? `<br><span class="hint">📝 ${esc(e.sessNote)}</span>` : ''}</p>`; }).join('')}
+      ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span>${e.sessNote ? `<br><span class="hint">${icon('note', 14)} ${esc(e.sessNote)}</span>` : ''}</p>`; }).join('')}
       <div class="acts"><button class="btn ghost" data-action="gym-sess-del" data-id="${esc(s.id)}">Supprimer</button><button class="btn ghost" data-action="gym-redo" data-id="${esc(s.id)}"${liveSession() ? ' disabled' : ''}>Refaire cette séance</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);
   },
   'gym-sess-del': async el => {
@@ -675,3 +676,6 @@ register({
     onSubmit: async v => { await S.save({ ...p, title: v.title.trim() }); const g = S.get(GOAL_ID); if (g && +v.goal > 0) await S.save({ ...g, target: Math.round(+v.goal), title: `${Math.round(+v.goal)} séances de salle` }); toast('Enregistré'); } });
   },
 });
+
+route('salle', { title: 'Salle', render: renderGym });
+module('salle', { group: 'Corps', ic: 'flame', title: 'Salle', order: 30, sub: () => liveSession() ? 'Séance en cours' : programs().length ? `${weekCount()} / ${+(S.get('goal-salle')?.target) || 3} cette semaine` : 'Programmes, séries, charges' });

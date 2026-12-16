@@ -164,3 +164,67 @@ console.log('Toutes les vérifications passent.');
   console.log('sport agenda ok');
 }
 
+
+// Le service worker met en cache tous les fichiers de l'appli (sinon : écran blanc hors connexion).
+{
+  const { readdirSync } = await import('node:fs');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const files = [...readdirSync(new URL('../js', import.meta.url)).filter(f => f.endsWith('.js')).map(f => `js/${f}`), ...readdirSync(new URL('../js/views', import.meta.url)).filter(f => f.endsWith('.js')).map(f => `js/views/${f}`)];
+  files.forEach(f => assert.ok(sw.includes(`'./${f}'`), `sw.js : ${f} manque dans SHELL`));
+  [...sw.matchAll(/'\.\/(js\/[^']+)'/g)].forEach(([, f]) => assert.ok(files.includes(f), `sw.js : ${f} n'existe plus`));
+  console.log('service worker ok');
+}
+
+// Budget (finance.js)
+{
+  const F = await import('../js/finance.js');
+  const sal = (d, a = 1480) => ({ id: 's' + d, type: 'in', amount: a, title: 'EMPLOYEUR SA', date: d, source: 'bank', category: 'Salaire' });
+  const out = (id, d, a, category = 'Restaurants', x = {}) => ({ id, type: 'out', amount: a, title: 'SHOP ' + id, date: d, category, source: 'bank', ...x });
+  const expenses = [sal('2026-09-28'), sal('2026-10-28'), sal('2026-11-26', 1500),
+    out('a', '2026-11-27', 40), out('b', '2026-12-10', 60), out('c', '2026-12-16', 12), out('v', '2026-12-01', 899, 'Voyages'),
+    out('ab', '2026-12-13', 2.99, 'Abonnements'), out('i', '2026-12-02', 100, 'Autre', { internal: true }), out('p', '2026-12-05', 430, 'Transport', { apart: true })];
+  const subs = [{ id: 'gym', title: 'Salle', amount: 17.45, period: 'monthly', anchor: '2026-11-27', active: true, lastPaid: '2026-11-27' },
+    { id: 'dis', title: 'Disney', amount: 5.99, period: 'monthly', anchor: '2026-11-23', active: true },
+    { id: 'old', title: 'Pause', amount: 9, period: 'monthly', anchor: '2026-11-20', active: false }];
+  const settings = { budgetPlan: { free: 450 } }, td = '2026-12-16';
+
+  const s = F.detectSalary(expenses, td);
+  assert.equal(s.amount, 1480); assert.equal(s.day, 28); assert.equal(s.last, '2026-11-26');
+  const c = F.payCycle(expenses, settings, td);
+  assert.equal(c.start, '2026-11-26'); assert.equal(c.next, '2026-12-28');
+  assert.equal(F.payCycle(expenses, { budgetPlan: { payDay: 27 } }, td).next, '2026-12-27');
+
+  const b = F.budgetNow({ expenses, subs, settings, td, balance: 500 });
+  assert.equal(b.spent, 112);            // 40 + 60 + 12 : ni voyage, ni abonnement, ni virement interne, ni dépense « à part »
+  assert.equal(b.spentToday, 12);
+  assert.equal(b.daysLeft, 12);          // du 16 au 27 inclus
+  assert.equal(b.left, 338);
+  assert.equal(Math.round(b.today * 100), Math.round((450 - 100) / 12 * 100));
+  assert.deepEqual(b.upcoming.map(x => [x.sub.id, x.date]), [['dis', '2026-12-23'], ['gym', '2026-12-27']]);
+  assert.equal(Math.round(b.reserved * 100), 2344);
+  assert.equal(Math.round(b.afterDebits * 100), 47656);
+  assert.equal(b.week.length, 7); assert.equal(b.week[6].v, 12);
+  assert.equal(F.noSpendStreak(expenses, td).cur, 5); // du 11 au 15
+
+  // abonnement déjà prélevé : pas compté deux fois
+  assert.equal(F.upcomingDebits([{ ...subs[0], lastPaid: '2026-12-27' }], td, '2026-12-28').length, 0);
+  // hausse de prix
+  const pc = F.priceChanges([{ id: 'ap', title: 'Apple', match: 'apple', amount: 2.99, active: true, anchor: '2026-11-13' }], [out('x', '2026-12-13', 8.99, 'Abonnements', { title: 'APPLE.COM/BILL' })], td);
+  assert.equal(pc.length, 0); // 8,99 est trop loin de 2,99 pour être le même prélèvement
+  const pc2 = F.priceChanges([{ id: 'nf', title: 'Netflix', amount: 13.49, active: true, anchor: '2026-11-13' }], [out('x', '2026-12-13', 14.99, 'Abonnements', { title: 'NETFLIX.COM' })], td);
+  assert.equal(pc2[0].now, 14.99);
+
+  const f = F.purchaseFacts(56, b, { hourly: 10, goalMonthly: 300 });
+  assert.equal(Math.round(f.days * 10), Math.round(56 / b.today * 10)); assert.equal(f.hours, 5.6); assert.equal(f.goalDays, 6); assert.equal(f.overBudget, false);
+  assert.equal(F.purchaseFacts(400, b).overBudget, true);
+
+  assert.deepEqual(F.toSort([...expenses, out('z', '2026-12-14', 9, 'Autre'), out('y', '2026-12-14', 9, 'Autre', { catOk: true })], td).map(e => e.id), ['z']);
+  const rv = F.monthReview(expenses, '2026-12');
+  assert.equal(Math.round(rv.out * 100), Math.round((60 + 12 + 899 + 2.99 + 430) * 100));
+  assert.equal(rv.top[0].e.id, 'v');
+  assert.equal(F.wishState({ status: 'wait', until: 10 }, 5), 'wait'); assert.equal(F.wishState({ status: 'wait', until: 10 }, 11), 'ready');
+  assert.equal(F.savedByDropping([{ status: 'dropped', amount: 56, decidedOn: '2026-12-01' }, { status: 'bought', amount: 70 }]), 56);
+  assert.equal(F.suggestFree([out('m1', '2026-11-05', 120), out('m2', '2026-10-05', 180), out('m3', '2026-09-05', 150), out('big', '2026-10-06', 900), out('au', '2026-10-07', 200, 'Autre')], td), 200);
+  assert.equal(Math.round(F.unsortedMonthly([out('au', '2026-10-07', 210, 'Autre')], td)), 70);
+  console.log('budget ok');
+}

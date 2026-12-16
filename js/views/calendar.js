@@ -1,4 +1,5 @@
 // Calendrier : vue mois + agenda. Rassemble rendez-vous, cours, examens, tâches et échéances.
+import { route } from '../router.js';
 import * as S from '../store.js';
 import { isEvaluation, EVAL_COLOR, COURSE_COLOR } from '../util.js';
 import { esc, icon, today, fmtLong, fmtMonth, fmtShort, DAYS_S, WEEK_ORDER, ls, plural, mondayOf } from '../util.js';
@@ -93,3 +94,5 @@ register({
   'cal-today': () => { sel = today(); month = sel.slice(0, 7); },
   'cal-mode': el => { st.mode = el.dataset.m; ls.set('qg-cal', st); },
 });
+
+route('calendrier', { title: 'Agenda', tab: 'calendrier', render: renderCalendar, add: () => ({ kind: 'event', label: 'Nouveau rendez-vous', preset: { date: calSelected() } }) });

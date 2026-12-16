@@ -1,4 +1,5 @@
 // Santé : calories des repas (photo analysée par Gemini, description ou saisie), sport, poids et objectif.
+import { route, module } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, today, fmtLong, fmtShort, fmtDM, num, plural, toast, haptic } from '../util.js';
 import { addDays, diffDays, medDueOn, medTaken, VERB, toMin, weightTrend, calTargets, calDay, calReview, SPORTS, INTENS, sportKcal } from '../schedule.js';
@@ -128,7 +129,7 @@ function renderWeight() {
   if (goal && perWeek && Math.sign(goal - last.t) === Math.sign(perWeek) && Math.abs(goal - last.t) > 0.2) {
     const weeks = (goal - last.t) / perWeek;
     if (weeks < 260) eta = `À ce rythme, ${num(goal)} kg vers le ${fmtShort(addDays(today(), Math.round(weeks * 7)))}.`;
-  } else if (goal && Math.abs(goal - last.t) <= 0.2) eta = 'Objectif atteint 🎉';
+  } else if (goal && Math.abs(goal - last.t) <= 0.2) eta = 'Objectif atteint';
   const sgn = v => v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v))} kg`;
   html += `<section class="panel"><div class="stat-row">
       <div class="stat"><b class="mono">${num(last.t)}</b><span>kg (tendance)</span></div>
@@ -617,3 +618,6 @@ export function healthPanel() {
     ${t ? `<p><b class="mono">${num(d.kcal, 0)}</b> / ${num(budget, 0)} kcal · <span class="${left < 0 ? 'late' : ''}">${left >= 0 ? `reste ${num(left, 0)}` : `${num(-left, 0)} de trop`}</span></p><span class="meter"><i class="${left < 0 ? 'low' : 'good'}" style="width:${Math.min(100, d.kcal / budget * 100)}%"></i></span>` : `<p><b class="mono">${num(d.kcal, 0)}</b> kcal mangées</p>`}
     <div class="acts"><label class="btn sm">${icon('camera', 14)}Photo du repas<input type="file" accept="image/*" data-change="h-photo" hidden></label></div></section>`;
 }
+
+route('sante', { title: 'Santé', render: renderHealth });
+module('sante', { group: 'Corps', ic: 'leaf', title: 'Santé', order: 20, sub: () => { const t = targets(), d = dayTotals(today()); const left = t ? Math.round(t.target + d.sport - d.kcal) : 0; return t ? (left >= 0 ? `reste ${left} kcal` : `${-left} kcal de trop`) : d.meals.length ? `${Math.round(d.kcal)} kcal aujourd'hui` : 'Repas, médicaments, poids'; } });

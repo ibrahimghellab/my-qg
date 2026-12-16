@@ -1,3 +1,4 @@
+import { route } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, today, fmtDM, DAYS_1, DAYS_S, WEEK_ORDER, isoWeek, mondayOf, plural, toast } from '../util.js';
 import { addDays, addMonths, habitDueOn, reminderDueOn, dow, refunds, netAmount } from '../schedule.js';
@@ -156,3 +157,6 @@ register({
     });
   },
 });
+
+const DAILY_ADD = { '': ['habit', 'Nouvelle habitude'], objectifs: ['goal', 'Nouvel objectif'], routines: ['routine', 'Nouvelle routine'], rappels: ['reminder', 'Nouveau rappel'] };
+route('quotidien', { title: 'Tâches', tab: 'taches', render: renderDaily, add: arg => DAILY_ADD[arg] ? { kind: DAILY_ADD[arg][0], label: DAILY_ADD[arg][1] } : null });

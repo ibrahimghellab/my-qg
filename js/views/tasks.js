@@ -1,5 +1,6 @@
 // Onglet « À faire » : tout ce qu'il y a à faire, au même endroit, rangé par période.
 // Tâches, rappels, habitudes, routines, papiers, examens et révisions.
+import { route } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, today, ls, fmtShort, plural } from '../util.js';
 import { addDays, diffDays, reminderDueOn, habitDueOn, dow, toMin } from '../schedule.js';
@@ -137,3 +138,5 @@ register({
   'task-cat': el => { ui.cat = el.value; saveUi(); },
   'routine-open': el => { const id = el.dataset.id; open.has(id) ? open.delete(id) : open.add(id); },
 });
+
+route('taches', { title: 'Tâches', tab: 'taches', render: renderTasks, add: () => ({ kind: 'task', label: 'Nouvelle tâche' }) });

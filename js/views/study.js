@@ -1,3 +1,4 @@
+import { route, module } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, today, fmtShort, fmtDM, fmtLong, fmtMonth, DAYS_S, WEEK_ORDER, num, plural, toast, ls, mondayOf, COURSE_COLOR } from '../util.js';
 import { addDays, addMonths, diffDays, slotsOn, dow } from '../schedule.js';
@@ -390,3 +391,12 @@ register({
   'focus-resume': () => { const t = T(); if (t) setT({ ...t, running: true, endAt: Date.now() + t.left * 1000 }); },
   'focus-stop': () => finishFocus(false),
 });
+
+const STUDY_ADD = { '': ['course', 'Nouveau cours'], notes: ['grade', 'Nouvelle note'], examens: ['exam', 'Nouvel examen'], fiches: ['card', 'Nouvelle fiche'] };
+route('etudes', { title: 'Études', render: renderStudy, mount: arg => { if (arg === 'focus') mountFocus(); },
+  add: arg => STUDY_ADD[arg] ? { kind: STUDY_ADD[arg][0], label: STUDY_ADD[arg][1] } : null });
+route('cours', { title: id => S.get(id)?.title || 'Cours', render: renderCourse, add: id => ({ kind: 'task', label: 'Nouveau devoir', preset: { courseId: id, category: 'Études' } }) });
+route('reviser', { title: 'Révision', render: arg => renderReview(arg || 'all') });
+module('etudes', { group: 'Travail et études', ic: 'cap', title: 'Études', order: 35, sub: () => {
+  const td = today(), exam = S.all('exam').filter(e => e.date >= td).sort((a, b) => a.date.localeCompare(b.date))[0], hw = S.all('task').filter(t => !t.done && t.courseId).length;
+  return exam ? `examen ${diffDays(td, exam.date) === 0 ? "aujourd'hui" : 'J-' + diffDays(td, exam.date)}` : hw ? plural(hw, 'devoir') : S.all('course').length ? plural(S.all('course').length, 'matière') : 'Cours, notes, fiches'; } });

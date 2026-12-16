@@ -3,6 +3,7 @@
 // - Une nouvelle portion par jour (≈ 1 page, Mushaf de Médine, 604 pages), en remontant d'Al-Jinn
 //   (2e page) jusqu'à Adh-Dhâriyât. Une portion « acquise » rejoint la rotation.
 // - Le vendredi : pas de nouvelle portion, on consolide les portions de la semaine.
+import { route, module } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, today, fmtShort, plural, toast, haptic } from '../util.js';
 import { addDays, dow, diffDays } from '../schedule.js';
@@ -153,7 +154,7 @@ export function renderWird() {
   const newBlock = p.consolidation
     ? `<section class="panel"><div class="panel-h"><h3>Vendredi : consolidation</h3></div><p class="empty">Pas de nouvelle portion aujourd'hui. Récite de mémoire les portions acquises cette semaine, et reprends celles qui accrochent.</p>
       ${p.week.length ? `<ul class="list">${p.week.map(u => `<li class="row"><span class="jbadge">p. ${u.page}</span><span class="row-main"><span class="row-title">${esc(u.label)}</span></span></li>`).join('')}</ul>` : ''}
-      <div><button class="btn${((w.log || {})[td] || {}).conso ? ' ghost' : ''}" data-action="wird-conso">${((w.log || {})[td] || {}).conso ? 'Consolidation faite ✓' : 'Consolidation faite'}</button>${left ? ` <button class="btn ghost" data-action="wird-force-new">Avancer quand même : nouvelle portion</button>` : ''}</div></section>`
+      <div><button class="btn${((w.log || {})[td] || {}).conso ? ' ghost' : ''}" data-action="wird-conso">${((w.log || {})[td] || {}).conso ? 'Consolidation faite' : 'Consolidation faite'}</button>${left ? ` <button class="btn ghost" data-action="wird-force-new">Avancer quand même : nouvelle portion</button>` : ''}</div></section>`
     : left ? `<section class="panel"><div class="panel-h"><h3>Nouvelle portion</h3><span class="n">${w.unit + 1}/${UNITS.length}</span></div>
       ${p.newDone ? `<p class="empty">${p.halfMode && p.half ? `1re moitié acquise aujourd'hui, bravo. Demain : la 2e moitié de <b>${esc(UNITS[w.unit]?.label || '')}</b>, puis la page entière.` : `Acquise aujourd'hui, bravo. Elle fait maintenant partie de ta révision. La suivante : <b>${esc(UNITS[w.unit]?.label || '')}</b>.`}</p>${p.newExtra ? `<p class="hint">Aujourd'hui : ${plural(p.newExtra + 1, 'portion')} acquise${p.newExtra ? 's' : ''} en tout.</p>` : ''}
       <div class="acts">${UNITS[w.unit] ? `<button class="btn ghost" data-action="wird-new-more">${icon('plus', 14)} Avancer : faire aussi la suivante</button>` : ''}<button class="link" data-action="wird-undo">Annuler</button></div>`
@@ -170,7 +171,7 @@ export function renderWird() {
       <p class="big-portion">${esc(groupLabel(p.rev))}</p>
       ${p.rev.units.length ? `<p class="hint">Inclut les portions réactivées : ${esc(p.rev.units.slice(-3).map(u => u.label).join(', '))}${p.rev.units.length > 3 ? '…' : ''}</p>` : ''}
       ${p.extras.length ? `<p class="hint">Aussi révisé${p.extras.length > 1 ? 'es' : 'e'} pour avancer : ${p.extras.map(x => `partie ${esc(x.key)}`).join(', ')}</p>` : ''}
-      <div class="acts"><button class="btn${p.revDone ? ' ghost' : ''}" data-action="wird-rev">${p.revDone ? 'Révision faite ✓' : 'Révision faite'}</button>${p.revDone && p.groups.length > 1 && p.extras.length < p.groups.length - 1 ? `<button class="btn ghost" data-action="wird-rev-more">${icon('plus', 14)} Avancer : partie ${esc(p.next.key)} aussi</button>` : ''}</div>
+      <div class="acts"><button class="btn${p.revDone ? ' ghost' : ''}" data-action="wird-rev">${p.revDone ? 'Révision faite' : 'Révision faite'}</button>${p.revDone && p.groups.length > 1 && p.extras.length < p.groups.length - 1 ? `<button class="btn ghost" data-action="wird-rev-more">${icon('plus', 14)} Avancer : partie ${esc(p.next.key)} aussi</button>` : ''}</div>
       ${(() => { const k = wirdStreak(w); return k.catchUp && p.groups.length > 1 ? `<p class="banner warn-soft">Tu as raté ${k.catchUp > 2 ? `${k.catchUp - 1} jours` : 'hier'} : révise <b>${k.catchUp} parties en tout</b> aujourd'hui (avec « Avancer ») pour rattraper et garder ta série à ${k.catchStreak} jours.</p>` : ''; })()}
       ${!p.revDone && p.groups.length > 1 ? `<p class="hint">Pas pu la faire hier ou tu préfères une autre partie ? « Changer de partie » passe à la suivante.</p>` : ''}</section>
     ${newBlock}
@@ -241,3 +242,6 @@ register({
   },
 });
 export { diffDays };
+
+route('wird', { title: 'Wird', tab: 'taches', render: renderWird });
+module('wird', { group: 'Foi', ic: 'book', title: 'Wird', order: 40, show: () => wirdStarted(), sub: () => { const p = plan(today()); return p.revDone ? 'révision faite' : `partie ${p.rev.key} à réciter`; } });

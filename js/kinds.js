@@ -25,8 +25,8 @@ export const toRule = v => !rep(v) ? null : {
 export const fromRule = it => { const r = normRule(it) || { freq: 'none' }; return { r_freq: r.freq, r_interval: r.interval || 1, r_days: r.days || [], r_by: r.by || 'date', r_until: r.until || null }; };
 const stripR = v => { const o = { ...v }; Object.keys(o).forEach(k => k.startsWith('r_') && delete o[k]); return o; };
 export const REPEAT = { daily: 'Tous les jours', weekdays: 'En semaine', weekly: 'Certains jours', once: 'Une seule fois' };
-export const EXP_OUT = ['Courses', 'Logement', 'Transport', 'Loisirs', 'Santé', 'Études', 'Restaurants', 'Shopping', 'Abonnements', 'Autre'];
-export const EXP_IN = ['Salaire', 'Aides', 'Bourse', 'Remboursement', 'Autre'];
+export const EXP_OUT = ['Courses', 'Restaurants', 'Transport', 'Loisirs', 'Shopping', 'Santé', 'Études', 'Proches', 'Logement', 'Abonnements', 'Voyages', 'Autre'];
+export const EXP_IN = ['Salaire', 'Aides', 'Bourse', 'Remboursement', 'Proches', 'Autre'];
 export const SUB_CATS = ['Streaming', 'Téléphone et internet', 'Logiciels', 'Sport', 'Assurance', 'Presse', 'Autre'];
 
 const courseOpts = (none = 'Aucun') => () => [['', none], ...S.all('course').sort((a, b) => a.title.localeCompare(b.title, 'fr')).map(c => [c.id, c.title])];
@@ -224,10 +224,11 @@ export const KINDS = {
       { k: 'categoryIn', label: 'Catégorie', type: 'select', options: EXP_IN.map(c => [c, c]), showIf: v => v.type === 'in' },
       { k: 'date', label: 'Date', type: 'date', default: today() },
       { k: 'internal', label: 'Virement entre mes comptes (ni dépense ni rentrée)', type: 'checkbox' },
+      { k: 'apart', label: 'Dépense à part (payée avec l’épargne, hors budget du quotidien)', type: 'checkbox', showIf: v => v.type !== 'in' && !v.internal, hint: 'Pour un voyage, le permis, un gros achat prévu.' },
       ...(item.source === 'bank' && shopKey(item.party || item.title) ? [{ k: 'catAll', label: `Toujours ranger « ${shopKey(item.party || item.title)} » dans cette catégorie`, type: 'checkbox', default: true, hint: 'Les opérations passées et futures de ce commerçant suivent.' }] : []),
       ...refundFields(item),
     ],
-    map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, catAll: v.catAll ? true : undefined, internalManual: item.internalManual || (!!v.internal !== !!item.internal), refundOf: v.refundOf === undefined ? undefined : v.refundOf || null, noRefund: v.noRefund === undefined ? undefined : !!v.noRefund }),
+    map: (v, item) => ({ ...v, category: v.type === 'in' ? v.categoryIn : v.category, categoryIn: undefined, catAll: v.catAll ? true : undefined, apart: v.apart ? true : undefined, catOk: v.category && v.category !== 'Autre' ? undefined : item.catOk, internalManual: item.internalManual || (!!v.internal !== !!item.internal), refundOf: v.refundOf === undefined ? undefined : v.refundOf || null, noRefund: v.noRefund === undefined ? undefined : !!v.noRefund }),
     unmap: it => ({ ...it, categoryIn: it.type === 'in' ? it.category : null, refundOf: it.refundOf || '' }),
     // « Toujours ranger » : retient la catégorie pour ce commerçant et reclasse ses autres opérations.
     afterSave: async (saved, before) => {

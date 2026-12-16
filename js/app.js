@@ -1,23 +1,33 @@
 // Point d'entrée : routes, rendu, délégation d'événements.
 import * as S from './store.js';
-import { $, esc, icon, today, toast, ls, fmtLong } from './util.js';
+import { $, esc, icon, today, toast, ls } from './util.js';
 import { actions } from './actions.js';
 import { closeSheet, sheetOpen } from './ui.js';
 import { activeAlerts, dismiss, updateAppBadge } from './alerts.js';
-import { renderToday } from './views/today.js';
-import { renderTasks, taskCat } from './views/tasks.js';
-import { renderStudy, renderCourse, renderReview, mountFocus, checkTimer, resetReview } from './views/study.js';
-import { renderDaily } from './views/daily.js';
-import { renderCalendar, calSelected } from './views/calendar.js';
-import { openPasswordForm } from './views/more.js';
-import { renderCalendars, autoRefresh } from './views/calendars.js';
-import { renderOffers, mountOffersMap } from './views/offers.js';
+import { parseRoute, titleOf } from './router.js';
+import { taskCat } from './views/tasks.js';
+import { checkTimer, resetReview } from './views/study.js';
+import { openPasswordForm, authDo } from './views/settings.js';
+import { autoRefresh } from './views/calendars.js';
 import { syncCourses } from './courses-sync.js';
-import { renderWird } from './views/wird.js';
-import { renderHealth } from './views/health.js';
-import { renderGym } from './views/gym.js';
-import { renderQuestions } from './views/questions.js';
-import { renderMoreRoute, authDo } from './views/more.js';
+// Chaque écran s'enregistre dans le routeur à l'import (route() / module()). L'ordre n'a pas d'importance.
+import './views/today.js';
+import './views/tasks.js';
+import './views/daily.js';
+import './views/wird.js';
+import './views/calendar.js';
+import './views/calendars.js';
+import './views/offers.js';
+import './views/health.js';
+import './views/gym.js';
+import './views/study.js';
+import './views/questions.js';
+import './views/budget.js';
+import './views/subs.js';
+import './views/papers.js';
+import './views/lists.js';
+import './views/settings.js';
+import './views/modules.js';
 import { pushState, syncPush } from './push.js';
 import { smartAdd } from './quickadd.js';
 import { initLock } from './lock.js';
@@ -38,22 +48,7 @@ window.applyTheme = () => {
 window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
-/* ---------- routes ---------- */
-const TITLES = { aujourdhui: "Aujourd'hui", calendrier: 'Agenda', calendriers: 'Mes calendriers', offres: 'Complétude', wird: 'Wird', taches: 'Tâches', etudes: 'Études', cours: 'Cours', reviser: 'Révision', quotidien: 'Tâches', plus: 'Modules', papiers: 'Papiers', abonnements: 'Abonnements', budget: 'Budget', listes: 'Listes', liste: 'Liste', reglages: 'Réglages', sante: 'Santé', salle: 'Salle', questions: 'Questions religieuses' };
-const TAB_OF = { aujourdhui: 'aujourdhui', calendrier: 'calendrier', calendriers: 'calendrier', taches: 'taches', quotidien: 'taches', wird: 'taches' };
-const NEW_OF = {
-  'aujourdhui': ['task', 'Ajouter'], 'taches': ['task', 'Nouvelle tâche'], 'calendrier': ['event', 'Nouveau rendez-vous'],
-  'etudes': ['course', 'Nouveau cours'], 'etudes/notes': ['grade', 'Nouvelle note'], 'etudes/examens': ['exam', 'Nouvel examen'], 'etudes/fiches': ['card', 'Nouvelle fiche'],
-  'quotidien': ['habit', 'Nouvelle habitude'], 'quotidien/objectifs': ['goal', 'Nouvel objectif'], 'quotidien/routines': ['routine', 'Nouvelle routine'], 'quotidien/rappels': ['reminder', 'Nouveau rappel'],
-  'papiers': ['deadline', 'Nouvelle échéance'], 'abonnements': ['subscription', 'Nouvel abonnement'], 'budget': ['expense', 'Nouvelle opération'], 'listes': ['list', 'Nouvelle liste'],
-};
-
-function parseRoute() {
-  const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
-  const [base, arg] = h.split('/');
-  return { base: TITLES[base] ? base : 'aujourdhui', arg: arg || '', full: TITLES[base] ? h : 'aujourdhui' };
-}
-
+/* ---------- rendu ---------- */
 let rendering = false, pending = false;
 function render() {
   if (rendering) { pending = true; return; }
@@ -66,49 +61,32 @@ function render() {
 }
 
 function doRender() {
-  const r = parseRoute();
-  const tab = TAB_OF[r.base] || 'plus';
-  document.querySelectorAll('[data-tab]').forEach(a => a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  let title = TITLES[r.base];
-  if (r.base === 'cours') title = S.get(r.arg)?.title || 'Cours';
-  if (r.base === 'liste') title = 'Listes';
+  const r = parseRoute(), def = r.def;
+  document.querySelectorAll('[data-tab]').forEach(a => a.dataset.tab === def.tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const title = titleOf(r);
   $('#viewTitle').textContent = title;
-  const eb = $('#viewEyebrow'), ebt = r.base === 'aujourdhui' ? fmtLong(today()) : '';
+  const eb = $('#viewEyebrow'), ebt = def.eyebrow ? def.eyebrow(r.arg) : '';
   eb.hidden = !ebt; eb.textContent = ebt;
   document.documentElement.dataset.route = r.base;
-  document.title = title === "Aujourd'hui" ? 'Mon QG' : `${title} · Mon QG`;
+  document.title = r.base === 'aujourdhui' ? 'Mon QG' : `${title} · Mon QG`;
 
-  const nk = r.base === 'cours' ? ['task', 'Nouveau devoir'] : NEW_OF[r.full] || NEW_OF[r.base + (r.arg ? '/' + r.arg : '')] || null;
-  const nb = $('#newBtn');
-  nb.hidden = !nk;
-  nb.dataset.action = r.base === 'aujourdhui' ? 'quick-add' : 'new';
-  if (nk) { nb.dataset.kind = nk[0]; nb.setAttribute('aria-label', nk[1]); $('#newLabel').textContent = nk[1]; nb.dataset.preset = r.base === 'cours' ? JSON.stringify({ courseId: r.arg, category: 'Études' }) : r.base === 'aujourdhui' ? JSON.stringify({ due: today() }) : r.base === 'calendrier' ? JSON.stringify({ date: calSelected() }) : ''; }
+  // Bouton « + » de l'en-tête, déclaré par l'écran
+  const add = def.add ? def.add(r.arg) : null, nb = $('#newBtn');
+  nb.hidden = !add;
+  if (add) {
+    nb.dataset.action = add.action || 'new'; nb.dataset.kind = add.kind || '';
+    nb.setAttribute('aria-label', add.label); $('#newLabel').textContent = add.label;
+    nb.dataset.preset = add.preset ? JSON.stringify(add.preset) : '';
+  }
 
   const v = $('#view');
   const ae = document.activeElement;
   const keep = ae && v.contains(ae) && ae.id && ae.tagName === 'INPUT' ? { id: ae.id, val: ae.value, s: ae.selectionStart } : null;
-  let html;
-  switch (r.base) {
-    case 'taches': html = renderTasks(r.arg); break;
-    case 'calendrier': html = renderCalendar(); break;
-    case 'calendriers': html = renderCalendars(); break;
-    case 'offres': html = renderOffers(r.arg); break;
-    case 'wird': html = renderWird(); break;
-    case 'sante': html = renderHealth(r.arg); break;
-    case 'salle': html = renderGym(r.arg); break;
-    case 'questions': html = renderQuestions(); break;
-    case 'etudes': html = renderStudy(r.arg); break;
-    case 'cours': html = renderCourse(r.arg); break;
-    case 'reviser': html = renderReview(r.arg || 'all'); break;
-    case 'quotidien': html = renderDaily(r.arg); break;
-    case 'aujourdhui': html = renderToday(); break;
-    default: html = renderMoreRoute(r.base, r.arg);
-  }
-  v.innerHTML = html;
+  v.innerHTML = def.render(r.arg);
   if (!window.QG_BOOTED) { window.QG_BOOTED = true; try { sessionStorage.removeItem('qg-repaired'); } catch {} }
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch {} } }
-  if (r.full === 'etudes/focus') mountFocus();
-  if (r.base === 'offres') mountOffersMap();
+  def.mount?.(r.arg);
+  v.querySelector('.k-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   const n = updateAppBadge();
   const b = $('#badge'); b.hidden = !n; b.textContent = n;

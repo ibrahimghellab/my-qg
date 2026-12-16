@@ -1,3 +1,5 @@
+import { route } from '../router.js';
+import { fmtLong } from '../util.js';
 import * as S from '../store.js';
 import { esc, icon, today, fmtShort, plural, eur, num, nowMin } from '../util.js';
 import { addDays, diffDays, nextOccurrence, toMin } from '../schedule.js';
@@ -11,6 +13,7 @@ import { liveSession, programs, weekCount, suggestion } from './gym.js';
 import { medPanel, targets, dayTotals } from './health.js';
 import { wirdStarted, plan } from './wird.js';
 import { isDismissed } from '../alerts.js';
+import { budgetLine } from './budget.js';
 
 const C = 2 * Math.PI * 26;
 const ring = ({ href, p, txt, label, aria, cls = '' }) => `<a class="ring-item" href="${href}"><svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="${esc(aria)}"><circle class="rg-track" cx="32" cy="32" r="26" fill="none" stroke-width="6"/>${p > 0 ? `<circle class="rg-val ${cls}" cx="32" cy="32" r="26" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * Math.min(1, p)).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/>` : ''}<text class="rg-txt" x="32" y="37" text-anchor="middle">${esc(txt)}</text></svg><span>${esc(label)}</span></a>`;
@@ -72,7 +75,7 @@ export function renderToday() {
   // 2. Bilan du jour en anneaux.
   const t = targets(), d = dayTotals(td), rings = [];
   if (t || d.meals.length) { const b = t ? t.target + d.sport : 0; rings.push(ring({ href: '#sante', p: b ? d.kcal / b : 0, cls: b && d.kcal > b ? 'over' : '', txt: num(d.kcal, 0), label: b ? `sur ${num(b, 0)} kcal` : 'kcal mangées', aria: `Calories : ${num(d.kcal, 0)}${b ? ' sur ' + num(b, 0) : ''}` })); }
-  if (wirdStarted()) { const p = plan(td); rings.push(ring({ href: '#wird', p: p.revDone ? 1 : 0, cls: 'ok', txt: p.revDone ? '✓' : p.rev.key, label: p.revDone ? 'wird fait' : 'wird à faire', aria: p.revDone ? 'Wird : fait' : `Wird : partie ${p.rev.key} à faire` })); }
+  if (wirdStarted()) { const p = plan(td); rings.push(ring({ href: '#wird', p: p.revDone ? 1 : 0, cls: 'ok', txt: p.revDone ? 'OK' : p.rev.key, label: p.revDone ? 'wird fait' : 'wird à faire', aria: p.revDone ? 'Wird : fait' : `Wird : partie ${p.rev.key} à faire` })); }
   if (programs().length) { const g = +(S.get('goal-salle')?.target) || 3, n = weekCount(); rings.push(ring({ href: '#salle', p: n / g, cls: 'ok', txt: `${n}/${g}`, label: 'salle semaine', aria: `Salle : ${n} séances sur ${g} cette semaine` })); }
   if (rings.length) html += `<section class="panel rings-panel" aria-label="Bilan du jour"><div class="rings" style="grid-template-columns:repeat(${rings.length},minmax(0,1fr))">${rings.join('')}</div></section>`;
 
@@ -87,6 +90,9 @@ export function renderToday() {
     ${todo.length ? `<ul class="list">${todo.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`);
   const mp = medPanel();
   if (mp) panels.push(mp);
+  const bl = budgetLine();
+  if (bl) { const e0 = v => `${Math.round(v)} €`, hot = bl.over || bl.spentToday > bl.today;
+    panels.push(`<section class="panel"><a class="line-cta" href="#budget" style="text-decoration:none;color:inherit"><span class="k-ic">${icon('wallet', 18)}</span><div><span class="panel-h"><h3>${bl.over ? 'Budget du quotidien dépassé' : `${e0(bl.today)} pour aujourd’hui`}</h3></span><span class="sub">${bl.over ? `de ${e0(-bl.left)} jusqu’à la paie` : `<span class="${hot ? 'late' : ''}">${e0(bl.spentToday)} dépensés</span> · ${e0(bl.left)} jusqu’à la paie`}${bl.streak && !bl.spentToday ? ` · ${plural(bl.streak, 'jour')} sans dépense` : ''}</span></div>${icon('chev-r', 18)}</a></section>`); }
 
   if (t || d.meals.length) {
     const b = t ? t.target + d.sport : 0, left = b - d.kcal;
@@ -165,3 +171,6 @@ register({
     await S.save({ kind: 'task', title, due: today(), priority: 'normale', done: false });
   },
 });
+
+route('aujourdhui', { title: "Aujourd'hui", tab: 'aujourdhui', eyebrow: () => fmtLong(today()), render: renderToday,
+  add: () => ({ action: 'quick-add', kind: 'task', label: 'Ajouter', preset: { due: today() } }) });

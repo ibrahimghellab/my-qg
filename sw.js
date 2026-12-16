@@ -1,10 +1,12 @@
 // Service worker : appli disponible hors connexion + réception des notifications push.
-const VERSION = 'qg-v1.28.0';
+const VERSION = 'qg-v1.29.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/zxing/share.js', './vendor/zxing/reader/index.js', './vendor/zxing/zxing_reader.wasm',
-  './js/app.js', './js/actions.js', './js/alerts.js', './js/config.js', './js/db.js', './js/examples.js', './js/kinds.js',
-  './js/push.js', './js/quickadd.js', './js/lock.js', './js/schedule.js', './js/store.js', './js/ui.js', './js/util.js',
-  './js/views/calendar.js', './js/views/calendars.js', './js/views/offers.js', './js/views/wird.js', './js/views/health.js', './js/views/gym.js', './js/views/questions.js', './js/ics.js', './js/courses-sync.js', './js/views/common.js', './js/views/daily.js', './js/views/more.js', './js/views/study.js', './js/views/tasks.js', './js/views/today.js',
+  './js/actions.js', './js/alerts.js', './js/app.js', './js/config.js', './js/courses-sync.js', './js/db.js', './js/examples.js', './js/finance.js',
+  './js/ics.js', './js/kinds.js', './js/lock.js', './js/push.js', './js/quickadd.js', './js/router.js', './js/schedule.js', './js/store.js',
+  './js/ui.js', './js/util.js', './js/views/bank.js', './js/views/budget.js', './js/views/calendar.js', './js/views/calendars.js', './js/views/common.js', './js/views/daily.js',
+  './js/views/gym.js', './js/views/health.js', './js/views/kit.js', './js/views/lists.js', './js/views/modules.js', './js/views/money.js', './js/views/offers.js', './js/views/papers.js',
+  './js/views/questions.js', './js/views/settings.js', './js/views/study.js', './js/views/subs.js', './js/views/tasks.js', './js/views/today.js', './js/views/wird.js',
   './fonts/inter-latin-400-normal.woff2', './fonts/inter-latin-500-normal.woff2', './fonts/inter-latin-600-normal.woff2',
   './fonts/bricolage-grotesque-latin-700-normal.woff2', './fonts/jetbrains-mono-latin-500-normal.woff2',
   './fonts/manrope-latin-400-normal.woff2', './fonts/manrope-latin-500-normal.woff2', './fonts/manrope-latin-600-normal.woff2', './fonts/manrope-latin-700-normal.woff2', './fonts/plus-jakarta-sans-latin-400-normal.woff2', './fonts/plus-jakarta-sans-latin-500-normal.woff2', './fonts/plus-jakarta-sans-latin-600-normal.woff2', './fonts/plus-jakarta-sans-latin-700-normal.woff2', './fonts/plus-jakarta-sans-latin-800-normal.woff2', './fonts/instrument-serif-latin-400-normal.woff2',

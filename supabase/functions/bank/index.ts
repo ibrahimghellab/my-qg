@@ -54,6 +54,8 @@ const byKind = async (kind: string) => (await sb.from('items').select('id,data')
 
 /* ---------- catégories automatiques ---------- */
 const RULES: [RegExp, string][] = [
+  [/voyage|transavia|easyjet|ryanair|air ?france|vueling|volotea|booking\.com|airbnb|hotel|h[ôo]tel/i, 'Voyages'],
+  [/auto.?[ée]cole|conduite|ornikar|stych|code de la route/i, 'Transport'],
   [/carrefour|lidl|auchan|monoprix|franprix|leclerc|intermarch|casino|aldi|picard|super ?u\b|biocoop|naturalia|g20|netto|grand frais/i, 'Courses'],
   [/sncf|ratp|navigo|uber(?! ?eats)|bolt|heetch|blablacar|total ?energies|esso|bp |shell|avia|transilien|comutitres|lime|dott|velib/i, 'Transport'],
   [/mcdo|mc donald|burger|kfc|quick|subway|deliveroo|uber ?eats|just ?eat|starbucks|boulangerie|restaurant|pizza|kebab|sushi|o'tacos|tacos|columbus/i, 'Restaurants'],
@@ -62,7 +64,7 @@ const RULES: [RegExp, string][] = [
   [/pharmacie|doctolib|m[ée]decin|dentiste|kin[ée]|optic|mutuelle|ameli|cpam/i, 'Santé'],
   [/loyer|edf|engie|eau |assurance habitation|maif|macif|matmut/i, 'Logement'],
   [/efrei|scolarit|cours |manuel|librairie/i, 'Études'],
-  [/cin[ée]ma|ugc|path[ée]|mk2|fnac spectacles|steam|playstation|xbox|nintendo|fifa/i, 'Loisirs'],
+  [/cin[ée]ma|ugc|path[ée]|mk2|fnac spectacles|steam|playstation|xbox|nintendo|fifa|urban ?soccer|le five|bowling|laser ?game/i, 'Loisirs'],
 ];
 const IN_RULES: [RegExp, string][] = [[/compl[ée]tude|salaire|paie|urssaf/i, 'Salaire'], [/caf\b|allocation/i, 'Aides'], [/crous|bourse/i, 'Bourse'], [/rembours/i, 'Remboursement']];
 /* ---------- virements entre tes propres comptes (ni dépense ni rentrée) ---------- */

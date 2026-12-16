@@ -1,4 +1,5 @@
 // Questions religieuses : une petite base de tes recherches (question, réponse, source).
+import { route, module } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, fmtShort, plural } from '../util.js';
 import { register } from '../actions.js';
@@ -48,3 +49,6 @@ document.addEventListener('input', e => {
 });
 
 register({ 'qa-theme': el => { theme = theme === el.dataset.t ? 'all' : el.dataset.t; } });
+
+route('questions', { title: 'Questions religieuses', render: renderQuestions, add: () => ({ kind: 'qa', label: 'Nouvelle question' }) });
+module('questions', { group: 'Foi', ic: 'note', title: 'Questions religieuses', order: 60, sub: () => S.all('qa').length ? plural(S.all('qa').length, 'question') : 'Question, réponse, source' });

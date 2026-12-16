@@ -1,4 +1,5 @@
 // « Mes calendriers » : import de fichiers .ics et abonnements à des calendriers en ligne.
+import { route } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, today, toast, plural, COLORS, uid } from '../util.js';
 import { parseIcs, toEvents } from '../ics.js';
@@ -165,3 +166,5 @@ register({
     toast('Import retiré');
   },
 });
+
+route('calendriers', { title: 'Mes calendriers', tab: 'calendrier', render: renderCalendars });

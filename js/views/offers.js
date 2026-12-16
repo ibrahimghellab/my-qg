@@ -1,4 +1,5 @@
 // « Complétude » : offres de cours (toutes les 2 min), élèves, heures et paie relevés dans l'espace intervenant.
+import { route, module } from '../router.js';
 import * as S from '../store.js';
 import { esc, icon, ls, toast, plural, num, DAYS_S } from '../util.js';
 import { openForm, subnav } from '../ui.js';
@@ -280,3 +281,8 @@ register({
     });
   },
 });
+
+route('offres', { title: 'Complétude', render: renderOffers, mount: mountOffersMap });
+module('offres', { group: 'Travail et études', ic: 'search', title: 'Complétude', order: 10, show: () => !!(S.get('completude-status') || activeOffers().length), badge: () => newOffers().length || '',
+  sub: () => { const nOff = activeOffers().length, nNew = newOffers().length, nStu = S.all('cplstudent').filter(x => x.active !== false).length;
+    return [nNew ? `${nNew} nouvelle${nNew > 1 ? 's' : ''}` : nOff ? plural(nOff, 'offre') : 'aucune offre', nStu ? plural(nStu, 'élève') : ''].filter(Boolean).join(' · '); } });
