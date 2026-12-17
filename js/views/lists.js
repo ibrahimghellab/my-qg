@@ -27,7 +27,7 @@ export function renderList(id) {
 
 route('listes', { title: 'Listes', render: renderLists, add: () => ({ kind: 'list', label: 'Nouvelle liste' }) });
 route('liste', { title: 'Listes', render: renderList });
-module('listes', { group: 'Organisation', ic: 'list', title: 'Listes', order: 90, sub: () => { const n = S.all('list').length; return n ? plural(n, 'liste') : 'Courses, idées, à lire…'; } });
+module('listes', { group: 'Organisation', ic: 'list', title: 'Listes', order: 90, value: () => S.all('list').length ? String(S.all('list').length) : '', sub: () => { const n = S.all('list').length; return n ? S.all('list').map(l => l.title).filter(Boolean).join(', ') : 'Courses, idées, à lire…'; } });
 
 register({
   'list-toggle': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).slice(); const i = +el.dataset.i; e[i] = { ...e[i], d: !e[i].d }; await S.save({ ...l, entries: e }); },

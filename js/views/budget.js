@@ -268,8 +268,9 @@ const VIEWS = { '': renderHome, operations: renderOps, trier: renderSort, envies
 route('budget', { title: 'Budget', render: arg => (VIEWS[arg] || renderHome)(),
   add: arg => arg === 'envies' ? { kind: 'savegoal', label: 'Nouvel objectif' } : { kind: 'expense', label: 'Nouvelle opération' } });
 module('budget', { group: 'Argent', ic: 'wallet', title: 'Budget', order: 50,
-  sub: () => { if (!hasFree()) return 'Fixe ton budget du quotidien'; const b = budget(); return b.left < 0 ? `dépassé de ${eurShort(-b.left)}` : `${eurShort(b.today)} par jour jusqu’au ${+b.next.slice(8)}`; } });
-module('abonnements', { group: 'Argent', ic: 'repeat', title: 'Prélèvements', order: 55, sub: () => { const n = S.all('subscription').filter(s => s.active !== false); return n.length ? `${plural(n.length, 'abonnement')} · prochain ${fmtShort(n.map(s => s.anchor && budget().upcoming.find(u => u.sub.id === s.id)?.date).filter(Boolean).sort()[0] || today())}` : 'Ce que tu paies chaque mois'; } });
+  value: () => { if (!hasFree()) return ''; const b = budget(); return b.left < 0 ? 'Dépassé' : eurShort(Math.max(0, b.today - (budgetLine()?.spentToday || 0))); },
+  sub: () => { if (!hasFree()) return 'Fixe ton budget du quotidien'; const b = budget(); return b.left < 0 ? `dépassé de ${eurShort(-b.left)}` : `à dépenser aujourd’hui · paie le ${+b.next.slice(8)}`; } });
+module('abonnements', { group: 'Argent', ic: 'repeat', title: 'Prélèvements', order: 55, value: () => { const u = budget().upcoming?.[0]; return u ? eurShort(u.amount ?? u.sub?.amount ?? 0) : ''; }, sub: () => { const n = S.all('subscription').filter(s => s.active !== false); return n.length ? `${plural(n.length, 'abonnement')} · prochain ${fmtShort(n.map(s => s.anchor && budget().upcoming.find(u => u.sub.id === s.id)?.date).filter(Boolean).sort()[0] || today())}` : 'Ce que tu paies chaque mois'; } });
 
 /** Résumé pour Aujourd'hui (null si le budget n'est pas réglé). */
 export function budgetLine() {

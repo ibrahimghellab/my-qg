@@ -39,3 +39,6 @@ export function minibars(items, limit = 0) {
   const max = Math.max(limit * 1.4, ...items.map(x => x.v), 1), h = v => (v / max * 100).toFixed(1);
   return `<div class="k-bars">${items.map(x => `<div class="k-bar${x.today ? ' today' : ''}${limit && x.v > limit ? ' over' : ''}"><span class="k-bv">${x.v ? Math.round(x.v) : ''}</span><span class="k-bt"><i style="height:${x.v ? Math.max(4, h(x.v)) : 2}%"></i>${limit ? `<em style="bottom:${h(limit)}%"></em>` : ''}</span><span class="k-bl">${esc(x.label)}</span></div>`).join('')}</div>`;
 }
+
+/** Tuiles 2 colonnes : [{ href, ic, color, label, value, sub, tone, dot }] (value/sub en texte). */
+export const tiles = items => `<div class="k-tiles">${items.map(t => `<a class="k-tile${t.tone ? ' t-' + t.tone : ''}" href="${t.href}">${t.dot ? '<i class="k-tdot"></i>' : ''}<span class="k-tl"${t.color ? ` style="--c:${t.color}"` : ''}>${icon(t.ic, 15)}${esc(t.label)}</span><b class="k-tv">${esc(t.value)}</b><span class="k-ts">${esc(t.sub || '')}</span></a>`).join('')}</div>`;

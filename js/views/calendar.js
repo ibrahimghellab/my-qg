@@ -3,14 +3,17 @@ import { route } from '../router.js';
 import * as S from '../store.js';
 import { isEvaluation, EVAL_COLOR, COURSE_COLOR } from '../util.js';
 import { esc, icon, today, fmtLong, fmtMonth, fmtShort, DAYS_S, WEEK_ORDER, ls, plural, mondayOf } from '../util.js';
-import { addDays, addMonths, eventOccursOn, normRule, slotsOn, toMin } from '../schedule.js';
+import { addDays, addMonths, eventOccursOn, normRule, slotsOn, toMin, diffDays, dow } from '../schedule.js';
 import { taskRow, ruleLabel, exChip } from './common.js';
 import { EV_TYPES } from '../kinds.js';
 import { register } from '../actions.js';
 import { courseOfEvent } from '../courses-sync.js';
+import * as D from '../study-data.js';
+import { dateBlock } from './evals.js';
+import { editItem } from '../kinds.js';
 
-const st = Object.assign({ mode: 'mois' }, ls.get('qg-cal', {}));
-let sel = today(), month = today().slice(0, 7);
+const st = Object.assign({ mode: 'semaine' }, ls.get('qg-cal', {}));
+let sel = today(), month = today().slice(0, 7), week = mondayOf(today());
 export const calSelected = () => sel;
 
 const evColor = e => isEvaluation(e) ? EVAL_COLOR : courseOfEvent(e)?.color || e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
@@ -78,18 +81,82 @@ function renderAgenda() {
   return html || `<div class="welcome"><h3>Rien dans les 60 prochains jours</h3><p>Ajoute un rendez-vous avec le bouton +.</p></div>`;
 }
 
+/* ---------- semaine : grille horaire et trous libres ---------- */
+const H0 = 8, H1 = 22, PX = 30, MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+/** Trous d'au moins 2 h entre 9 h et 21 h (à partir de maintenant pour aujourd'hui). */
+export function gapsOn(d) {
+  const busy = D.busyOn(d);
+  S.all('exam').filter(e => e.date === d && e.time).forEach(e => busy.push([toMin(e.time), toMin(e.time) + 120]));
+  busy.sort((a, b) => a[0] - b[0]);
+  let cur = 9 * 60; const out = [];
+  if (d === today()) { const n = new Date(); cur = Math.max(cur, Math.ceil((n.getHours() * 60 + n.getMinutes()) / 30) * 30); }
+  for (const [a, b] of [...busy, [21 * 60, 24 * 60]]) { const st = Math.ceil(cur / 30) * 30, end = Math.min(a, 21 * 60); if (end - st >= 120) out.push([st, end]); cur = Math.max(cur, b); }
+  return out;
+}
+const hShort = m => `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`;
+const hLabel = m => m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m / 60} h`;
+/** Ce qu'on pourrait placer dans un trou : l'évaluation la plus proche après ce jour, pas encore prête. */
+function ideaFor(d) {
+  const x = D.upcoming().find(x => x.date > d && diffDays(d, x.date) <= 14 && (D.prepOf(x) ?? 0) < 1);
+  if (x) return { x, txt: `idéal pour : ${x.title} (${diffDays(d, x.date) === 1 ? 'le lendemain' : fmtShort(x.date)})` };
+  const t = S.all('task').filter(t => !t.done && t.due && t.due > d && !t.time).sort((a, b) => a.due.localeCompare(b.due))[0];
+  return t ? { t, txt: `idéal pour : ${t.title} (${fmtShort(t.due)})` } : { txt: 'rien de prévu' };
+}
+function renderWeek() {
+  const td = today(), days = Array.from({ length: 7 }, (_, i) => addDays(week, i)), end = days[6];
+  const lab = week.slice(5, 7) === end.slice(5, 7) ? `${+week.slice(8)} – ${+end.slice(8)} ${MO[+end.slice(5, 7) - 1]}` : `${+week.slice(8)} ${MO[+week.slice(5, 7) - 1]} – ${+end.slice(8)} ${MO[+end.slice(5, 7) - 1]}`;
+  const y = m => (Math.max(H0 * 60, Math.min(H1 * 60, m)) - H0 * 60) / 60 * PX;
+  let blocks = '';
+  days.forEach((d, i) => {
+    const pos = (a, b) => `left:calc(${i} * (100% / 7) + 2px);top:${y(a)}px;height:${Math.max(14, y(b) - y(a) - 2)}px`;
+    dayEntries(d).filter(x => x.t >= 0 && x.t < 2000).forEach(x => {
+      const it = x.it; let a = x.t, b, label = it.title, cls = '';
+      if (x.kind === 'slot') b = toMin(x.s.end) ?? a + 60;
+      else if (x.kind === 'event') b = toMin(it.end) ?? a + 60;
+      else if (x.kind === 'exam') b = a + 120;
+      else if (x.kind === 'task') { if (it.done) return; b = a + (it.long ? 90 : 60); cls = ' dash'; label = it.title.replace(/^Réviser : /, ''); }
+      else return;
+      const href = x.kind === 'slot' ? `#cours/${it.id}` : x.kind === 'exam' ? `#eval/${it.id}` : '';
+      const tag = href ? 'a' : 'button';
+      blocks += `<${tag} class="wk-b${cls}" style="${pos(a, b)};--c:${esc(x.color)}" ${href ? `href="${href}"` : `data-action="edit" data-id="${esc(it.id)}" data-date="${d}"`}>${esc(label)}</${tag}>`;
+    });
+    if (d >= td) gapsOn(d).forEach(([a, b]) => { blocks += `<button class="wk-b free" style="${pos(a, b)}" data-action="place-gap" data-date="${d}" data-time="${D.hhmm(a)}">libre<br>${hShort(b - a)}</button>`; });
+  });
+  const hours = Array.from({ length: (H1 - H0) / 2 + 1 }, (_, k) => H0 + 2 * k).map(h => `<div class="wk-h" style="top:${(h - H0) * PX}px"><span>${h}h</span></div>`).join('');
+  const nm = new Date().getHours() * 60 + new Date().getMinutes(), ti = days.indexOf(td);
+  const now = ti >= 0 && nm >= H0 * 60 && nm <= H1 * 60 ? `<div class="wk-now" style="left:calc(${ti} * (100% / 7));top:${y(nm)}px"></div>` : '';
+  const head = days.map((d, i) => `<button class="wk-d${d === td ? ' today' : ''}" data-action="cal-sel" data-date="${d}" data-then="mois">${DAYS_S[WEEK_ORDER[i]].slice(0, 1)}<b>${+d.slice(8)}</b></button>`).join('');
+  const gaps = days.filter(d => d >= td).flatMap(d => gapsOn(d).map(([a, b]) => ({ d, a, b })));
+  const total = gaps.reduce((s, g) => s + g.b - g.a, 0);
+  const rows = gaps.slice(0, 8).map(g => `<li class="row k-row">${dateBlock(g.d, 'var(--accent)')}<span class="row-main"><span class="row-title">${esc(DAYS_S[dow(g.d)])} ${D.hhmm(g.a)} – ${D.hhmm(g.b)}</span><span class="row-meta">${esc(ideaFor(g.d).txt)}</span></span><button class="chip-btn" data-action="place-gap" data-date="${g.d}" data-time="${D.hhmm(g.a)}">Placer</button></li>`).join('');
+  return `<div data-swipe="cal-week"><div class="calhead"><button class="iconbtn sm" data-action="cal-week" data-d="-1" aria-label="Semaine précédente">${icon('chev-l', 18)}</button>
+      <h2>${esc(lab)}</h2><button class="iconbtn sm" data-action="cal-week" data-d="1" aria-label="Semaine suivante">${icon('chev-r', 18)}</button>
+      ${week !== mondayOf(td) ? `<button class="link" data-action="cal-week" data-d="0">Cette semaine</button>` : ''}</div>
+    <section class="wk"><div class="wk-head">${head}</div><div class="wk-grid" style="height:${(H1 - H0) * PX}px">${hours}${blocks}${now}</div></section></div>
+    <div class="wk-legend"><span><i class="lg-solid"></i>Cours et rendez-vous</span><span><i class="lg-dash"></i>Révision ou tâche</span><span><i class="lg-free"></i>Trou libre</span></div>
+    ${gaps.length ? `<section class="panel"><div class="panel-h"><h3>Trous libres ${week === mondayOf(td) ? 'cette semaine' : 'de la semaine'}</h3><span class="n">${hLabel(total)}</span></div><ul class="list k-list">${rows}</ul></section>` : ''}`;
+}
+
 export function renderCalendar() {
   const empty = !S.all('event').length;
   return `<div class="toolbar"><div class="seg" role="group" aria-label="Affichage">
+      <button data-action="cal-mode" data-m="semaine" aria-pressed="${st.mode === 'semaine'}">Semaine</button>
       <button data-action="cal-mode" data-m="mois" aria-pressed="${st.mode === 'mois'}">Mois</button>
       <button data-action="cal-mode" data-m="agenda" aria-pressed="${st.mode === 'agenda'}">Agenda</button></div>
       <a class="btn ghost sm" href="#calendriers">${icon('calendar', 16)}Mes calendriers${S.all('calsub').length + S.all('calimport').length ? ` (${S.all('calsub').length + S.all('calimport').length})` : ''}</a></div>
     ${empty ? `<div class="banner">${icon('calendar', 20)}<div><b>Ajoute tes rendez-vous ici.</b><span>Médecin, sorties, cours ponctuels… avec une notification avant, et une répétition si besoin. Tu peux aussi ajouter tes calendriers existants (Google, iPhone, Outlook, emploi du temps) dans « Mes calendriers ».</span></div></div>` : ''}
-    ${st.mode === 'agenda' ? renderAgenda() : `<div data-swipe="cal-month">${renderMonth()}</div>`}`;
+    ${st.mode === 'agenda' ? renderAgenda() : st.mode === 'semaine' ? renderWeek() : `<div data-swipe="cal-month">${renderMonth()}</div>`}`;
 }
 
 register({
-  'cal-sel': el => { sel = el.dataset.date; if (sel.slice(0, 7) !== month) month = sel.slice(0, 7); },
+  'cal-sel': el => { sel = el.dataset.date; if (sel.slice(0, 7) !== month) month = sel.slice(0, 7); if (el.dataset.then) { st.mode = el.dataset.then; ls.set('qg-cal', st); } },
+  'cal-week': el => { const d = +el.dataset.d; week = d ? addDays(week, 7 * d) : mondayOf(today()); },
+  'place-gap': el => {
+    const d = el.dataset.date, time = el.dataset.time, i = ideaFor(d);
+    if (i.x) return editItem('task', { title: `Réviser : ${i.x.title}`, due: d, time, examKey: i.x.key, courseId: i.x.courseId || undefined, category: 'Études' });
+    if (i.t) return editItem('task', { ...i.t, due: d, time });
+    return editItem('task', { due: d, time });
+  },
   'cal-month': el => { month = addMonths(month + '-01', +el.dataset.d).slice(0, 7); sel = month === today().slice(0, 7) ? today() : month + '-01'; },
   'cal-today': () => { sel = today(); month = sel.slice(0, 7); },
   'cal-mode': el => { st.mode = el.dataset.m; ls.set('qg-cal', st); },

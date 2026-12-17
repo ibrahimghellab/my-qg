@@ -85,7 +85,7 @@ function renderAll() {
   const td = today(), tom = addDays(td, 1), wk = addDays(td, 7);
   const cats = [...new Set(S.all('task').map(t => t.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
   if (ui.cat !== 'all' && !cats.includes(ui.cat)) ui.cat = 'all';
-  let html = `<form class="quick" data-quick="today"><input id="quickTodo" placeholder="Ajouter une tâche pour aujourd'hui…" enterkeyhint="done" autocomplete="off" aria-label="Nouvelle tâche pour aujourd'hui"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
+  let html = `<form class="quick" data-quick="task"><span class="qwrap"><input id="quickTodo" placeholder="« TP crypto vendredi 18h »" enterkeyhint="done" autocomplete="off" aria-label="Nouvelle tâche, avec date et heure si besoin"><span class="qp" hidden></span></span><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
     ${cats.length ? `<div class="toolbar"><select id="catFilter" data-change="task-cat" aria-label="Catégorie"><option value="all">Toutes les catégories</option>${cats.map(c => `<option${c === ui.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>` : ''}`;
 
   const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal', 'wird'].some(k => S.all(k).length);
@@ -98,6 +98,7 @@ function renderAll() {
   const todayList = todayEntries({ respectCat: true });
   const [doneN, totN] = todayProgress(todayList);
   const group = (title, rows, cls = '', extra = '') => rows.length ? `<section class="panel"><div class="panel-h"><h3 class="${cls}">${title}</h3><span class="n">${extra || rows.length}</span></div><ul class="list">${rows.join('')}</ul></section>` : '';
+  // Demain et le reste de la semaine ensemble : moins de sections, toujours triées par jour.
   const byDay = (from, to) => rangeEntries(from, to).map(x => x.html);
   const later = rangeEntries(addDays(wk, 1), '9999-12-31');
   const nodate = S.all('task').filter(t => !t.done && !t.due && catOk(t)).sort(sortTasks).map(taskRow);
@@ -107,10 +108,11 @@ function renderAll() {
     <span class="meter"><i class="good" style="width:${totN ? doneN / totN * 100 : 0}%"></i></span>
     ${todayList.length ? `<ul class="list">${todayList.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`;
   html += goalsPanel();
-  html += group('Demain', byDay(tom, tom));
-  html += group('Cette semaine', byDay(addDays(tom, 1), wk));
+  html += group('Cette semaine', byDay(tom, wk));
   html += group('Plus tard', later.slice(0, 40).map(x => x.html), '', later.length);
-  html += group('Sans date', nodate);
+  html += group('Un jour', nodate, '', nodate.length);
+  const wkDone = S.all('task').filter(t => t.done && (t.doneAt || '') >= addDays(td, -6)).length;
+  html += `<p class="hint sw-hint">Glisse une tâche vers la gauche pour la reporter à demain ou la cocher.</p><section class="panel"><ul class="list"><li class="row"><span class="mi-ic sm">${icon('check', 16)}</span><a class="row-main" href="#taches/fait"><span class="row-title">Faites</span><span class="row-meta">${plural(wkDone, 'tâche')} ces 7 derniers jours</span></a>${icon('chev-r', 16)}</li></ul></section>`;
   return html;
 }
 

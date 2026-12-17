@@ -228,6 +228,7 @@ route('etudes', { title: 'Études', render: renderStudy, mount: arg => { if (arg
   add: arg => STUDY_ADD[arg] ? { kind: STUDY_ADD[arg][0], label: STUDY_ADD[arg][1] } : null });
 route('cours', { title: id => S.get(id)?.title || 'Cours', render: renderCourse, add: id => ({ kind: 'task', label: 'Nouveau devoir', preset: { courseId: id, category: 'Études' } }) });
 route('reviser', { title: 'Révision', render: arg => renderReview(arg || 'all') });
-module('etudes', { group: 'Travail et études', ic: 'cap', title: 'Études', order: 35, sub: () => {
+module('etudes', { group: 'Travail et études', ic: 'cap', title: 'Études', order: 35, value: () => { const x = D.upcoming()[0]; return x ? (diffDays(today(), x.date) ? 'J-' + diffDays(today(), x.date) : 'Auj.') : ''; },
+  alert: () => { const x = D.upcoming()[0]; return !!x && diffDays(today(), x.date) <= 3; }, sub: () => {
   const td = today(), x = D.upcoming()[0];
-  return x ? `${(D.TYPE_LABEL[x.type] || 'éval.').toLowerCase()} ${diffDays(td, x.date) === 0 ? "aujourd'hui" : 'J-' + diffDays(td, x.date)}` : S.all('course').length ? plural(S.all('course').length, 'matière') : 'Cours, notes, fiches'; } });
+  return x ? `${(D.TYPE_LABEL[x.type] || 'Éval.')} : ${x.title}` : S.all('course').length ? plural(S.all('course').length, 'matière') : 'Cours, notes, fiches'; } });

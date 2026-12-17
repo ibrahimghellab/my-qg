@@ -126,9 +126,9 @@ export function renderGym(arg) {
 function renderHome() {
   const live = liveSession(), wk = weekCount(), goal = weekGoal();
   let h = live ? `<a class="banner offer-banner" href="#salle/seance">${icon('flame', 20)}<div><b>Séance en cours : ${esc(live.title)}</b><span>Reprendre</span></div>${icon('chev-r', 18)}</a>` : '';
-  h += `<section class="panel"><div class="panel-h"><h3>Cette semaine</h3><span class="n">${wk} / ${goal}</span></div>
-    <span class="meter"><i class="${wk >= goal ? 'good' : 'mid'}" style="width:${Math.min(100, wk / goal * 100)}%"></i></span>
-    <p class="muted">${wk >= goal ? 'Objectif atteint, bravo.' : `Encore ${plural(goal - wk, 'séance')} pour tenir ton objectif (le grappling est compté à part).`}</p></section>`;
+  const dots = Array.from({ length: Math.max(goal, wk) }, (_, i) => `<span class="gw-dot${i < wk ? ' on' : ''}">${i < wk ? icon('check', 15) : ''}</span>`).join('');
+  h += `<section class="panel"><div class="gw"><div class="gw-dots">${dots}</div><div class="gw-txt"><b>${wk >= goal ? 'Objectif tenu cette semaine' : `Objectif ${plural(goal, 'séance')}`}</b><span class="muted">${wk >= goal ? 'Bravo, tout ce qui vient en plus est du bonus.' : `encore ${goal - wk} d’ici dimanche (grappling compté à part)`}</span></div></div></section>`;
+  h += lastPanel() + progressPanel();
   const sg = !live && suggestion();
   if (sg) h += `<section class="panel gym-suggest"><div class="panel-h"><h3>Séance suggérée : ${esc(sg.p.title)}</h3></div>
     <p class="muted">${sg.last ? `Dernière fois ${esc(ago(sg.last.date))} : c'est celle que tu n'as pas faite depuis le plus longtemps.` : 'Tu ne l’as encore jamais faite.'}</p>
@@ -146,6 +146,42 @@ function renderHome() {
   h += `<div class="acts"><button class="btn ghost" data-action="gym-prog-add">Nouvelle séance habituelle (vide)</button></div>`;
   return h;
 }
+/* ---------- accueil : dernière séance et progression ---------- */
+const volOf = s => (s.ex || []).reduce((a, e) => a + (e.sets || []).filter(t => t.ok).reduce((b, t) => { const w = n2(t.w), r = +t.r || 0; return b + (w > 0 ? w * r * (e.perSide ? 2 : 1) : 0); }, 0), 0);
+const kgFmt = v => `${Math.round(v).toLocaleString('fr-FR')} kg`;
+function lastPanel() {
+  const all = sessions(), s = all[0]; if (!s) return '';
+  const prev = all.find(x => x !== s && x.progId && x.progId === s.progId), v = volOf(s), pv = prev ? volOf(prev) : 0;
+  const sets = doneSets(s), exN = (s.ex || []).filter(e => (e.sets || []).some(t => t.ok)).length;
+  const recs = (s.ex || []).map(e => {
+    const runs = runsOf(e.exId), mine = runs.find(r => r.s === s); if (!mine || mine.w == null) return null;
+    const before = runs.filter(r => (r.s.endedAt || 0) < (s.endedAt || 0) && r.w != null); if (!before.length) return null;
+    const best = Math.max(...before.map(r => r.w)); return mine.w > best ? { e, w: mine.w, d: mine.w - best, reps: Math.max(...mine.ok.map(t => +t.r || 0)) } : null;
+  }).filter(Boolean);
+  const tile = (ic, l, val, sub) => `<div class="k-tile"><span class="k-tl">${icon(ic, 15)}${l}</span><b class="k-tv">${val}</b><span class="k-ts">${sub}</span></div>`;
+  return `<section class="panel"><div class="panel-h"><h3>Dernière séance</h3><span class="n">${esc(fmtD(s.date))}${durMin(s) ? ' · ' + esc(hm(durMin(s))) : ''}</span></div>
+    <div class="gl-t">${esc(s.title || 'Séance')}</div>
+    <div class="k-tiles">${tile('dumbbell', 'Volume', v ? kgFmt(v) : '—', pv && v ? `${v >= pv ? '+' : '−'}${Math.abs(Math.round((v - pv) / pv * 100))} % vs la précédente` : 'charge × répétitions')}${tile('list', 'Séries', sets, plural(exN, 'exercice'))}</div>
+    ${recs.length ? `<ul class="list k-list">${recs.map(r => `<li class="row k-row"><span class="gl-star">${icon('star', 16)}</span><span class="row-main"><span class="row-title">${esc(r.e.name)} · ${esc(load(r.e, r.w))}${r.reps ? ' × ' + r.reps : ''}</span><span class="row-meta">record · +${esc(fmtKg(r.d))} kg</span></span></li>`).join('')}</ul>` : ''}</section>`;
+}
+let progEx = null;
+function progressPanel() {
+  const cnt = new Map();
+  sessions().slice(0, 30).forEach(s => (s.ex || []).forEach(e => { if ((e.sets || []).some(t => t.ok && n2(t.w) != null)) cnt.set(e.exId, (cnt.get(e.exId) || 0) + 1); }));
+  const opts = [...cnt].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([id]) => ({ id, name: library().find(d => d.exId === id)?.name || runsOf(id)[0]?.e.name || id }));
+  if (!opts.length) return '';
+  if (!opts.some(o => o.id === progEx)) progEx = opts[0].id;
+  const ex = library().find(d => d.exId === progEx) || runsOf(progEx)[0]?.e || {};
+  const pts = runsOf(progEx).filter(r => r.w != null).slice(0, 10).reverse();
+  const W = 340, H = 110, ws = pts.map(r => r.w), lo = Math.min(...ws), hi = Math.max(...ws), k = hi > lo ? (H - 34) / (hi - lo) : 0;
+  const xy = pts.map((r, i) => [14 + i * (W - 28) / Math.max(1, pts.length - 1), hi > lo ? H - 12 - (r.w - lo) * k : H / 2]);
+  const lab = (i) => i === 0 || i === pts.length - 1 || pts[i].w !== pts[i - 1].w;
+  const svg = `<svg class="gp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Charge sur les ${pts.length} dernières fois"><polyline points="${xy.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>${xy.map(([x, y], i) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5"/>${lab(i) ? `<text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle">${esc(fmtKg(Math.abs(pts[i].w)))}</text>` : ''}`).join('')}</svg>`;
+  const d = pts.length > 1 ? pts[pts.length - 1].w - pts[0].w : 0, weeks = pts.length > 1 ? Math.max(1, Math.round(diffDays(pts[0].s.date, pts[pts.length - 1].s.date) / 7)) : 0;
+  return `<section class="panel"><div class="panel-h"><h3>Progression</h3><select class="gp-sel" data-change="gym-prog-ex" aria-label="Exercice">${opts.map(o => `<option value="${esc(o.id)}"${o.id === progEx ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div>
+    ${svg}<p class="hint">${d ? (ex.assist ? `Assistance ${d > 0 ? 'réduite' : 'augmentée'} de ${esc(fmtKg(Math.abs(d)))} kg` : `${d > 0 ? '+' : '−'}${esc(fmtKg(Math.abs(d)))} kg`) + ` en ${plural(weeks, 'semaine')}` : 'Charge stable'} · charge la plus lourde de chaque séance.</p></section>`;
+}
+
 /* ---------- chrono ---------- */
 const elapsed = s => Math.max(0, (s.pausedAt || s.endedAt || Date.now()) - s.startedAt - (s.pausedMs || 0));
 const hms = ms => { const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return `${h ? h + ':' : ''}${String(m).padStart(h ? 2 : 1, '0')}:${String(x).padStart(2, '0')}`; };
@@ -540,6 +576,7 @@ function tplPrompt(s) {
 }
 
 register({
+  'gym-prog-ex': el => { progEx = el.value; },
   'gym-compose': () => { if (!liveSession()) composeSheet(); },
   'gym-exo': el => exoSheet(el.dataset.id),
   'gym-exo-edit': el => { const d = defOf(el.dataset.id); if (d) { closeSheet(); exoForm(d); } },
@@ -678,4 +715,4 @@ register({
 });
 
 route('salle', { title: 'Salle', render: renderGym });
-module('salle', { group: 'Corps', ic: 'flame', title: 'Salle', order: 30, sub: () => liveSession() ? 'Séance en cours' : programs().length ? `${weekCount()} / ${+(S.get('goal-salle')?.target) || 3} cette semaine` : 'Programmes, séries, charges' });
+module('salle', { group: 'Corps', ic: 'dumbbell', title: 'Salle', order: 30, value: () => programs().length ? `${weekCount()} / ${+(S.get('goal-salle')?.target) || 3}` : '', sub: () => liveSession() ? 'Séance en cours' : programs().length ? (suggestion() ? `cette semaine · suggérée : ${suggestion().p.title}` : 'cette semaine') : 'Programmes, séries, charges' });

@@ -166,6 +166,26 @@ export function wirdRows(td = today()) {
 }
 
 /* ---------- écran #wird ---------- */
+/** Régularité sur 6 semaines : révision entière, partielle ou manquée, du lundi au dimanche. */
+function regularity(w) {
+  const td = today(), hab = (wirdHabit() || {}).log || {}, log = w.log || {};
+  const start = addDays(td, -((new Date(td + 'T12:00').getDay() + 6) % 7) - 35);
+  let full = 0, part = 0, miss = 0;
+  const first = [...Object.keys(log).filter(d => log[d] && (log[d].rev || log[d].part)), ...Object.keys(hab)].sort()[0] || td;
+  const cells = Array.from({ length: 42 }, (_, i) => {
+    const d = addDays(start, i), l = log[d] || {};
+    if (d > td) return '<span class="wr-c fut"></span>';
+    if (d < first) return '<span class="wr-c pre"></span>';
+    const st = l.rev || hab[d] ? 'full' : l.part ? 'part' : d === td ? 'now' : 'miss';
+    if (st === 'full') full++; else if (st === 'part') part++; else if (st === 'miss') miss++;
+    return `<span class="wr-c ${st}" title="${d}"></span>`;
+  }).join('');
+  if (!full && !part) return '';
+  return `<section class="panel"><div class="panel-h"><h3>Régularité</h3><span class="n">6 semaines</span></div>
+    <div class="wr-g">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span class="wr-h">${x}</span>`).join('')}${cells}</div>
+    <div class="wr-lg"><span><i class="wr-c full"></i>${full} entières</span><span><i class="wr-c part"></i>${part} partielles</span><span><i class="wr-c miss"></i>${miss} manquées</span></div></section>`;
+}
+
 export function renderWird() {
   if (!wirdStarted()) return subnav(TODO_TABS, 'wird') + `
     <div class="welcome"><h3>Programme de révision du wird</h3>
@@ -202,6 +222,7 @@ export function renderWird() {
       ${(() => { const k = wirdStreak(w); return k.catchUp && p.groups.length > 1 ? `<p class="banner warn-soft">Tu as raté ${k.catchUp > 2 ? `${k.catchUp - 1} jours` : 'hier'} : révise <b>${k.catchUp} parties en tout</b> aujourd'hui (avec « Avancer ») pour rattraper et garder ta série à ${k.catchStreak} jours.</p>` : ''; })()}
       ${!p.revDone && p.groups.length > 1 ? `<p class="hint">Pas pu la faire hier ou tu préfères une autre partie ? « Changer de partie » passe à la suivante.</p>` : ''}</section>
     ${newBlock}
+    ${regularity(w)}
     <section class="panel"><div class="panel-h"><h3>Ta rotation</h3><span class="n">une partie par jour</span></div>
       <ul class="list">${p.groups.map((x, i) => { const isToday = i === p.todayIdx, isNext = (p.todayIdx + 1) % p.groups.length === i; return `<li class="row${isToday ? '' : ' off'}"><span class="jbadge">${x.key}</span><span class="row-main"><span class="row-title">${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta">${fmtPages(x.pages)}${x.key !== 'A' && x === p.groups[p.groups.length - 1] ? ` · grossit d’une demi-page par jour jusqu’à ${MAX_PAGES}` : ''}${isToday ? " · aujourd'hui" : isNext ? ' · demain' : ''}</span></span></li>`; }).join('')}</ul>
       <p class="hint">Chaque portion apprise entre tout de suite dans ta révision. Quand la dernière partie atteint ${MAX_PAGES} pages (environ un juz'), une nouvelle partie démarre et ta rotation gagne un jour : jamais plus d'un juz' de révision par jour.</p></section>
@@ -298,4 +319,4 @@ const actionsRef = register({
 export { diffDays };
 
 route('wird', { title: 'Wird', tab: 'taches', render: renderWird });
-module('wird', { group: 'Foi', ic: 'book', title: 'Wird', order: 40, show: () => wirdStarted(), sub: () => { const p = plan(today()); return p.revDone ? 'révision faite' : `partie ${p.rev.key} à réciter`; } });
+module('wird', { group: 'Foi', ic: 'moon', title: 'Wird', order: 40, value: () => plan(today()).revDone ? 'Fait' : `Partie ${plan(today()).rev.key}`, show: () => wirdStarted(), sub: () => { const s = wirdStreak(); return s.n ? `${plural(s.n, 'jour')} d’affilée` : 'commence ta série'; } });

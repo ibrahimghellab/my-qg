@@ -55,17 +55,22 @@ function renderJournal() {
 
   if (!t) html += `<div class="banner">${icon('flame', 20)}<div><b>Règle ton objectif pour savoir combien manger.</b><span>Taille, âge, poids : 30 secondes.</span></div><a class="btn sm" href="#sante/profil">Régler</a></div>`;
 
-  html += `<section class="panel kcal-hero"><div class="kh-main">
-      <span class="eyebrow">${t ? (left >= 0 ? 'Reste' : 'Dépassé de') : 'Mangé'}</span>
-      <b class="mono">${num(t ? Math.abs(left) : d.kcal, 0)}<small> kcal</small></b></div>
-      ${t ? `<span class="meter big"><i class="${left < 0 ? 'low' : pct > 90 ? 'mid' : 'good'}" style="width:${pct}%"></i></span>` : ''}
-      <div class="stat-row">
-        <div class="stat"><b class="mono">${num(d.kcal, 0)}</b><span>mangées</span></div>
-        <div class="stat"><b class="mono">${num(d.sport, 0)}</b><span>${d.appleExtra ? 'brûlées (sport + pas)' : 'brûlées au sport'}</span></div>
-        ${t ? `<div class="stat"><b class="mono">${num(t.target + d.sport, 0)}</b><span>${d.sport ? `objectif du jour (${num(t.target, 0)} + sport)` : 'objectif du jour'}</span></div>` : ''}
+  // Anneau : ce qui reste, avec le calcul détaillé (objectif + sport − mangé) et les macros en barres.
+  const R = 46, C = 2 * Math.PI * R, arc = budget ? Math.min(1, d.kcal / budget) : 0;
+  const fatG = budget ? Math.round(budget * 0.3 / 9) : 0, carbG = budget ? Math.max(0, Math.round((budget - (t?.protein || 0) * 4 - fatG * 9) / 4)) : 0;
+  const macro = (name, v, goal, c) => `<div class="hm"><div class="hm-h"><span>${name}</span><span class="mono"><b>${num(v, 0)}</b>${goal ? ` / ${goal}` : ''} g</span></div>${goal ? `<span class="k-gauge"><i style="width:${Math.min(100, v / goal * 100).toFixed(1)}%;--c:${c}"></i></span>` : ''}</div>`;
+  html += `<section class="panel kcal-hero2">
+      <div class="kh2">
+        <svg class="kh-ring" width="150" height="150" viewBox="0 0 120 120" role="img" aria-label="${t ? `${num(Math.abs(left), 0)} kcal ${left >= 0 ? 'restantes' : 'de trop'}` : `${num(d.kcal, 0)} kcal mangées`}"><circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--surface-2)" stroke-width="10"/>${arc ? `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${left < 0 ? 'var(--crit)' : 'var(--accent)'}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(C * arc).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/>` : ''}
+          <text x="60" y="60" text-anchor="middle" class="kh-v">${num(t ? Math.abs(left) : d.kcal, 0)}</text><text x="60" y="76" text-anchor="middle" class="kh-l">${t ? (left >= 0 ? 'kcal restantes' : 'kcal de trop') : 'kcal mangées'}</text></svg>
+        ${t ? `<div class="kh-calc">
+          <div><span>Objectif</span><b class="mono">${num(t.target, 0)}</b></div>
+          <div><span>${icon('flame', 14)}${d.appleExtra ? 'Sport + pas' : 'Sport'}</span><b class="mono good">+ ${num(d.sport, 0)}</b></div>
+          <div><span>Mangé</span><b class="mono">− ${num(d.kcal, 0)}</b></div>
+          <hr><div class="kh-tot"><span>${left >= 0 ? 'Reste' : 'Dépassé'}</span><b class="mono${left < 0 ? ' late' : ''}">${num(Math.abs(left), 0)}</b></div></div>` : ''}
       </div>
       ${d.apple ? `<p class="macros">${d.apple.steps != null ? `<span><b>${num(d.apple.steps, 0)}</b> pas</span>` : ''}${d.apple.activeKcal != null ? `<span><b>${num(d.apple.activeKcal, 0)}</b> kcal actives</span>` : ''}${d.apple.sleepHours != null ? `<span><b>${num(d.apple.sleepHours)}</b> h de sommeil</span>` : ''}<span class="muted">Apple Santé</span></p>` : ''}
-      <p class="macros"><span><b>${num(d.protein, 0)}</b>${t ? ` / ${t.protein}` : ''} g protéines</span><span><b>${num(d.carbs, 0)}</b> g glucides</span><span><b>${num(d.fat, 0)}</b> g lipides</span></p>
+      ${macro('Protéines', d.protein, t?.protein, '#3D8B5F')}${macro('Glucides', d.carbs, carbG, '#C79A3B')}${macro('Lipides', d.fat, fatG, '#C7643B')}
     </section>
     <div class="h-acts">
       <label class="btn">${icon('camera', 18)}Photo du repas<input type="file" accept="image/*" data-change="h-photo" hidden></label>
@@ -84,7 +89,20 @@ function renderJournal() {
 
   if (d.wos.length || d.planned.length) html += `<section class="panel"><div class="panel-h"><h3>Sport</h3><span class="n">${num(d.sport, 0)} kcal</span></div><ul class="list">${d.planned.map(p => `<li class="row"><a class="row-main" href="#calendrier"><span class="row-title">${esc(p.title)}</span><span class="row-meta">${p.minutes} min · <span class="tag">agenda</span> · compté automatiquement</span></a><span class="amount mono good">−${num(p.kcal, 0)}<small> kcal</small></span></li>`).join('')}${d.wos.map(w => `<li class="row"><button class="row-main" data-action="h-sport" data-id="${esc(w.id)}"><span class="row-title">${esc((SPORTS[w.sport] || SPORTS.autre)[0])}${w.note ? ' · ' + esc(w.note) : ''}</span><span class="row-meta">${w.minutes} min · ${esc((INTENS[w.intensity] || INTENS.normal)[0].toLowerCase())}</span></button><span class="amount mono good">−${num(w.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul></section>`;
 
+  html += weekPanel(t);
   return html;
+}
+
+/** La semaine en barres (objectif sport compris en pointillé) et le poids en une ligne. */
+function weekPanel(t) {
+  const td = today(), days = Array.from({ length: 7 }, (_, i) => addDays(td, i - 6));
+  const vals = days.map(x => { const k = dayTotals(x); return { x, v: k.kcal, goal: t ? t.target + k.sport : 0 }; });
+  const known = vals.filter(v => v.v > 0 && v.x !== td), avg = known.length ? Math.round(known.reduce((a, v) => a + v.v, 0) / known.length) : 0;
+  const goal = t ? Math.round(vals.reduce((a, v) => a + v.goal, 0) / 7) : 0, max = Math.max(goal * 1.25, ...vals.map(v => v.v), 1);
+  const bars = vals.map(v => `<div class="hw-b${v.x === td ? ' today' : ''}${t && v.v > v.goal + 150 ? ' over' : ''}"><span class="hw-t"><i style="height:${v.v ? Math.max(3, v.v / max * 100) : 1}%"></i>${t ? `<em style="bottom:${(v.goal / max * 100).toFixed(1)}%"></em>` : ''}</span><span class="hw-l">${'DLMMJVS'[new Date(v.x + 'T12:00').getDay()]}</span></div>`).join('');
+  const ws = weights(), last = ws[ws.length - 1], kgNow = currentKg(), kg30 = trendAt(addDays(td, -30));
+  const wl = last ? `<a class="hw-w" href="#sante/poids"><span><b class="mono">${num(kgNow)}</b> kg</span><span class="muted">${kg30 ? `${kgNow - kg30 <= 0 ? '−' : '+'}${num(Math.abs(kgNow - kg30))} kg en 30 jours` : `pesé le ${esc(fmtDM(last.date))}`}</span>${icon('chev-r', 16)}</a>` : '';
+  return `<section class="panel"><div class="panel-h"><h3>Cette semaine</h3>${avg ? `<span class="n">moy. ${num(avg, 0)}</span>` : ''}</div><div class="hw">${bars}</div>${t ? '<p class="hint">Le pointillé, c’est ton objectif du jour, sport compris.</p>' : ''}${wl}</section>`;
 }
 
 /** Bilan du jour : verdict + conseils concrets (même logique que la notification du soir). */
@@ -620,4 +638,4 @@ export function healthPanel() {
 }
 
 route('sante', { title: 'Santé', render: renderHealth });
-module('sante', { group: 'Corps', ic: 'leaf', title: 'Santé', order: 20, sub: () => { const t = targets(), d = dayTotals(today()); const left = t ? Math.round(t.target + d.sport - d.kcal) : 0; return t ? (left >= 0 ? `reste ${left} kcal` : `${-left} kcal de trop`) : d.meals.length ? `${Math.round(d.kcal)} kcal aujourd'hui` : 'Repas, médicaments, poids'; } });
+module('sante', { group: 'Corps', ic: 'flame', title: 'Santé', order: 20, value: () => { const t = targets(), d = dayTotals(today()); return t ? num(Math.abs(Math.round(t.target + d.sport - d.kcal)), 0) : d.meals.length ? num(d.kcal, 0) : ''; }, sub: () => { const t = targets(), d = dayTotals(today()); const left = t ? Math.round(t.target + d.sport - d.kcal) : 0; return t ? (left >= 0 ? 'kcal restantes, sport compris' : 'kcal de trop aujourd’hui') : d.meals.length ? `${Math.round(d.kcal)} kcal aujourd'hui` : 'Repas, médicaments, poids'; } });

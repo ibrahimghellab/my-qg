@@ -10,13 +10,11 @@ const DEFAULT_PINS = ['sante', 'salle', 'offres', 'budget'];
 const visible = () => modules.filter(m => m.show()).map(m => ({ ...m, subText: m.sub(), badgeText: m.badge() }));
 
 function renderModules() {
-  const mods = visible(), pins = ls.get('qg-pins', DEFAULT_PINS).filter(id => mods.some(m => m.id === id));
-  const tile = m => `<a class="mod-tile" href="#${m.id}"><span class="mt-top"><span class="mt-ic">${icon(m.ic, 20)}</span>${m.badgeText ? `<span class="mt-badge">${esc(String(m.badgeText))}</span>` : ''}</span><span><b>${esc(m.title)}</b><br><span class="mt-sub">${esc(m.subText)}</span></span></a>`;
-  const item = m => `<a class="menu-item" href="#${m.id}"><span class="mi-ic">${icon(m.ic, 20)}</span><span class="row-main"><span class="row-title">${esc(m.title)}${m.badgeText ? ` <span class="pill warn">${esc(String(m.badgeText))}</span>` : ''}</span><span class="row-meta">${esc(m.subText)}</span></span>${icon('chev-r', 18)}</a>`;
-  const rest = mods.filter(m => !pins.includes(m.id));
-  return `${pins.length ? `<div class="mod-label">Épinglés<button class="link" data-action="mod-pins">Personnaliser</button></div><div class="mod-pins">${pins.map(id => tile(mods.find(m => m.id === id))).join('')}</div>` : ''}
-    ${GROUPS.map(g => [g, rest.filter(m => (m.group || 'Autres') === g)]).filter(([, ms]) => ms.length).map(([g, ms], i) => `<div class="mod-label">${esc(g)}${!pins.length && !i ? '<button class="link" data-action="mod-pins">Épingler</button>' : ''}</div><div class="menu">${ms.map(item).join('')}</div>`).join('')}
-    <div class="menu">${item({ id: 'reglages', ic: 'settings', title: 'Réglages', subText: S.session ? `Thème, synchro · ${S.session.user.email}` : 'Thème, notifications, données' })}</div>`;
+  const mods = visible();
+  // Chaque module en tuile vivante : son chiffre clé du moment, une ligne de contexte, un point s'il demande de l'attention.
+  const tile = m => { const v = m.value?.() || ''; return `<a class="mod-live" href="#${m.id}">${m.badgeText || m.alert?.() ? '<i class="ml-dot"></i>' : ''}<span class="k-tl">${icon(m.ic, 16)}${esc(m.title)}</span>${v ? `<b class="ml-v">${esc(v)}</b>` : ''}<span class="ml-s${v ? '' : ' big'}">${esc(m.subText)}</span></a>`; };
+  return GROUPS.map(g => [g, mods.filter(m => (m.group || 'Autres') === g)]).filter(([, ms]) => ms.length).map(([g, ms]) => `<div class="mod-label">${esc(g)}</div><div class="mod-grid">${ms.map(tile).join('')}</div>`).join('')
+    + `<div class="menu" style="margin-top:14px"><a class="menu-item" href="#reglages"><span class="mi-ic">${icon('settings', 20)}</span><span class="row-main"><span class="row-title">Réglages</span><span class="row-meta">${esc(S.session ? `Thème, synchro · ${S.session.user.email}` : 'Thème, notifications, données')}</span></span>${icon('chev-r', 18)}</a></div>`;
 }
 
 function pinsSheet() {

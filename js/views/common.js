@@ -61,10 +61,11 @@ export function taskRow(t, opts = {}) {
     c && !opts.noCourse ? `<span class="cdot"><i style="background:${esc(c.color)}"></i>${esc(c.title)}</span>` : '',
     exChip(t)
   ].filter(Boolean).join('');
-  return `<li class="row${t.done ? ' done' : ''}">
+  return `<li class="row${t.done ? ' done' : ''}"${t.done ? '' : ' data-swrow'}>
     <button class="check${t.done ? ' on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="${t.done ? 'Marquer comme à faire' : 'Marquer comme faite'}">${icon('check', 14)}</button>
     <button class="row-main" data-action="edit" data-id="${esc(t.id)}"><span class="row-title">${esc(t.title)}</span>${meta ? `<span class="row-meta">${meta}</span>` : ''}</button>
     ${t.priority === 'haute' && !t.done ? '<span class="prio">Urgent</span>' : ''}
+    ${t.done ? '' : `<span class="sw-acts" aria-hidden="true"><button class="sw-tom" data-action="task-tomorrow" data-id="${esc(t.id)}" tabindex="-1">${icon('calendar', 18)}Demain</button><button class="sw-ok" data-action="toggle-task" data-id="${esc(t.id)}" tabindex="-1">${icon('check', 18)}Fait</button></span>`}
   </li>`;
 }
 
@@ -150,6 +151,12 @@ register({
     const it = S.get(el.dataset.id); if (!it) return;
     if (it.kind === 'event' && it.sub) return showSubEvent(it, el.dataset.date);
     if (KINDS[it.kind]) editItem(it.kind, it, { occurrence: el.dataset.date || null });
+  },
+  'task-tomorrow': async el => {
+    const t = S.get(el.dataset.id); if (!t) return;
+    const d = addDays(today(), 1);
+    await S.save({ ...t, due: !t.due || t.due < d ? d : addDays(t.due, 1) });
+    toast('Reportée à demain');
   },
   'toggle-task': async el => {
     const t = S.get(el.dataset.id); if (!t) return;

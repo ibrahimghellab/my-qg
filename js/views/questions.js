@@ -51,4 +51,4 @@ document.addEventListener('input', e => {
 register({ 'qa-theme': el => { theme = theme === el.dataset.t ? 'all' : el.dataset.t; } });
 
 route('questions', { title: 'Questions religieuses', render: renderQuestions, add: () => ({ kind: 'qa', label: 'Nouvelle question' }) });
-module('questions', { group: 'Foi', ic: 'note', title: 'Questions religieuses', order: 60, sub: () => S.all('qa').length ? plural(S.all('qa').length, 'question') : 'Question, réponse, source' });
+module('questions', { group: 'Foi', ic: 'note', title: 'Questions', order: 60, value: () => S.all('qa').length ? String(S.all('qa').length) : '', sub: () => S.all('qa').length ? 'question, réponse, source' : 'Question, réponse, source' });

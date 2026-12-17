@@ -1,6 +1,6 @@
 // Point d'entrée : routes, rendu, délégation d'événements.
 import * as S from './store.js';
-import { $, esc, icon, today, toast, ls } from './util.js';
+import { $, esc, icon, today, toast, ls, fmtShort } from './util.js';
 import { actions } from './actions.js';
 import { closeSheet, sheetOpen } from './ui.js';
 import { activeAlerts, dismiss, updateAppBadge } from './alerts.js';
@@ -33,7 +33,7 @@ import './views/lists.js';
 import './views/settings.js';
 import './views/modules.js';
 import { pushState, syncPush } from './push.js';
-import { smartAdd } from './quickadd.js';
+import { smartAdd, localParse } from './quickadd.js';
 import { initLock } from './lock.js';
 initLock();
 import './views/common.js';
@@ -168,6 +168,12 @@ document.addEventListener('submit', async e => {
   const q = f.dataset.quick;
   if (q === 'weight') { await actions['quick-weight'](title); return; }
   if (q === 'today') { if (f.closest('#modal')) closeSheet(); await smartAdd(title); return; }
+  if (q === 'task') {
+    const L = localParse(title), cat = taskCat();
+    await S.save({ kind: 'task', title: L.title, due: L.date || today(), time: L.time || null, priority: 'normale', category: cat !== 'all' ? cat : null, done: false });
+    f.querySelector('.qp')?.replaceChildren();
+    toast(`Ajoutée pour ${quickWhen(L) || "aujourd'hui"}`); return;
+  }
   if (q === 'list') {
     const l = S.get(f.dataset.id);
     if (l) await S.save({ ...l, entries: [...(l.entries || []), { t: title, d: false }] });
@@ -177,6 +183,39 @@ document.addEventListener('submit', async e => {
     toast('Tâche ajoutée');
   }
 });
+/* Ajout rapide de tâche : on montre en direct la date et l'heure comprises. */
+const quickWhen = L => [L.date && L.date !== today() ? fmtShort(L.date) : L.time ? "aujourd'hui" : '', L.time || ''].filter(Boolean).join(' · ');
+document.addEventListener('input', e => {
+  const f = e.target.closest?.('[data-quick="task"]'); if (!f) return;
+  const qp = f.querySelector('.qp'); if (!qp) return;
+  const w = e.target.value.trim() ? quickWhen(localParse(e.target.value)) : '';
+  qp.textContent = w; qp.hidden = !w;
+});
+
+/* Glisser une tâche vers la gauche : « Demain » ou « Fait ». */
+let sw = null;
+const closeSw = except => document.querySelectorAll('[data-swrow].sw-open').forEach(r => r !== except && r.classList.remove('sw-open'));
+document.addEventListener('touchstart', e => {
+  const r = e.target.closest('[data-swrow]');
+  if (!r || e.target.closest('.sw-acts')) { if (!e.target.closest('.sw-acts')) closeSw(); sw = null; return; }
+  const t = e.touches[0]; sw = { r, x: t.clientX, y: t.clientY, dx: 0, on: false, base: r.classList.contains('sw-open') ? -164 : 0 };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!sw) return;
+  const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  if (!sw.on) { if (Math.abs(dx) < 10 || Math.abs(dx) < 1.5 * Math.abs(dy)) { if (Math.abs(dy) > 10) sw = null; return; } sw.on = true; closeSw(sw.r); sw.r.classList.add('sw-drag'); }
+  sw.dx = dx; sw.r.style.setProperty('--sx', Math.max(-200, Math.min(0, sw.base + dx)) + 'px');
+}, { passive: true });
+document.addEventListener('touchend', () => {
+  const s = sw; sw = null; if (!s || !s.on) return;
+  s.r.classList.remove('sw-drag'); s.r.style.removeProperty('--sx');
+  const x = s.base + s.dx;
+  s.r.classList.toggle('sw-open', x < -70);
+  if (x < -70) navigator.vibrate?.(8);
+  const stop = ev => { ev.stopPropagation(); ev.preventDefault(); };
+  document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 350);
+}, { passive: true });
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (sheetOpen()) closeSheet(); else if (!$('#notif').hidden) closeNotifs(); }
 });

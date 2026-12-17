@@ -6,17 +6,16 @@ import { addDays, diffDays, nextOccurrence, toMin } from '../schedule.js';
 import { taskRow, sortTasks, jLabel } from './common.js';
 import { register } from '../actions.js';
 import { openSheet } from '../ui.js';
-import { agendaList, dayEntries } from './calendar.js';
+import { dayEntries } from './calendar.js';
 import { todayEntries, todayProgress, goalsPanel } from './tasks.js';
 import { newOffers, cplTodo, activeOffers, bestKm } from './offers.js';
 import { liveSession, programs, weekCount, suggestion } from './gym.js';
 import { medPanel, targets, dayTotals } from './health.js';
-import { wirdStarted, plan } from './wird.js';
+import { wirdStarted, plan, wirdStreak } from './wird.js';
+import { tiles } from './kit.js';
 import { isDismissed } from '../alerts.js';
 import { budgetLine } from './budget.js';
 
-const C = 2 * Math.PI * 26;
-const ring = ({ href, p, txt, label, aria, cls = '' }) => `<a class="ring-item" href="${href}"><svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="${esc(aria)}"><circle class="rg-track" cx="32" cy="32" r="26" fill="none" stroke-width="6"/>${p > 0 ? `<circle class="rg-val ${cls}" cx="32" cy="32" r="26" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * Math.min(1, p)).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/>` : ''}<text class="rg-txt" x="32" y="37" text-anchor="middle">${esc(txt)}</text></svg><span>${esc(label)}</span></a>`;
 /** Carte de la zone « À traiter » : hot = carte pleine (urgent), key = masquable jusqu'à demain. */
 const prioCard = ({ hot, crit, ic, title, sub, href, key }) => key
   ? `<div class="prio-card${hot ? ' hot' : ''}${crit ? ' crit' : ''}"><span class="pc-ic">${icon(ic, 18)}</span><a class="pc-main" href="${href}"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</a><button class="pc-x" data-action="dismiss" data-key="${esc(key)}" aria-label="Masquer jusqu'à demain">${icon('x', 16)}</button></div>`
@@ -26,26 +25,29 @@ const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60)
 const dur = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}` : `${m} min`;
 const km = v => String(Math.round(v * 10) / 10).replace('.', ',');
 
-/** Ce qui se passe maintenant et ce qui vient ensuite (rendez-vous, cours, examens). */
-function nowPanel(td) {
+/** Ma journée : seulement ce qui a une vraie heure (cours, rendez-vous, évaluations), avec un repère « maintenant ».
+ *  Les tâches et habitudes restent dans « À faire », faisables quand tu veux dans la journée. */
+function dayLine(td) {
   const nm = nowMin();
   const items = dayEntries(td, { tasks: false }).filter(x => x.t >= 0).map(x => {
     const it = x.it;
-    if (x.kind === 'slot') return { st: toMin(x.s.start), en: toMin(x.s.end) ?? toMin(x.s.start) + 60, title: it.title, sub: x.s.place || it.place || 'Cours', href: `#cours/${it.id}` };
-    if (x.kind === 'exam') return { st: toMin(it.time), en: toMin(it.time) + 120, title: it.title, sub: evL(it) + (it.place ? ' · ' + it.place : ''), href: '#etudes/evaluations' };
-    const st = toMin(it.start); return { st, en: toMin(it.end) ?? st + 60, title: it.title, sub: it.place || '', href: '#calendrier' };
-  }).filter(x => x.st != null);
-  const now = items.find(x => x.st <= nm && nm < x.en), next = items.find(x => x.st > nm);
-  if (!now && !next) return '';
-  if (now) {
-    const pct = Math.round((nm - now.st) / (now.en - now.st) * 100);
-    return `<section class="panel now-panel"><span class="now-eyebrow">Maintenant · ${hm(nm)}</span>
-      <a class="now-main" href="${now.href}"><div><b>${esc(now.title)}</b><span>jusqu'à ${hm(now.en)} · reste ${dur(now.en - nm)}${now.sub ? ' · ' + esc(now.sub) : ''}</span></div><span class="big-num">${pct} %</span></a>
-      <span class="meter"><i style="width:${pct}%"></i></span>
-      ${next ? `<a class="now-next" href="${next.href}"><span class="lab">Ensuite</span><span>${hm(next.st)} · ${esc(next.title)}</span></a>` : ''}</section>`;
+    if (x.kind === 'slot') return { st: toMin(x.s.start), en: toMin(x.s.end) ?? toMin(x.s.start) + 60, title: it.title, sub: x.s.place || it.place || 'Cours', href: `#cours/${it.id}`, c: x.color };
+    if (x.kind === 'exam') return { st: toMin(it.time), en: toMin(it.time) + 120, title: it.title, sub: evL(it) + (it.place ? ' · ' + it.place : ''), href: `#eval/${it.id}`, c: x.color };
+    if (x.kind === 'deadline') return null;
+    const st = toMin(it.start); return { st, en: toMin(it.end) ?? st + 60, title: it.title, sub: [it.start && it.end ? `${it.start} – ${it.end}` : '', it.place].filter(Boolean).join(' · '), href: '#calendrier', c: x.color };
+  }).filter(x => x && x.st != null);
+  if (!items.length) return '';
+  let nowDone = false, out = '';
+  const nowMark = `<li class="dl-now"><span class="dl-t">${hm(nm)}</span><i></i><em></em><small>maintenant</small></li>`;
+  for (const x of items) {
+    const past = x.en <= nm, cur = x.st <= nm && nm < x.en;
+    if (!nowDone && !past && !cur) { out += nowMark; nowDone = true; }
+    const pct = cur ? Math.round((nm - x.st) / (x.en - x.st) * 100) : 0;
+    out += `<li><a class="dl-it${past ? ' past' : ''}${cur ? ' cur' : ''}" href="${x.href}" style="--c:${esc(x.c || 'var(--accent)')}"><span class="dl-t">${hm(x.st)}</span><span class="dl-m"></span><span class="dl-b"><b>${esc(x.title)}</b><span>${cur ? `jusqu'à ${hm(x.en)} · reste ${dur(x.en - nm)}` : esc(x.sub || '')}</span>${cur ? `<span class="dl-bar"><i style="width:${pct}%"></i></span>` : ''}</span></a></li>`;
+    if (cur) nowDone = true;
   }
-  return `<section class="panel now-panel"><span class="now-eyebrow">Ensuite · ${next.st - nm <= 90 ? `dans ${dur(next.st - nm)}` : 'à ' + hm(next.st)}</span>
-    <a class="now-main" href="${next.href}"><div><b>${esc(next.title)}</b><span>${hm(next.st)} – ${hm(next.en)}${next.sub ? ' · ' + esc(next.sub) : ''}</span></div></a></section>`;
+  if (!nowDone) out += nowMark;
+  return `<section class="panel"><div class="panel-h"><h3>Ma journée</h3><span class="n">${plural(items.length, 'rendez-vous', 'rendez-vous')}</span><a class="link" href="#calendrier">Agenda</a></div><ul class="day-line">${out}</ul></section>`;
 }
 
 export function renderToday() {
@@ -73,47 +75,26 @@ export function renderToday() {
       <div class="acts"><button class="btn" data-action="quick-add">${icon('plus', 18)}Ajouter</button><button class="btn ghost" data-action="load-examples">Charger des exemples</button></div></div>`;
   }
 
-  // 2. Bilan du jour en anneaux.
-  const t = targets(), d = dayTotals(td), rings = [];
-  if (t || d.meals.length) { const b = t ? t.target + d.sport : 0; rings.push(ring({ href: '#sante', p: b ? d.kcal / b : 0, cls: b && d.kcal > b ? 'over' : '', txt: num(d.kcal, 0), label: b ? `sur ${num(b, 0)} kcal` : 'kcal mangées', aria: `Calories : ${num(d.kcal, 0)}${b ? ' sur ' + num(b, 0) : ''}` })); }
-  if (wirdStarted()) { const p = plan(td); rings.push(ring({ href: '#wird', p: p.revDone ? 1 : 0, cls: 'ok', txt: p.revDone ? 'OK' : p.rev.key, label: p.revDone ? 'wird fait' : 'wird à faire', aria: p.revDone ? 'Wird : fait' : `Wird : partie ${p.rev.key} à faire` })); }
-  if (programs().length) { const g = +(S.get('goal-salle')?.target) || 3, n = weekCount(); rings.push(ring({ href: '#salle', p: n / g, cls: 'ok', txt: `${n}/${g}`, label: 'salle semaine', aria: `Salle : ${n} séances sur ${g} cette semaine` })); }
-  if (rings.length) html += `<section class="panel rings-panel" aria-label="Bilan du jour"><div class="rings" style="grid-template-columns:repeat(${rings.length},minmax(0,1fr))">${rings.join('')}</div></section>`;
+  // 2. L'essentiel du jour en tuiles.
+  const t = targets(), d = dayTotals(td), tl = [];
+  const bl = budgetLine();
+  if (bl) tl.push({ href: '#budget', ic: 'wallet', label: 'Budget', value: bl.over ? 'Dépassé' : `${Math.max(0, Math.round(bl.today - bl.spentToday))} €`, tone: bl.over || bl.spentToday > bl.today ? 'bad' : '', sub: bl.over ? `de ${Math.round(-bl.left)} € jusqu’à la paie` : bl.spentToday ? `restants sur ${Math.round(bl.today)} € aujourd’hui` : 'à dépenser aujourd’hui' });
+  if (t || d.meals.length) { const b = t ? t.target + d.sport : 0, left = b - d.kcal; tl.push({ href: '#sante', ic: 'flame', color: 'var(--amber)', label: 'Calories', value: b ? num(Math.abs(left), 0) : num(d.kcal, 0), tone: b && left < 0 ? 'bad' : '', sub: !b ? 'mangées aujourd’hui' : left >= 0 ? `restantes${d.sport ? ', sport compris' : ''}` : 'de trop aujourd’hui' }); }
+  if (wirdStarted()) { const p = plan(td), s = wirdStreak(); tl.push({ href: '#wird', ic: 'moon', label: 'Wird', value: p.revDone ? 'Fait' : `Partie ${p.rev.key}`, tone: p.revDone ? 'good' : '', sub: s.n ? plural(s.n, 'jour') + ' d’affilée' : 'commence ta série' }); }
+  if (programs().length) { const g = +(S.get('goal-salle')?.target) || 3, n = weekCount(), sg = !gl && suggestion(); tl.push({ href: '#salle', ic: 'dumbbell', color: 'var(--ok)', label: 'Salle', value: `${n} / ${g}`, tone: n >= g ? 'good' : '', sub: gl ? 'séance en cours' : n >= g ? 'objectif tenu cette semaine' : sg ? `suggérée : ${sg.p.title}` : 'cette semaine' }); }
+  if (tl.length) html += `<div class="today-tiles">${tiles(tl)}</div>`;
 
-  // 3. Maintenant / ensuite.
-  html += nowPanel(td);
+  // 3. Ma journée : ce qui a une heure fixe.
+  html += dayLine(td);
 
   // 4. Les sections, où l'on agit directement.
   const panels = [];
   const todo = todayEntries({ withLate: true });
   const [dn, tn] = todayProgress(todo);
-  panels.push(`<section class="panel today-panel"><div class="panel-h"><h3>À faire</h3><span class="n">${dn}/${tn}</span><a class="link" href="#taches">Tout voir</a></div>
+  panels.push(`<section class="panel today-panel"><div class="panel-h"><h3>À faire dans la journée</h3><span class="n">${dn}/${tn}</span><a class="link" href="#taches">Tout voir</a></div>
     ${todo.length ? `<ul class="list">${todo.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`);
   const mp = medPanel();
   if (mp) panels.push(mp);
-  const bl = budgetLine();
-  if (bl) { const e0 = v => `${Math.round(v)} €`, hot = bl.over || bl.spentToday > bl.today;
-    panels.push(`<section class="panel"><a class="line-cta" href="#budget" style="text-decoration:none;color:inherit"><span class="k-ic">${icon('wallet', 18)}</span><div><span class="panel-h"><h3>${bl.over ? 'Budget du quotidien dépassé' : `${e0(bl.today)} pour aujourd’hui`}</h3></span><span class="sub">${bl.over ? `de ${e0(-bl.left)} jusqu’à la paie` : `<span class="${hot ? 'late' : ''}">${e0(bl.spentToday)} dépensés</span> · ${e0(bl.left)} jusqu’à la paie`}${bl.streak && !bl.spentToday ? ` · ${plural(bl.streak, 'jour')} sans dépense` : ''}</span></div>${icon('chev-r', 18)}</a></section>`); }
-
-  if (t || d.meals.length) {
-    const b = t ? t.target + d.sport : 0, left = b - d.kcal;
-    const meals = [...d.meals].sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0));
-    panels.push(`<section class="panel"><div class="panel-h"><h3>Repas</h3><a class="link" href="#sante">Journal</a></div>
-      ${meals.length ? meals.map(m => `<button class="meal-mini" data-action="h-meal" data-id="${esc(m.id)}"><span>${esc(m.title || 'Repas')}</span><span>${num(m.kcal, 0)} kcal</span></button>`).join('') : '<p class="empty">Aucun repas noté aujourd’hui.</p>'}
-      <p class="hint">${t ? (left >= 0 ? `Reste ${num(left, 0)} kcal` : `<span class="late">${num(-left, 0)} kcal de trop</span>`) : `${num(d.kcal, 0)} kcal`} · protéines ${num(d.protein, 0)} g${t ? ` / ${t.protein}` : ''}</p>
-      <div class="acts"><label class="btn sm">${icon('camera', 14)}Photo du repas<input type="file" accept="image/*" data-change="h-photo" hidden></label><button class="btn sm ghost" data-action="h-describe">Décrire</button></div></section>`);
-  }
-
-  if (programs().length && !gl) {
-    const sg = suggestion();
-    if (sg) panels.push(`<section class="panel"><div class="panel-h"><h3>Salle</h3><a class="link" href="#salle">Séances</a></div>
-      <div class="line-cta"><div><span>Suggérée : <b>${esc(sg.p.title)}</b></span><span class="sub">${sg.last ? `dernière fois ${diffDays(sg.last.date, td) === 0 ? "aujourd'hui" : diffDays(sg.last.date, td) === 1 ? 'hier' : `il y a ${diffDays(sg.last.date, td)} jours`}` : 'jamais faite pour l’instant'}</span></div>
-      <button class="btn sm" data-action="gym-start" data-id="${esc(sg.p.id)}">Commencer</button></div></section>`);
-  }
-
-  const agenda = agendaList(td, { tasks: false });
-  if (agenda) panels.push(`<section class="panel"><div class="panel-h"><h3>Agenda</h3><a class="link" href="#calendrier">Semaine</a></div>${agenda}</section>`);
-
   // À venir : examens, échéances, prélèvements, tâches de la semaine
   const upcoming = [];
   S.all('exam').filter(e => e.date >= td && diffDays(td, e.date) <= 21).forEach(e => {
