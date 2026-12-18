@@ -100,7 +100,7 @@ function runsOf(exId, before = Infinity) {
     if ((s.endedAt || 0) >= before) continue;
     const done = (s.ex || []).filter(x => (x.sets || []).some(t => t.ok)), i = done.findIndex(x => x.exId === exId);
     if (i < 0) continue;
-    const e = done[i], ok = e.sets.filter(t => t.ok && !t.drop), ws = ok.map(t => n2(t.w)).filter(w => w != null);
+    const e = done[i], ok = e.sets.filter(t => t.ok && !t.drop && !t.partial), ws = ok.map(t => n2(t.w)).filter(w => w != null);
     out.push({ s, e, first: i === 0, ok, w: ws.length ? Math.max(...ws) : null });
   }
   return out;
@@ -220,7 +220,7 @@ function progressPanel() {
 /* ---------- record pendant la séance ---------- */
 /** Nouvelle meilleure charge pour ce nombre de répétitions (ou plus) : bandeau + vibration, une fois par exercice et par charge. */
 function recordCheck(s, e, t) {
-  const w = n2(t.w), r = +t.r || 0; if (w == null || !r || t.drop) return;
+  const w = n2(t.w), r = +t.r || 0; if (w == null || !r || t.drop || t.partial) return;
   const prior = runsOf(e.exId).flatMap(x => x.ok).filter(x => n2(x.w) != null);
   if (!prior.length) return;
   const sameReps = prior.filter(x => (+x.r || 0) >= r).map(x => n2(x.w)), best = sameReps.length ? Math.max(...sameReps) : null;

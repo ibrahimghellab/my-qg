@@ -1,5 +1,5 @@
 // Service worker : appli disponible hors connexion + réception des notifications push.
-const VERSION = 'qg-v1.32.0';
+const VERSION = 'qg-v1.32.1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './vendor/supabase.js', './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css', './vendor/zxing/share.js', './vendor/zxing/reader/index.js', './vendor/zxing/zxing_reader.wasm',
   './js/actions.js', './js/alerts.js', './js/app.js', './js/config.js', './js/courses-sync.js', './js/db.js', './js/examples.js', './js/finance.js',
