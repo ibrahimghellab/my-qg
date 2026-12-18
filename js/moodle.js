@@ -63,11 +63,11 @@ export function describeToken(raw) {
   let parts = null; try { if (!/^[a-f0-9]{32}$/i.test(t)) parts = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::').length; } catch { /* pas du base64 */ }
   return [`${str.length} caractères`, /moodlemobile/i.test(str) ? 'adresse moodlemobile' : '', m ? 'token= trouvé' : 'pas de token=', parts > 1 ? `${parts} morceaux décodés` : ''].filter(Boolean).join(', ');
 }
-/** Accepte la clé seule, ou l'adresse « moodlemobile://token=… » renvoyée par launch.php (base64 de « signature:::clé:::… »). */
+/** Accepte la clé seule, ou l'adresse « moodlemobile://token=… » renvoyée par launch.php (base64 de « signature:::clé:::clé privée » : la clé est le 2e morceau, la signature fait aussi 32 caractères). */
 export function parseToken(raw) {
   const str = String(raw || '').trim(), t = (str.match(/token=([A-Za-z0-9+/=_%-]+)/i) || [, str])[1];
   if (/^[a-f0-9]{32}$/i.test(t)) return t;
-  try { const parts = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::'); const k = parts.find(x => /^[a-f0-9]{32}$/i.test(x)); if (k) return k; } catch { /* pas du base64 */ }
+  try { const parts = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::'); const k = [parts[1], ...parts].find(x => /^[a-f0-9]{32}$/i.test(x || '')); if (k) return k; } catch { /* pas du base64 */ }
   return t;
 }
 export async function connect(raw) {

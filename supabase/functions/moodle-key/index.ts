@@ -12,7 +12,7 @@ const HEX = /^[a-f0-9]{32}$/i;
 function parseToken(raw: string): string | null {
   const s = raw.trim(), t = (s.match(/token=([A-Za-z0-9+/=_%-]+)/i) || [, s])[1]!;
   if (HEX.test(t)) return t;
-  try { const k = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::').find(x => HEX.test(x)); if (k) return k; } catch { /* pas du base64 */ }
+  try { const p = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::'); const k = [p[1], ...p].find(x => HEX.test(x || '')); if (k) return k; } catch { /* pas du base64 */ }
   return null;
 }
 
