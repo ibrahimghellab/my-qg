@@ -87,6 +87,7 @@ export function renderEvals() {
   const td = today(), all = D.evaluations({ from: addDays(td, -30) });
   const up = all.filter(x => x.date >= td), past = all.filter(x => x.date < td).reverse();
   let html = tabs(STUDY_TABS, 'etudes/evaluations');
+  if (!moodle()) html += `<a class="row k-row" href="#ecole"><span class="k-ic">${icon('link', 18)}</span><span class="row-main"><span class="row-title">Connecter Moodle</span><span class="row-meta">Rendus, quiz et notes récupérés tout seuls</span></span>${icon('chev-r', 16)}</a>`;
   html += `<div class="k-chips" role="group" aria-label="Filtrer">${FILTERS.map(([k, l]) => `<button data-action="ev-filter" data-f="${k}" aria-pressed="${filter === k}">${l}${k === 'all' ? ` · ${up.length}` : ''}</button>`).join('')}</div>`;
   const list = up.filter(keep);
   if (!all.length) return html + `<section class="k-hero"><p class="k-lead">Aucune évaluation pour l’instant.</p><p class="k-sub">Connecte Moodle pour récupérer les rendus, ou ajoute un DE annoncé en cours. Les examens du calendrier de l’école apparaissent tout seuls.</p><div class="acts"><button class="btn" data-action="new" data-kind="exam">Ajouter un DE</button><a class="btn ghost" href="#ecole">Comptes école</a></div></section>`;
