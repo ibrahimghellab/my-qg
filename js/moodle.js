@@ -57,6 +57,12 @@ export function linked(mc) {
 export const setLink = (mdlId, courseId) => S.updateSettings({ moodleMap: { ...mapOf(), [mdlId]: courseId || 'none' } });
 
 /* ---------- connexion ---------- */
+/** Description sans la valeur, pour comprendre pourquoi une clé est refusée. */
+export function describeToken(raw) {
+  const str = String(raw || '').trim(), m = str.match(/token=([A-Za-z0-9+/=_%-]+)/i), t = m ? m[1] : str;
+  let parts = null; try { if (!/^[a-f0-9]{32}$/i.test(t)) parts = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::').length; } catch { /* pas du base64 */ }
+  return [`${str.length} caractères`, /moodlemobile/i.test(str) ? 'adresse moodlemobile' : '', m ? 'token= trouvé' : 'pas de token=', parts > 1 ? `${parts} morceaux décodés` : ''].filter(Boolean).join(', ');
+}
 /** Accepte la clé seule, ou l'adresse « moodlemobile://token=… » renvoyée par launch.php (base64 de « signature:::clé:::… »). */
 export function parseToken(raw) {
   const str = String(raw || '').trim(), t = (str.match(/token=([A-Za-z0-9+/=_%-]+)/i) || [, str])[1];
@@ -64,10 +70,13 @@ export function parseToken(raw) {
   try { const parts = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::'); const k = parts.find(x => /^[a-f0-9]{32}$/i.test(x)); if (k) return k; } catch { /* pas du base64 */ }
   return t;
 }
-export async function connect(token) {
+export async function connect(raw) {
+  let token = raw;
   token = parseToken(token);
-  if (!/^[a-f0-9]{32}$/i.test(token)) throw new Error('Une clé Moodle fait 32 caractères (chiffres et lettres a à f).');
-  const info = await call('core_webservice_get_site_info', {}, token);
+  if (!/^[a-f0-9]{32}$/i.test(token)) throw new Error(`Ce qui a été collé n’est pas une clé Moodle (${describeToken(raw)}). Attendu : 32 caractères, ou l’adresse moodlemobile://token=… en entier.`);
+  let info;
+  try { info = await call('core_webservice_get_site_info', {}, token); }
+  catch (e) { if (e.code === 'invalidtoken') e.message = `Moodle ne reconnaît pas cette clé (${describeToken(raw)}). Elle a peut-être été remplacée : refais la manip et recopie la nouvelle.`; throw e; }
   setMoodle({ token, userid: info.userid, name: info.fullname, site: info.sitename, lastSync: null });
   return sync({ force: true });
 }

@@ -24,6 +24,10 @@ Deno.serve(async (req) => {
   const raw = Deno.env.get('MOODLE_TOKEN');
   if (!raw) return json({ error: 'Aucun secret MOODLE_TOKEN dans Supabase.' }, 404);
   const token = parseToken(raw);
-  if (!token) return json({ error: 'MOODLE_TOKEN ne contient pas de clé Moodle lisible.' }, 422);
+  if (!token) {
+    const str = raw.trim(), m = str.match(/token=([A-Za-z0-9+/=_%-]+)/i);
+    const d = [`${str.length} caractères`, /moodlemobile/i.test(str) ? 'adresse moodlemobile' : '', m ? 'token= trouvé' : 'pas de token='].filter(Boolean).join(', ');
+    return json({ error: `MOODLE_TOKEN ne contient pas de clé Moodle lisible (${d}).` }, 422);
+  }
   return json({ token });
 });
