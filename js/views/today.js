@@ -15,6 +15,9 @@ import { wirdStarted, plan, wirdStreak } from './wird.js';
 import { tiles } from './kit.js';
 import { isDismissed } from '../alerts.js';
 import { budgetLine } from './budget.js';
+import { budget, hasFree } from './money.js';
+import { payPlanId } from '../finance.js';
+import { fmtMonth } from '../util.js';
 import { planPanel, dayPlan, eveningId } from './plan.js';
 
 /** Carte de la zone « À traiter » : hot = carte pleine (urgent), key = masquable jusqu'à demain. */
@@ -70,6 +73,8 @@ export function renderToday() {
   S.all('deadline').filter(d => !d.done && d.date && diffDays(td, d.date) <= 3).forEach(d => { const k = `today-dl:${d.id}:${td}`, n = diffDays(td, d.date); if (!isDismissed(k)) prio.push(prioCard({ crit: n < 0, ic: 'file', title: d.title, sub: n < 0 ? 'Échéance dépassée' : n === 0 ? "Échéance aujourd'hui" : `Échéance dans ${plural(n, 'jour')}`, href: '#papiers', key: k })); });
   medsLow(td).forEach(({ m, s }) => { const k = `today-med:${m.id}:${td}`; if (!isDismissed(k)) prio.push(prioCard({ crit: s.days <= 2, ic: 'heart', title: `${m.title} : ${s.days <= 0 ? 'plus de doses' : `plus que ${plural(s.days, 'jour')}`}`, sub: s.rxLeft != null && s.rxLeft < 0 ? 'Ordonnance expirée : prends rendez-vous chez le médecin.' : 'Passe à la pharmacie, puis « Boîte » dans Santé › Médicaments.', href: '#sante/medicaments', key: k })); });
   const hNow = new Date().getHours();
+  if (hasFree()) { const b = budget(), k = 'today-paie:' + b.start; if (b.start <= td && diffDays(b.start, td) <= 5 && !S.get(payPlanId(b.start)) && !isDismissed(k)) prio.push(prioCard({ ic: 'wallet', title: 'Ta paie est arrivée', sub: 'Donne un rôle à chaque euro : quotidien, enveloppes, épargne.', href: '#budget', key: k })); }
+  if (+td.slice(8) <= 5) { const pm = addDays(td.slice(0, 8) + '01', -1).slice(0, 7), k = 'today-rapport:' + pm; if (!isDismissed(k) && S.all('expense').some(e => !e.deleted && (e.date || '').startsWith(pm))) prio.push(prioCard({ ic: 'chart', title: `Ton rapport de ${fmtMonth(pm).split(' ')[0]} est prêt`, sub: 'Où est parti l’argent, comparé au mois d’avant.', href: '#budget/bilan', key: k })); }
   if (hNow >= 20 && !S.get(eveningId(td)) && !isDismissed('today-soir:' + td)) prio.push(prioCard({ ic: 'moon', title: 'Bilan du soir', sub: '2 minutes : ta journée, ton ressenti, et ce qui passe à demain.', href: '#soir', key: 'today-soir:' + td }));
   let html = prio.length ? `<div class="prio-zone" aria-label="À traiter">${prio.join('')}</div>` : '';
 

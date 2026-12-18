@@ -555,6 +555,7 @@ a.banner { text-decoration: none; color: var(--ink); }
 .gym-ex .set.ok label { opacity: .7; }
 .good-txt { color: var(--ok) !important; }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--amber-soft); color: var(--amber); }
 .gym-end { margin: 8px 0 90px; }
 
 /* Glisser pour tourner les pages */
@@ -1253,3 +1254,28 @@ button.meal-mini { background: none; border: 0; padding: 4px 0; width: 100%; tex
 .fc-lg { display: inline-block; width: 16px; border-top: 1px dashed var(--crit); vertical-align: middle; margin-right: 6px; }
 .offer-fit { margin: 2px 0 4px; font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
 .offer-fit.ok { color: var(--ok); } .offer-fit.no { color: var(--muted); }
+
+/* v1.33 : rapport du mois, enveloppes */
+.k-cat b small { display: block; line-height: 1.2; }
+.k-cat b small.low { color: var(--crit); } .k-cat b small.good { color: var(--ok); }
+.tr-svg { width: 100%; height: auto; display: block; }
+.tr-svg text { font-size: 11px; fill: var(--muted); }
+.tr-svg .tr-base { stroke: var(--line); stroke-width: 1; }
+.tr-svg .tr-in, .tr-lg i.tr-in { fill: var(--ok); background: var(--ok); }
+.tr-svg .tr-out, .tr-lg i.tr-out { fill: var(--ink); background: var(--ink); }
+.tr-svg .tr-out.part { opacity: .55; }
+.tr-svg .tr-g { opacity: .45; } .tr-svg .tr-g.sel { opacity: 1; } .tr-svg .tr-g.sel text { fill: var(--ink); font-weight: 600; }
+.tr-lg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 6px; }
+.tr-lg span { display: inline-flex; align-items: center; gap: 6px; } .tr-lg i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.env-row .row-main { display: flex; flex-direction: column; align-items: stretch; gap: 4px; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; min-width: 0; flex: 1; }
+.env-row .k-gauge { margin-top: 2px; }
+.pay-form .pay-line, .pay-form .pay-fixed { display: grid; grid-template-columns: minmax(0, 1fr) 96px 14px; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pay-form .pay-fixed { grid-template-columns: minmax(0, 1fr) auto; }
+.pay-form .pay-line span, .pay-form .pay-fixed span { display: flex; flex-direction: column; min-width: 0; }
+.pay-form small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pay-form input { width: 100%; text-align: right; font: inherit; font-variant-numeric: tabular-nums; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); }
+.pay-form i { font-style: normal; color: var(--muted); }
+.pay-form .link { margin: 8px 0; display: inline-flex; gap: 6px; align-items: center; }
+.pay-rest { margin: 14px 0 4px; font-size: 16px; text-align: center; }
+.pay-rest .good { color: var(--ok); display: inline-flex; gap: 6px; align-items: center; } .pay-rest .late { color: var(--crit); }
+.fr-acts { display: flex; gap: 8px; margin-top: 8px; }

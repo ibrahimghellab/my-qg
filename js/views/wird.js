@@ -160,6 +160,8 @@ export function wirdRows(td = today()) {
       rows.push({ done: false, t, rank: 2.55, html: `<li class="row"><button class="check" data-action="${p.revDone && first ? 'wird-rev-more' : 'wird-rev'}" aria-label="Partie de rattrapage faite"${p.revDone && first ? '' : ' disabled'}>${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · rattrapage : partie ${esc(g.key)} : ${esc(g.from)} → ${esc(g.to)}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.revDone ? '' : 'après la révision du jour · '}pour garder ta série à ${k.catchStreak} jours</span></span></a></li>` });
     }
   }
+  const fr = fragileToday(w, td, p).due;
+  if (fr.length) rows.push({ done: false, t, rank: 2.58, html: `<li class="row"><span class="mi-ic sm">${icon('book', 16)}</span><a class="row-main" href="#wird"><span class="row-title">Wird · ${plural(fr.length, 'portion fragile', 'portions fragiles')} à relire</span><span class="row-meta"><span class="tag">Wird</span><span>${esc([...new Set(fr.map(x => x.u.label.split(' — ')[0]))].join(', '))}</span></span></a></li>` });
   if (p.consolidation) rows.push({ done: !!((w.log || {})[td] || {}).conso, t, rank: 2.6, html: `<li class="row"><button class="check${((w.log || {})[td] || {}).conso ? ' on' : ''}" data-action="wird-conso" aria-label="Consolidation faite">${icon('check', 14)}</button><a class="row-main" href="#wird"><span class="row-title">Wird · consolidation de la semaine</span><span class="row-meta"><span class="tag">Wird</span><span>${plural(p.week.length, 'portion')} à réciter, pas de nouvelle portion</span></span></a></li>` });
   else if (p.news.length || p.newDone) rows.push({ done: p.newDone, t, rank: 2.6, html: `<li class="row${p.newDone ? ' done' : ''}"><span class="ring" style="--p:${p.newDone ? 100 : 0}" aria-hidden="true"></span><a class="row-main" href="#wird"><span class="row-title">Wird · nouvelle portion : ${esc(p.newDone ? 'acquise' : p.news.map(u => u.label).join(' + '))}</span><span class="row-meta"><span class="tag">Wird</span><span>${p.newDone ? 'Bravo, elle rejoint ta révision' : `p. ${p.news.map(u => u.page).join(', ')} · ouvre pour la méthode`}</span></span></a></li>` });
   return rows;
@@ -222,6 +224,7 @@ export function renderWird() {
       ${(() => { const k = wirdStreak(w); return k.catchUp && p.groups.length > 1 ? `<p class="banner warn-soft">Tu as raté ${k.catchUp > 2 ? `${k.catchUp - 1} jours` : 'hier'} : révise <b>${k.catchUp} parties en tout</b> aujourd'hui (avec « Avancer ») pour rattraper et garder ta série à ${k.catchStreak} jours.</p>` : ''; })()}
       ${!p.revDone && p.groups.length > 1 ? `<p class="hint">Pas pu la faire hier ou tu préfères une autre partie ? « Changer de partie » passe à la suivante.</p>` : ''}</section>
     ${newBlock}
+    ${fragilePanel(w, p)}
     ${hardPanel(w, p)}
     ${regularity(w)}
     <section class="panel"><div class="panel-h"><h3>Ta rotation</h3><span class="n">une partie par jour</span></div>
@@ -230,6 +233,53 @@ export function renderWird() {
     <section class="panel"><div class="panel-h"><h3>Prochaines portions, dans l’ordre</h3></div><ul class="list">${UNITS.slice(w.unit, w.unit + 7).map((u, i) => `<li class="row"><span class="jbadge">${i === 0 ? "Suivante" : w.unit + i + 1}</span><span class="row-main"><span class="row-title">${esc(u.label)}</span><span class="row-meta">p. ${u.page}</span></span></li>`).join('')}</ul></section>
     <div class="toolbar"><button class="btn ghost sm" data-action="wird-settings">Réglages du programme</button><a class="btn ghost sm" href="#questions">${icon('book', 16)}Questions religieuses</a></div>
     <p class="hint">Pages du Mushaf de Médine (604 pages). Si ton mushaf est différent, fie-toi au nom de la sourate.</p>`;
+}
+
+/* ---------- portions fragiles : elles reviennent plus tôt ---------- */
+// Une portion fraîchement acquise (ou qui a accroché) revient après 1, 2, 4, 7 puis 14 jours, en plus de la rotation.
+// Au bout de 5 relectures solides, elle ne compte plus que sur la rotation.
+const GAPS = [1, 2, 4, 7, 14];
+/** Date d'acquisition de chaque portion (index dans UNITS), lue dans le journal. */
+function acquired(w) {
+  const out = {};
+  Object.entries(w.log || {}).sort(([a], [b]) => a.localeCompare(b)).forEach(([d, l]) => {
+    if (!l || !(l.unit === 'ok' || l.unit === 'more') || l.from == null) return;
+    for (let i = 0; i <= (+l.newExtra || 0); i++) if (+l.from + i < w.unit) out[+l.from + i] = d;
+  });
+  return out;
+}
+/** Portions fragiles, la plus en retard d'abord : { i, u, n, due, late, hard }. */
+export function fragile(w = wird(), td = today()) {
+  const acq = acquired(w), st = w.frag || {}, out = [];
+  new Set([...Object.keys(acq), ...Object.keys(st)]).forEach(k => {
+    const i = +k, u = UNITS[i]; if (!u || i >= w.unit) return;
+    const f = st[k] || (acq[k] && acq[k] >= addDays(td, -30) ? { base: acq[k], n: 0 } : null);
+    if (!f || f.n >= GAPS.length) return;
+    const due = addDays(f.last || f.base, GAPS[f.n]);
+    out.push({ i, u, n: f.n, due, late: diffDays(due, td), hard: !!f.hard });
+  });
+  return out.sort((a, b) => a.due.localeCompare(b.due) || a.i - b.i);
+}
+/** À relire aujourd'hui (3 au plus), sans celles déjà dans la partie de révision du jour. */
+export function fragileToday(w = wird(), td = today(), p = plan(td, w)) {
+  const inRev = new Set(surahsOf(p.rev));
+  const all = fragile(w, td), due = all.filter(x => x.due <= td);
+  return { due: due.filter(x => !inRev.has(x.u.s)).slice(0, 3), inRev: due.filter(x => inRev.has(x.u.s)), soon: all.filter(x => x.due > td && diffDays(td, x.due) <= 7).length, all };
+}
+const fragStep = (w, i, ok) => {
+  const st = { ...(w.frag || {}) }, td = today(), f = fragile(w, td).find(x => x.i === i);
+  st[i] = ok ? { base: (w.frag || {})[i]?.base || addDays(td, -1), n: (f ? f.n : 0) + 1, last: td, hard: f?.hard } : { base: td, n: 0, last: null, hard: true };
+  return { ...w, frag: st };
+};
+function fragilePanel(w, p) {
+  const f = fragileToday(w, today(), p);
+  if (!f.due.length && !f.inRev.length && !f.soon) return '';
+  const row = x => `<li class="row"><span class="jbadge">p. ${x.u.page}</span><span class="row-main"><span class="row-title">${esc(x.u.label)}</span><span class="row-meta">${x.hard ? '<span class="tag warn">a accroché</span>' : ''}<span>${x.n ? `relue ${x.n} fois` : 'pas encore relue'}${x.late > 0 ? ` · en retard de ${plural(x.late, 'jour')}` : ''}</span></span>
+    <span class="fr-acts"><button class="btn sm ghost" data-action="wird-frag" data-i="${x.i}" data-ok="0">Ça accroche</button><button class="btn sm" data-action="wird-frag" data-i="${x.i}" data-ok="1">${icon('check', 14)}Solide</button></span></span></li>`;
+  return `<section class="panel"><div class="panel-h"><h3>Portions fragiles</h3>${f.due.length ? `<span class="n">${f.due.length} à relire</span>` : ''}</div>
+    ${f.due.length ? `<ul class="list">${f.due.map(row).join('')}</ul><p class="hint">Récite-la de mémoire, puis vérifie sur le mushaf. Solide : elle reviendra plus tard (1, 2, 4, 7 puis 14 jours). Ça accroche : elle revient demain.</p>` : '<p class="hint">Rien à relire en plus aujourd’hui.</p>'}
+    ${f.inRev.length ? `<p class="hint">${esc(f.inRev.map(x => x.u.label).join(', '))} : déjà dans ta révision du jour, comptée quand tu la coches.</p>` : ''}
+    ${f.soon ? `<p class="muted small">${plural(f.soon, 'autre portion reviendra', 'autres portions reviendront')} dans la semaine.</p>` : ''}</section>`;
 }
 
 /* ---------- passages où je bloque ---------- */
@@ -259,6 +309,7 @@ const actionsRef = register({
     let w = wird(); const n = groups(w).length, done = !!((w.log || {})[today()] || {}).rev; haptic();
     const extra = done ? +((w.log || {})[today()] || {}).revExtra || 0 : 0;
     const l0 = (w.log || {})[today()] || {};
+    if (!done) fragileToday(w).inRev.forEach(x => { w = fragStep(w, x.i, true); });
     w = setLog(w, { rev: !done, revExtra: 0, partBefore: done ? null : w.part || null });
     w.nextGroup = done ? (((w.nextGroup - 1 - extra) % n) + n) % n : (w.nextGroup + 1) % n;
     w.part = done ? l0.partBefore || null : null;
@@ -324,7 +375,11 @@ const actionsRef = register({
         { k: 'ref', label: 'Versets', optional: true, full: true, placeholder: 'Ex. v. 17 à 20' },
       ],
       submitLabel: 'Ajouter',
-      onSubmit: async v => { const x = wird(); await saveWird({ ...x, hard: [...(x.hard || []), { id: S.newId(), s: +v.s, ref: (v.ref || '').trim(), n: 0, at: today() }] }); toast('Noté, il reviendra ici'); },
+      onSubmit: async v => {
+        let x = wird(); x = { ...x, hard: [...(x.hard || []), { id: S.newId(), s: +v.s, ref: (v.ref || '').trim(), n: 0, at: today() }] };
+        UNITS.forEach((u, i) => { if (u.s === +v.s && i < x.unit) x = fragStep(x, i, false); });
+        await saveWird(x); toast('Noté, il reviendra ici');
+      },
     });
   },
   'wird-hard-ok': async el => {
@@ -332,6 +387,11 @@ const actionsRef = register({
     const hard = (x.hard || []).map(h => { if (h.id !== el.dataset.id) return h; const n = (h.n || 0) + 1; msg = n >= MASTER ? 'Passage maîtrisé, ma shâ Allah' : `${n} sur ${MASTER}`; return { ...h, n, last: today(), ok: n >= MASTER ? today() : null }; })
       .filter(h => !(h.n >= MASTER && (h.ok || '') < addDays(today(), -60)));
     await saveWird({ ...x, hard }); toast(msg);
+  },
+  'wird-frag': async el => {
+    const ok = el.dataset.ok === '1'; haptic();
+    await saveWird(fragStep(wird(), +el.dataset.i, ok));
+    toast(ok ? 'Solide, elle reviendra plus tard' : 'Elle revient demain');
   },
   'wird-conso': async () => { let w = wird(); const d = !!((w.log || {})[today()] || {}).conso; await saveWird(setLog(w, { conso: !d })); },
   'wird-swap': async () => { const w = wird(), n = groups(w).length; await saveWird({ ...w, part: null, nextGroup: (w.nextGroup + 1) % n }); },

@@ -59,7 +59,7 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Évaluations avec préparation en %, chapitres, créneaux de révision planifiés | Fait (v1.30) | |
 | Mode concentration avec bilan par chapitre à la fin | Fait (v1.30) | Forest |
 | Moyennes par matière et par UE, note nécessaire à l'examen | Fait (v1.30) | |
-| Synchronisation Moodle : rendus, quiz, chapitres, notes | En cours : à tester avec la vraie clé Moodle | |
+| Synchronisation Moodle : rendus, quiz, chapitres, notes | Fait (v1.32) : rendus, quiz et chapitres ; notes Moodle selon ce que l'école publie | |
 | Notes MyEfrei | Fait (v1.32) : bouton « Coller mes notes » (copier-coller depuis MyEfrei) | |
 | Fiches de révision | Fait | Anki |
 | Vraie répétition espacée des fiches (intervalles qui s'allongent selon tes réponses, de type FSRS) | Fait (v1.32) | Anki |
@@ -107,8 +107,9 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Grille de régularité sur 6 semaines (entière, partielle, manquée) | Fait (v1.31) | Tarteel |
 | Questions religieuses avec source | Fait | |
 | Noter les passages où tu bloques, pour les revoir plus souvent | Fait (v1.32) | Tarteel |
-| Révision espacée des portions fragiles (elles reviennent plus tôt) | Idée | HeifzLoop |
+| Révision espacée des portions fragiles (elles reviennent plus tôt) | Fait (v1.33) | HeifzLoop |
 | Écouter un récitateur sur la portion du jour, N fois | Idée | Tarteel |
+| Importer l'export de données Tarteel (erreurs de récitation) dans les passages à revoir | En cours : en attente d'un exemple du fichier exporté | Tarteel |
 | Horaires de prière et rappels | Idée | |
 
 ## Budget
@@ -120,8 +121,8 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Prélèvements recalés sur les vrais débits | Fait (v1.28) | Bankin' |
 | Frein avant achat, envies, objectifs d'épargne, bilan | Fait (v1.29) | YNAB |
 | Solde prévu sur 30 jours (paie et prélèvements à venir) | Fait (v1.32) | Linxo, Monarch Money |
-| Donner un rôle à chaque euro dès la paie (méthode des enveloppes) | Idée | YNAB |
-| Rapport du mois : où est parti l'argent, comparé au mois d'avant | Idée | Bankin', Monarch Money |
+| Donner un rôle à chaque euro dès la paie (méthode des enveloppes) | Fait (v1.33) | YNAB |
+| Rapport du mois : où est parti l'argent, comparé au mois d'avant | Fait (v1.33) | Bankin', Monarch Money |
 
 ## Cours particuliers (offres)
 

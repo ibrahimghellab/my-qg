@@ -99,7 +99,8 @@ export const unsortedMonthly = (expenses, td) => { const m0 = td.slice(0, 7) + '
 export function budgetNow({ expenses, subs, settings, td, balance = null }) {
   const cyc = payCycle(expenses, settings, td), free = +(settings.budgetPlan || {}).free || 0;
   const R = refunds(expenses), net = e => netAmount(e, R);
-  const daily = expenses.filter(e => isDaily(e) && e.date >= cyc.start && e.date <= td);
+  const envCats = envelopeCats(settings), inDaily = e => isDaily(e) && !envCats.has(e.category);
+  const daily = expenses.filter(e => inDaily(e) && e.date >= cyc.start && e.date <= td);
   const spent = sum(daily, net), spentToday = sum(daily.filter(e => e.date === td), net);
   const daysLeft = Math.max(1, diffDays(td, cyc.next)), daysTotal = Math.max(1, diffDays(cyc.start, cyc.next));
   const left = free - spent;
@@ -107,7 +108,7 @@ export function budgetNow({ expenses, subs, settings, td, balance = null }) {
   const tomorrow = daysLeft > 1 ? Math.max(0, left / (daysLeft - 1)) : 0;
   const upcoming = upcomingDebits(subs, td, cyc.next), reserved = sum(upcoming, x => x.amount);
   // 7 derniers jours (le plus ancien d'abord)
-  const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(td, i - 6); return { d, v: sum(expenses.filter(e => isDaily(e) && e.date === d), net) }; });
+  const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(td, i - 6); return { d, v: sum(expenses.filter(e => inDaily(e) && e.date === d), net) }; });
   return {
     ...cyc, free, spent, spentToday, left, daysLeft, daysTotal, today, tomorrow, upcoming, reserved, week,
     pace: free ? spent / free : 0, time: diffDays(cyc.start, td) / daysTotal,
@@ -166,6 +167,37 @@ export function monthReview(expenses, mk, td = '') {
   const cand = cats.filter(x => soft.includes(x.c) && x.v >= 30).sort((a, b) => (b.v - b.avg) - (a.v - a.avg))[0];
   const challenge = cand ? { cat: cand.c, cap: Math.max(20, Math.round(Math.min(cand.v, cand.avg || cand.v) * 0.8 / 10) * 10), was: cand.v } : null;
   return { mk, ...cur, prev, partial, net: cur.in - cur.out, cats, top, challenge };
+}
+
+/** Rentrées et dépenses des `n` derniers mois (le plus ancien d'abord), mois en cours compris. */
+export function monthsTrend(expenses, td, n = 6) {
+  const R = refunds(expenses), net = e => netAmount(e, R);
+  return Array.from({ length: n }, (_, i) => {
+    const mk = addMonths(td.slice(0, 7) + '-01', i - n + 1).slice(0, 7);
+    const ops = expenses.filter(e => !e.deleted && !e.internal && (e.date || '').slice(0, 7) === mk && !R.get(e.id)?.of);
+    return { mk, in: sum(ops.filter(e => e.type === 'in'), net), out: sum(ops.filter(isOut), net), partial: mk === td.slice(0, 7) };
+  });
+}
+
+/* ---------- enveloppes (un rôle pour chaque euro dès la paie) ---------- */
+/** Catégories sorties du budget du quotidien parce qu'elles ont leur propre enveloppe. */
+export const envelopeCats = settings => new Set((settings.envelopes || []).flatMap(v => v.cats || []));
+/** Id de la répartition d'une paie (un par cycle). */
+export const payPlanId = start => `paie-${start}`;
+/**
+ * État des enveloppes : pour chacune, total reçu depuis la première répartition, dépensé dans ses catégories
+ * depuis, et disponible (le reste se reporte d'un mois sur l'autre). Dépensé aussi sur le cycle en cours.
+ */
+export function envelopes({ expenses, settings, plans, td, cycleStart }) {
+  const R = refunds(expenses), net = e => netAmount(e, R);
+  return (settings.envelopes || []).map(v => {
+    const ps = plans.filter(p => p.lines && p.lines[v.id] != null).sort((a, b) => a.start.localeCompare(b.start));
+    const since = ps[0]?.start || cycleStart, cats = new Set(v.cats || []);
+    const ops = expenses.filter(e => !e.deleted && !e.internal && e.type !== 'in' && cats.has(e.category) && e.date >= since && e.date <= td);
+    const got = sum(ps, p => p.lines[v.id]), spent = sum(ops, net), spentCycle = sum(ops.filter(e => e.date >= cycleStart), net);
+    const cur = ps.find(p => p.start === cycleStart);
+    return { ...v, got, spent, spentCycle, left: got - spent, thisCycle: cur ? +cur.lines[v.id] || 0 : 0 };
+  });
 }
 
 /* ---------- envies ---------- */
