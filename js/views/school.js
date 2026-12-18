@@ -26,7 +26,7 @@ function renderSchool() {
   } else {
     html += section('Moodle', `<div class="e-acct"><span class="k-ic">${icon('book', 18)}</span><div><b>Pas connecté</b><span class="row-meta">${esc(MOODLE_URL.replace('https://', ''))}</span></div></div>
       <ol class="steps"><li>Sur ton téléphone ou ton ordi, ouvre <b>Moodle</b> et connecte-toi.</li><li>Menu de ton profil → <b>Préférences</b> → <b>Clés de sécurité</b>.</li><li>Copie la clé du service <b>Moodle mobile web service</b> (32 caractères).</li><li>Reviens ici et colle-la.</li></ol>
-      ${note('alert', 'Pas de clé « Moodle mobile » dans la liste ? Installe l’appli officielle Moodle, connecte-toi une fois avec ton compte école : la clé apparaît ensuite.')}
+      <details><summary>Pas de clé dans la liste ?</summary><ol class="steps"><li>Sur un ordinateur, dans <b>Chrome</b>, connecte-toi à Moodle.</li><li>Ouvre la Console (<b>F12</b>, ou Cmd + Option + J sur Mac).</li><li>Dans le même onglet, va sur l’adresse ci-dessous. La page reste blanche, c’est normal.</li><li>Une ligne rouge apparaît : <b>Failed to launch 'moodlemobile://token=…'</b>. Copie tout ce qui est entre les guillemets et colle-le ici, sur le téléphone (par Notes ou AirDrop). L’appli s’occupe de le décoder.</li></ol><p class="hint mono" style="word-break:break-all">${esc(MOODLE_URL)}/admin/tool/mobile/launch.php?service=moodle_mobile_app&amp;passport=12345&amp;urlscheme=moodlemobile</p></details>
       <div class="acts"><a class="btn ghost" href="${MOODLE_URL}/user/managetoken.php" target="_blank" rel="noopener">${icon('link', 16)}Ouvrir les clés</a><button class="btn" data-action="mdl-connect">Coller ma clé</button></div>
       <p class="hint">${icon('lock', 14)} La clé reste sur ce téléphone, elle n’est ni synchronisée ni envoyée ailleurs que sur Moodle. Elle donne accès à ton compte Moodle : ne la partage pas.</p>`);
   }
@@ -40,8 +40,8 @@ function renderSchool() {
 register({
   'mdl-connect': () => openForm({
     title: 'Clé Moodle', submitLabel: 'Connecter',
-    intro: '<p class="hint">Colle la clé « Moodle mobile web service » de la page Clés de sécurité.</p>',
-    fields: [{ k: 'token', label: 'Clé (32 caractères)', type: 'password', full: true, required: true }],
+    intro: '<p class="hint">Colle la clé « Moodle mobile web service » de la page Clés de sécurité, ou toute l’adresse « moodlemobile://token=… ».</p>',
+    fields: [{ k: 'token', label: 'Clé ou adresse moodlemobile://', type: 'password', full: true, required: true }],
     onSubmit: async v => {
       try { const r = await connect(v.token); toast(r ? `Moodle connecté : ${plural(r.linked, 'cours lié', 'cours liés')}, ${plural(r.evals, 'échéance')}` : 'Moodle connecté'); }
       catch (e) { return e.message || 'Connexion impossible'; }

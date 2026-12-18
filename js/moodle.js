@@ -57,8 +57,15 @@ export function linked(mc) {
 export const setLink = (mdlId, courseId) => S.updateSettings({ moodleMap: { ...mapOf(), [mdlId]: courseId || 'none' } });
 
 /* ---------- connexion ---------- */
+/** Accepte la clé seule, ou l'adresse « moodlemobile://token=… » renvoyée par launch.php (base64 de « signature:::clé:::… »). */
+export function parseToken(raw) {
+  const str = String(raw || '').trim(), t = (str.match(/token=([A-Za-z0-9+/=_%-]+)/i) || [, str])[1];
+  if (/^[a-f0-9]{32}$/i.test(t)) return t;
+  try { const parts = atob(decodeURIComponent(t).replace(/-/g, '+').replace(/_/g, '/')).split(':::'); const k = parts.find(x => /^[a-f0-9]{32}$/i.test(x)); if (k) return k; } catch { /* pas du base64 */ }
+  return t;
+}
 export async function connect(token) {
-  token = String(token || '').trim();
+  token = parseToken(token);
   if (!/^[a-f0-9]{32}$/i.test(token)) throw new Error('Une clé Moodle fait 32 caractères (chiffres et lettres a à f).');
   const info = await call('core_webservice_get_site_info', {}, token);
   setMoodle({ token, userid: info.userid, name: info.fullname, site: info.sitename, lastSync: null });
