@@ -28,6 +28,8 @@ function renderSchool() {
       <ol class="steps"><li>Sur ton téléphone ou ton ordi, ouvre <b>Moodle</b> et connecte-toi.</li><li>Menu de ton profil → <b>Préférences</b> → <b>Clés de sécurité</b>.</li><li>Copie la clé du service <b>Moodle mobile web service</b> (32 caractères).</li><li>Reviens ici et colle-la.</li></ol>
       <details><summary>Pas de clé dans la liste ?</summary><ol class="steps"><li>Sur un ordinateur, dans <b>Chrome</b>, connecte-toi à Moodle.</li><li>Ouvre la Console (<b>F12</b>, ou Cmd + Option + J sur Mac).</li><li>Dans le même onglet, va sur l’adresse ci-dessous. La page reste blanche, c’est normal.</li><li>Une ligne rouge apparaît : <b>Failed to launch 'moodlemobile://token=…'</b>. Copie tout ce qui est entre les guillemets et colle-le ici, sur le téléphone (par Notes ou AirDrop). L’appli s’occupe de le décoder.</li></ol><p class="hint mono" style="word-break:break-all">${esc(MOODLE_URL)}/admin/tool/mobile/launch.php?service=moodle_mobile_app&amp;passport=12345&amp;urlscheme=moodlemobile</p></details>
       <div class="acts"><a class="btn ghost" href="${MOODLE_URL}/user/managetoken.php" target="_blank" rel="noopener">${icon('link', 16)}Ouvrir les clés</a><button class="btn" data-action="mdl-connect">Coller ma clé</button></div>
+      <div class="acts"><button class="btn ghost" data-action="mdl-from-server">${icon('refresh', 16)}Récupérer la clé depuis Supabase</button></div>
+      <p class="hint">Si tu as mis la clé (ou l’adresse moodlemobile://token=…) dans les secrets Supabase sous le nom <b>MOODLE_TOKEN</b>.</p>
       <p class="hint">${icon('lock', 14)} La clé reste sur ce téléphone, elle n’est ni synchronisée ni envoyée ailleurs que sur Moodle. Elle donne accès à ton compte Moodle : ne la partage pas.</p>`);
   }
   const ef = S.get('efreistatus');
@@ -47,6 +49,13 @@ register({
       catch (e) { return e.message || 'Connexion impossible'; }
     },
   }),
+  'mdl-from-server': async () => {
+    if (!S.supa) return toast('Connecte-toi d’abord pour activer la synchro.');
+    const { data, error } = await S.supa.functions.invoke('moodle-key', { body: {} });
+    if (error || !data?.token) { let msg = data?.error; try { msg = msg || (await error?.context?.json())?.error; } catch { /* rien */ } return toast(msg === 'interdit' ? 'Connecte-toi d’abord (Réglages → synchro).' : msg || 'Clé introuvable sur Supabase'); }
+    try { const r = await connect(data.token); toast(r ? `Moodle connecté : ${plural(r.linked, 'cours lié', 'cours liés')}, ${plural(r.evals, 'échéance')}` : 'Moodle connecté'); }
+    catch (e) { toast(e.message || 'Connexion impossible'); }
+  },
   'mdl-sync': async () => {
     busy = true;
     try { const r = await sync({ force: true }); toast(r ? `Moodle à jour : ${plural(r.evals, 'échéance')}, ${plural(r.grades, 'note')}` : 'Moodle à jour'); }
