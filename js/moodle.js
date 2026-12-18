@@ -102,7 +102,7 @@ async function doSync(m) {
   const mcs = await call('core_enrol_get_users_courses', { userid: m.userid });
   const list = (mcs || []).map(mc => ({ id: mc.id, name: mc.fullname || mc.shortname, course: linked(mc) }));
   const linkedList = list.filter(x => x.course);
-  let nSec = 0, nEval = 0, nGrade = 0;
+  let nSec = 0, nEval = 0, nGrade = 0, nItems = 0, gradeErr = null;
 
   for (const x of linkedList) {
     // Sections du cours = chapitres. On ignore la section d'en-tête sans nom et les sections vides.
@@ -145,15 +145,17 @@ async function doSync(m) {
     try {
       const g = await call('gradereport_user_get_grade_items', { courseid: x.id, userid: m.userid });
       (g.usergrades || []).forEach(u => (u.gradeitems || []).forEach(it => {
-        if (it.itemtype === 'course' || it.itemtype === 'category' || it.graderaw == null || !it.grademax) return;
+        if (it.itemtype === 'course' || it.itemtype === 'category') return;
+        nItems++;
+        if (it.graderaw == null || !it.grademax) return;
         nGrade++;
         const ts = it.gradedategraded || it.gradedatesubmitted;
         put(`mdl-g-${x.id}-${it.id}`, { kind: 'grade', source: 'moodle', courseId: x.course.id, title: it.itemname || 'Note Moodle', value: Math.round(it.graderaw * 100) / 100, outOf: it.grademax, coef: S.get(`mdl-g-${x.id}-${it.id}`)?.coef ?? 1, date: ts ? day(ts) : today() });
       }));
-    } catch {}
+    } catch (e) { gradeErr ||= e.code || e.message || 'erreur'; }
   }
 
-  const summary = { courses: list.length, linked: linkedList.length, sections: nSec, evals: nEval, grades: nGrade, unlinked: list.filter(x => !x.course).map(x => ({ id: x.id, name: x.name })) };
+  const summary = { gradeItems: nItems, gradeErr, courses: list.length, linked: linkedList.length, sections: nSec, evals: nEval, grades: nGrade, unlinked: list.filter(x => !x.course).map(x => ({ id: x.id, name: x.name })) };
   setMoodle({ ...moodle(), lastSync: Date.now(), summary, all: list.map(x => ({ id: x.id, name: x.name })) });
   if (changes.length) await S.saveMany(changes); // déclenche aussi le rafraîchissement de l'écran
   else window.dispatchEvent(new Event('hashchange'));
