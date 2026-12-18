@@ -4,6 +4,8 @@ import { esc, icon, today, fmtShort, fmtDM, fmtLong, fmtMonth, DAYS_S, WEEK_ORDE
 import { addDays, addMonths, diffDays, slotsOn, dow } from '../schedule.js';
 import { taskRow, sortTasks, emptyBox, newBtn, jLabel, exChip } from './common.js';
 import * as D from '../study-data.js';
+import * as F from '../fsrs.js';
+import { pasteSheet } from './paste-grades.js';
 import { STUDY_TABS, evRow, renderOverview, renderEvals, spark } from './evals.js';
 import { renderFocus, mountFocus, checkTimer } from './focus.js';
 import { tabs, section, note } from './kit.js';
@@ -120,12 +122,11 @@ function gradeRow(g) {
   return `<li class="row"><span class="grade mono ${avgClass(v)}">${num(g.value, 2)}<small>/${g.outOf || 20}</small></span>
     <button class="row-main" data-action="edit" data-id="${esc(g.id)}"><span class="row-title">${esc(g.title)}</span><span class="row-meta">${g.date ? esc(fmtShort(g.date)) : ''}${(g.coef ?? 1) !== 1 ? ` · coef. ${num(g.coef)}` : ''}${exChip(g)}</span></button></li>`;
 }
-const INTERVALS = [0, 1, 2, 4, 8, 16, 30];
 function renderCards() {
   const td = today();
   const cards = S.all('card');
   let html = `<div class="toolbar">${newBtn('card', 'Nouvelle fiche')}${cards.length ? `<a class="btn ghost" href="#reviser/all">${icon('play', 16)}Tout réviser</a>` : ''}</div>`;
-  if (!cards.length) return html + emptyBox('Aucune fiche', 'Une fiche = une question au recto, la réponse au verso. Quand tu la connais, elle revient plus tard (1, 2, 4, 8, 16 puis 30 jours). Quand tu la rates, elle revient demain. C’est la répétition espacée.');
+  if (!cards.length) return html + emptyBox('Aucune fiche', 'Une fiche = une question au recto, la réponse au verso. Après chaque réponse (À revoir, Difficile, Compris, Facile), l’appli calcule quand la revoir : juste avant que tu l’oublies. Plus tu la réussis, plus elle s’espace. C’est la répétition espacée.');
   const groups = [[null, 'Sans cours'], ...courses().map(c => [c.id, c.title, c.color])];
   html += groups.map(([cid, title, color]) => {
     const list = cards.filter(k => (k.courseId || null) === cid);
@@ -140,26 +141,38 @@ function renderCards() {
 }
 
 /* ---------- révision ---------- */
+/** Part des fiches réussies (Difficile, Compris, Facile) sur les 30 derniers jours, null si trop peu de réponses. */
+export function retention() {
+  const from = addDays(today(), -30), rs = S.all('card').flatMap(k => (k.rv || []).filter(([d]) => d >= from));
+  return rs.length >= 10 ? Math.round(rs.filter(([, g]) => g > 1).length / rs.length * 100) : null;
+}
 let rev = null; // { scope, queue: [ids], i, show, ok, ko }
 export const resetReview = () => { rev = null; };
 export function renderReview(scope) {
   const td = today();
   if (!rev || rev.scope !== scope) {
-    const pool = S.all('card').filter(k => (scope === 'all' || (scope === 'none' ? !k.courseId : k.courseId === scope)) && (!k.due || k.due <= td));
-    rev = { scope, queue: pool.sort(() => Math.random() - .5).map(k => k.id), i: 0, show: false, ok: 0, ko: 0 };
+    // Avant une évaluation (3 jours ou moins), les fiches du cours passent devant, même un peu en avance.
+    const soon = new Map(D.upcoming().filter(x => x.courseId && diffDays(td, x.date) <= 3).map(x => [x.courseId, diffDays(td, x.date)]));
+    const inScope = k => scope === 'all' || (scope === 'none' ? !k.courseId : k.courseId === scope);
+    const pool = S.all('card').filter(k => inScope(k) && (!k.due || k.due <= td || (soon.has(k.courseId) && k.due <= addDays(td, 3))));
+    const r = k => { const st = F.stateOf(k); return st ? F.recall(st.stab, st.last ? diffDays(st.last, td) : 0) : 0; };
+    pool.sort((a, b) => (soon.get(a.courseId) ?? 99) - (soon.get(b.courseId) ?? 99) || r(a) - r(b) || Math.random() - .5);
+    rev = { scope, queue: pool.map(k => k.id), i: 0, show: false, ok: 0, ko: 0, again: new Set(), soon: [...soon.keys()] };
   }
   const c = scope !== 'all' && scope !== 'none' ? S.get(scope) : null;
   const back = `<a class="back" href="${c ? '#cours/' + esc(scope) : '#etudes/fiches'}">${icon('chev-l', 16)}${c ? esc(c.title) : 'Fiches'}</a>`;
   if (!rev.queue.length) return back + emptyBox('Rien à réviser', 'Toutes tes fiches sont à jour. Reviens demain.', '<a class="btn" href="#etudes/fiches">Mes fiches</a>');
   if (rev.i >= rev.queue.length) {
     const r = rev;
-    return back + `<div class="review-end"><h2>Séance terminée</h2><p><b class="mono">${r.ok}</b> sues · <b class="mono">${r.ko}</b> à revoir demain</p><div class="acts"><a class="btn" href="#etudes/fiches">Terminer</a></div></div>`;
+    const ret = retention();
+    return back + `<div class="review-end"><h2>Séance terminée</h2><p><b class="mono">${r.ok}</b> sues · <b class="mono">${r.ko}</b> ratées puis revues</p>${ret != null ? `<p class="muted">Tu retiens ${ret} % de tes fiches (30 derniers jours).</p>` : ''}<div class="acts"><a class="btn" href="#etudes/fiches">Terminer</a></div></div>`;
   }
   const k = S.get(rev.queue[rev.i]);
   if (!k) { rev.i++; return renderReview(scope); }
   return back + `<div class="review"><div class="review-progress"><span class="meter"><i style="width:${rev.i / rev.queue.length * 100}%"></i></span><span class="mono">${rev.i + 1}/${rev.queue.length}</span></div>
     <button class="flash${rev.show ? ' flipped' : ''}" data-action="rev-flip"><span class="eyebrow">${rev.show ? 'Réponse' : 'Question'}</span><span class="flash-q">${esc(k.front)}</span>${rev.show ? `<span class="flash-a">${esc(k.back)}</span>` : '<span class="muted small">Touche pour voir la réponse</span>'}</button>
-    ${rev.show ? `<div class="rev-acts"><button class="btn big danger-soft" data-action="rev-answer" data-ok="0">À revoir</button><button class="btn big ok" data-action="rev-answer" data-ok="1">Je savais</button></div>` : ''}</div>`;
+    ${rev.show ? `<div class="rev-grades">${[[1, 'À revoir', 'bad'], [2, 'Difficile', 'warn'], [3, 'Compris', 'good'], [4, 'Facile', 'acc']].map(([g, l, t]) => `<button class="rg t-${t}" data-action="rev-answer" data-g="${g}"><b>${l}</b><span>${F.ivLabel(F.next(k, g, td).iv)}</span></button>`).join('')}</div>
+      <p class="hint">${k.courseId && rev.soon.includes(k.courseId) ? 'Évaluation bientôt : les fiches de ce cours passent en premier. ' : ''}Plus tu la réussis, plus elle s’espace.</p>` : ''}</div>`;
 }
 
 export function renderStudy(sub) {
@@ -198,7 +211,7 @@ function renderGrades() {
     const list = groups[k], ga = D.groupAvg(list, sem), ects = list.reduce((s2, c) => s2 + (+c.ects || 0), 0);
     html += section(k || (keys.length > 1 ? 'Autres cours' : 'Mes cours'), `<ul class="list k-list">${list.map(courseRow).join('')}</ul>`, { right: ga != null ? `<span class="n"><b class="mono">${num(ga, 1)}</b>${ects ? ` · ${ects} ECTS` : ''}</span>` : '' });
   });
-  html += `<div class="toolbar">${newBtn('grade', 'Ajouter une note')}</div>`;
+  html += `<div class="toolbar">${newBtn('grade', 'Ajouter une note')}<button class="btn ghost" data-action="paste-grades">${icon('note', 16)}Coller mes notes MyEfrei</button></div>`;
   if (!cs.some(c => c.ue)) html += `<p class="hint">Astuce : renseigne l’UE et le poids de l’examen dans chaque cours (Modifier) pour voir tes moyennes par UE et la note à viser.</p>`;
   return html;
 }
@@ -210,15 +223,16 @@ register({
   'tt-today': () => { ttSel = today(); },
   'tt-shift': el => { const d = +el.dataset.d; ttSel = tt.mode === 'jour' ? addDays(ttSel, d) : tt.mode === 'mois' ? addMonths(ttSel.slice(0, 7) + '-01', d) : addDays(ttSel, 7 * d); },
   'rev-flip': () => { if (rev) rev.show = !rev.show; },
+  'paste-grades': () => pasteSheet(),
   'rev-answer': async el => {
     if (!rev) return;
     const k = S.get(rev.queue[rev.i]);
-    const ok = el.dataset.ok === '1';
+    const g = +el.dataset.g || (el.dataset.ok === '1' ? 3 : 1);
     if (k) {
-      const box = ok ? Math.min(6, (k.box || 1) + 1) : 1;
-      if (ok) rev.ok++; else rev.ko++;
+      const n = F.next(k, g, today()), { iv, ...st } = n;
+      if (g > 1) rev.ok++; else { rev.ko++; if (!rev.again.has(k.id)) { rev.again.add(k.id); rev.queue.push(k.id); } }
       rev.i++; rev.show = false;
-      await S.save({ ...k, box, due: addDays(today(), ok ? INTERVALS[box] : 1), lastReview: today() });
+      await S.save({ ...k, ...st, box: Math.min(6, g === 1 ? 1 : (k.box || 1) + 1), rv: [...(k.rv || []).slice(-19), [today(), g]] });
     } else { rev.i++; rev.show = false; }
   },
 });

@@ -5,6 +5,7 @@ import { addDays, addMonths, habitDueOn, reminderDueOn, dow, refunds, netAmount 
 import { remRow, emptyBox, newBtn, streak, rate, exChip, goalRow, activeGoals } from './common.js';
 import { goalKey, goalProgress } from '../schedule.js';
 import { subnav, openForm } from '../ui.js';
+import { tiles, note } from './kit.js';
 import { register } from '../actions.js';
 
 import { TODO_TABS as TABS } from './tasks.js';
@@ -18,18 +19,38 @@ function renderHabits() {
   let html = `<div class="toolbar">${newBtn('habit', 'Nouvelle habitude')}</div>${hidden ? `<p class="hint">« ${esc(wirdHabit().title)} » est suivi dans l'onglet <a href="#wird">Wird</a>, avec ta série de jours d'affilée.</p>` : ''}`;
   if (!hs.length) return html + emptyBox('Aucune habitude', 'Lecture, sport, méditation, boire assez d’eau… Coche chaque jour ce que tu as fait et regarde ta série grandir. Tu peux choisir les jours concernés et une heure de rappel.');
   const td = today();
-  const days = Array.from({ length: 7 }, (_, i) => addDays(td, i - 6));
+  const days = Array.from({ length: 14 }, (_, i) => addDays(td, i - 13));
+  // En-tête : fait aujourd'hui et régularité des 14 derniers jours (vs les 14 d'avant).
+  const due = hs.filter(h => habitDueOn(h, td)), doneT = due.filter(h => (h.log || {})[td]).length;
+  const r14 = off => { let n = 0, ok = 0; hs.forEach(h => { for (let i = 0; i < 14; i++) { const d = addDays(td, -i - off); if (h.createdAt && d < new Date(h.createdAt).toISOString().slice(0, 10)) continue; if (habitDueOn(h, d)) { n++; if ((h.log || {})[d]) ok++; } } }); return n >= 4 ? Math.round(ok / n * 100) : null; };
+  const a = r14(0) ?? (() => { let n = 0, ok = 0; hs.forEach(h => { for (let i = 0; i < 14; i++) { const d = addDays(td, -i); if (habitDueOn(h, d)) { n++; if ((h.log || {})[d]) ok++; } } }); return n ? Math.round(ok / n * 100) : null; })(), b = r14(14);
+  html += tiles([{ href: '#quotidien', ic: 'check', label: 'Aujourd’hui', value: `${doneT} / ${due.length}`, sub: 'habitudes faites' },
+    { href: '#quotidien', ic: 'chart', label: '14 derniers jours', value: a == null ? '–' : `${a} %`, sub: a != null && b != null ? `${a - b >= 0 ? '+' : '−'}${Math.abs(a - b)} pts vs avant` : 'de régularité' }]);
+  const tip = weakDay(hs);
+  if (tip) html += note('repeat', tip);
   return html + `<div class="habits">${hs.map(h => {
     const st = streak(h), r = rate(h, 30), log = h.log || {};
     return `<article class="habit" style="--c:${esc(h.color || '#3348D8')}">
       <div class="habit-top"><button class="row-main" data-action="edit" data-id="${esc(h.id)}"><span class="row-title">${esc(h.title)}</span><span class="row-meta">${h.days && h.days.length ? esc(h.days.slice().sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b)).map(d => DAYS_S[d]).join(' ')) : 'Tous les jours'}${h.time ? ' · rappel ' + esc(h.time) : ''}${exChip(h)}</span></button>
         <div class="habit-kpi"><b class="mono">${st}</b><span>jour${st > 1 ? 's' : ''} de suite</span></div></div>
-      <div class="habit-days">${days.map(d => {
+      <div class="habit-days d14">${days.map(d => {
         const due = habitDueOn(h, d), on = !!log[d];
-        return `<button class="hday${on ? ' on' : ''}${due ? '' : ' rest'}${d === td ? ' today' : ''}" data-action="toggle-habit" data-id="${esc(h.id)}" data-date="${d}" aria-pressed="${on}" aria-label="${esc(fmtDM(d))}${on ? ', fait' : ''}"><small>${DAYS_1[dow(d)]}</small><span>${on ? icon('check', 14) : +d.slice(8)}</span></button>`;
+        return `<button class="hday${on ? ' on' : ''}${due ? '' : ' rest'}${d === td ? ' today' : ''}${due && !on && d < td ? ' miss' : ''}" data-action="toggle-habit" data-id="${esc(h.id)}" data-date="${d}" aria-pressed="${on}" aria-label="${esc(fmtDM(d))}${on ? ', fait' : ''}"><small>${DAYS_1[dow(d)]}</small><span>${on ? icon('check', 12) : ''}</span></button>`;
       }).join('')}</div>
       <div class="habit-foot"><span class="meter"><i style="width:${r}%"></i></span><span class="mono small">${r} % sur 30 jours</span></div></article>`;
   }).join('')}</div>`;
+}
+
+const DAYS_F = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+/** Le jour de la semaine où une habitude saute le plus souvent (8 dernières semaines). */
+function weakDay(hs) {
+  const td = today(); let best = null;
+  hs.forEach(h => {
+    const miss = Array(7).fill(0), due = Array(7).fill(0);
+    for (let i = 1; i <= 56; i++) { const d = addDays(td, -i); if (h.createdAt && d < new Date(h.createdAt).toISOString().slice(0, 10)) break; if (habitDueOn(h, d)) { due[dow(d)]++; if (!(h.log || {})[d]) miss[dow(d)]++; } }
+    for (let k = 0; k < 7; k++) if (due[k] >= 3) { const r = miss[k] / due[k], others = due.reduce((a, x, j) => j === k ? a : a + x, 0), om = miss.reduce((a, x, j) => j === k ? a : a + x, 0); if (r >= .5 && r > (others ? om / others : 0) + .2 && (!best || r > best.r)) best = { r, h, k }; }
+  });
+  return best ? `Tu rates surtout « ${esc(best.h.title)} » le <b>${DAYS_F[best.k]}</b>${best.h.time ? '' : ' : ajoute une heure de rappel dans l’habitude pour ce jour-là'}.` : '';
 }
 
 function renderRoutines() {

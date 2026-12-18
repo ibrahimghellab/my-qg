@@ -61,13 +61,18 @@ export function taskRow(t, opts = {}) {
     c && !opts.noCourse ? `<span class="cdot"><i style="background:${esc(c.color)}"></i>${esc(c.title)}</span>` : '',
     exChip(t)
   ].filter(Boolean).join('');
+  const st = t.steps || [], sd = st.filter(x => x.done).length, so = openSteps.has(t.id);
+  const stTag = st.length ? `<span class="tag">${icon('list', 12)} ${sd}/${st.length}</span>` : '';
+  const sub = st.length && so ? `<li class="substeps"><ul class="list">${st.map((x, i) => `<li class="row${x.done ? ' done' : ''}"><button class="check${x.done ? ' on' : ''}" data-action="task-step" data-id="${esc(t.id)}" data-i="${i}" aria-label="${esc(x.t)}">${icon('check', 14)}</button><span class="row-main"><span class="row-title">${esc(x.t)}</span></span></li>`).join('')}</ul></li>` : '';
   return `<li class="row${t.done ? ' done' : ''}"${t.done ? '' : ' data-swrow'}>
     <button class="check${t.done ? ' on' : ''}" data-action="toggle-task" data-id="${esc(t.id)}" aria-label="${t.done ? 'Marquer comme à faire' : 'Marquer comme faite'}">${icon('check', 14)}</button>
-    <button class="row-main" data-action="edit" data-id="${esc(t.id)}"><span class="row-title">${esc(t.title)}</span>${meta ? `<span class="row-meta">${meta}</span>` : ''}</button>
+    <button class="row-main" data-action="edit" data-id="${esc(t.id)}"><span class="row-title">${esc(t.title)}</span>${meta || stTag ? `<span class="row-meta">${stTag}${meta}</span>` : ''}</button>
     ${t.priority === 'haute' && !t.done ? '<span class="prio">Urgent</span>' : ''}
+    ${st.length ? `<button class="chev${so ? ' up' : ''} iconbtn sm" data-action="task-steps" data-id="${esc(t.id)}" aria-expanded="${so}" aria-label="Étapes">${icon('chev-r', 16)}</button>` : ''}
     ${t.done ? '' : `<span class="sw-acts" aria-hidden="true"><button class="sw-tom" data-action="task-tomorrow" data-id="${esc(t.id)}" tabindex="-1">${icon('calendar', 18)}Demain</button><button class="sw-ok" data-action="toggle-task" data-id="${esc(t.id)}" tabindex="-1">${icon('check', 18)}Fait</button></span>`}
-  </li>`;
+  </li>${sub}`;
 }
+const openSteps = new Set();
 
 export function remRow(r, opts = {}) {
   const td = today(), done = r.lastDone === td;
@@ -168,7 +173,7 @@ register({
       const next = nextRuleDate(rule, t.anchor || t.due, addDays(base, 1));
       const log = [...(t.doneLog || []).slice(-60), stamp];
       if (next) {
-        await S.save({ ...t, due: next, anchor: t.anchor || t.due, doneLog: log });
+        await S.save({ ...t, due: next, anchor: t.anchor || t.due, doneLog: log, steps: (t.steps || []).map(x => ({ ...x, done: false })) });
         toast(`Fait. Prochaine fois : ${fmtShort(next)}`);
       } else {
         await S.save({ ...t, done: true, doneAt: stamp, doneLog: log });
@@ -178,6 +183,14 @@ register({
       await S.save({ ...t, done: !t.done, doneAt: t.done ? null : stamp });
       if (!t.done) toast('Bien joué, c’est fait');
     }
+  },
+  'task-steps': el => { const id = el.dataset.id; openSteps.has(id) ? openSteps.delete(id) : openSteps.add(id); },
+  'task-step': async el => {
+    const t = S.get(el.dataset.id); if (!t) return; haptic();
+    const steps = (t.steps || []).map((x, i) => i === +el.dataset.i ? { ...x, done: !x.done } : x);
+    const all = steps.length && steps.every(x => x.done);
+    if (all && !t.done && !normRule(t)) { await S.save({ ...t, steps, done: true, doneAt: new Date().toISOString() }); openSteps.delete(t.id); toast('Dernière étape faite : tâche terminée'); }
+    else await S.save({ ...t, steps });
   },
   'done-reminder': async el => {
     const r = S.get(el.dataset.id); if (!r) return; haptic();

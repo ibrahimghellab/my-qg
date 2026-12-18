@@ -3,7 +3,7 @@
 // - POST { barcode: '3017620422003' } -> { product } (fiche Open Food Facts)
 // - POST { parse: 'dentiste jeudi 14h', today: '2026-12-02', now: '01:05' } -> { type, … } (ajout rapide en langage naturel)
 // - POST { image?: base64 (jpeg), mime?: 'image/jpeg', text?: 'description ou précision' }
-//   -> { title, items: [{ name, portion, grams, kcal, protein, carbs, fat }], confidence, note, model }
+//   -> { title, items: [{ name, portion, grams, kcal, protein, carbs, fat, fiber }], confidence, note, model }
 // La photo n'est jamais stockée : elle est envoyée à Gemini puis oubliée.
 import { createClient } from 'npm:@supabase/supabase-js@2.105.4';
 
@@ -25,6 +25,7 @@ const PROMPT = `Tu es un nutritionniste. Estime les calories et les macronutrime
 - Compte l'huile, le beurre et les sauces probables, souvent oubliés.
 - Si l'utilisateur précise une quantité ou un ingrédient, cette précision est prioritaire sur la photo.
 - Valeurs réalistes pour des portions françaises courantes. Arrondis : grammes à 5 près, kcal à 5 près, macros à l'unité.
+- fiber = fibres alimentaires en grammes (légumes, légumineuses, céréales complètes, fruits en ont ; viande, huile, sucre n'en ont pas).
 - title : nom court du repas en français (ex. « Poulet curry et riz »).
 - confidence : "haute", "moyenne" ou "basse".
 - note : une phrase courte sur ce qui rend l'estimation incertaine (ou chaîne vide).
@@ -40,9 +41,9 @@ const SCHEMA = {
         type: 'OBJECT',
         properties: {
           name: { type: 'STRING' }, portion: { type: 'STRING' }, grams: { type: 'NUMBER' },
-          kcal: { type: 'NUMBER' }, protein: { type: 'NUMBER' }, carbs: { type: 'NUMBER' }, fat: { type: 'NUMBER' },
+          kcal: { type: 'NUMBER' }, protein: { type: 'NUMBER' }, carbs: { type: 'NUMBER' }, fat: { type: 'NUMBER' }, fiber: { type: 'NUMBER' },
         },
-        required: ['name', 'grams', 'kcal', 'protein', 'carbs', 'fat'],
+        required: ['name', 'grams', 'kcal', 'protein', 'carbs', 'fat', 'fiber'],
       },
     },
     confidence: { type: 'STRING', enum: ['haute', 'moyenne', 'basse'] },
@@ -185,7 +186,7 @@ Deno.serve(async req => {
   if (err) return err;
   const items = (Array.isArray(out.items) ? out.items : []).slice(0, 20).map((i: any) => ({
     name: String(i.name ?? '').slice(0, 80), portion: String(i.portion ?? '').slice(0, 60),
-    grams: n(i.grams), kcal: n(i.kcal), protein: n(i.protein), carbs: n(i.carbs), fat: n(i.fat),
+    grams: n(i.grams), kcal: n(i.kcal), protein: n(i.protein), carbs: n(i.carbs), fat: n(i.fat), fiber: n(i.fiber),
   }));
   return json({ title: String(out.title ?? 'Repas').slice(0, 80), items, confidence: out.confidence ?? 'moyenne', note: String(out.note ?? '').slice(0, 300), model });
 });

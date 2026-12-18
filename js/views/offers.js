@@ -1,7 +1,9 @@
 // « Complétude » : offres de cours (toutes les 2 min), élèves, heures et paie relevés dans l'espace intervenant.
 import { route, module } from '../router.js';
 import * as S from '../store.js';
-import { esc, icon, ls, toast, plural, num, DAYS_S } from '../util.js';
+import { esc, icon, ls, toast, plural, num, DAYS_S, today } from '../util.js';
+import { addDays } from '../schedule.js';
+import { freeSlots } from './plan.js';
 import { openForm, subnav } from '../ui.js';
 import { register } from '../actions.js';
 
@@ -79,6 +81,25 @@ const passes = (o, p = prefs()) => (!p.skipIncompatible || !o.incompatible) && !
 export const newOffers = () => { const s = seenIds(), p = prefs(); return activeOffers().filter(o => passes(o, p) && !s.has(o.id) && Date.now() - new Date(o.firstSeen).getTime() < 3 * 864e5); };
 const ago = iso => { if (!iso) return 'jamais'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `le ${new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`; };
 
+/* ---------- compatibilité avec l'agenda ---------- */
+const durMin = o => { const m = String(o.duree || '').match(/(\d+)\s*h\s*(\d*)/); return m ? +m[1] * 60 + (+m[2] || 0) : 60; };
+const travel = o => Math.max(20, Math.round(bestKm(o) * 2.2 / 5) * 5); // transports : environ 2 min par km, aller
+const fmtH = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+const DS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+/** Créneaux libres des 2 prochaines semaines où le cours tient (trajet aller-retour compris), aux heures habituelles. */
+export function fitOf(o) {
+  const need = durMin(o) + 2 * travel(o), td = today(), out = [];
+  const start = (o.debut || '').match(/(\d{2})\/(\d{2})\/(\d{4})/), from = start ? `${start[3]}-${start[2]}-${start[1]}` : td;
+  for (let i = 0; i < 21 && out.length < 12; i++) {
+    const d = addDays(from > td ? from : td, i), w = new Date(d + 'T12:00:00Z').getUTCDay(), we = w === 0 || w === 6;
+    if ((we && !o.weekend) || (!we && o.semaine === false)) continue;
+    const [a0, b0] = we ? [9 * 60, 19 * 60] : [16 * 60 + 30, 20 * 60 + 30];
+    freeSlots(d, need).forEach(([a, b]) => { const st = Math.max(a, a0), en = Math.min(b, b0 + travel(o)); if (en - st >= need) out.push({ d, at: st + travel(o), w }); });
+  }
+  return { n: out.length, first: out[0] || null, need };
+}
+const fitText = f => f.n ? `${plural(f.n, 'créneau')} libre${f.n > 1 ? 's' : ''} sur 3 semaines · ex. ${DS[f.first.w]} ${+f.first.d.slice(8)} à ${fmtH(f.first.at)}` : 'pas de créneau assez long dans ton agenda';
+
 function card(o, isNew, p = prefs()) {
   const ds = dists(o, p), b = Math.min(...ds.map(d => d.km));
   const dist = `<div class="offer-dist">${ds.map(d => `<span class="${d.km === b ? 'best' : ''}">${esc(d.label)}${d.days ? ` <small>(${esc(daysText(d.days))})</small>` : ''} <b class="mono">${esc(kmS(d.km))}</b></span>`).join('')}</div>`;
@@ -88,6 +109,7 @@ function card(o, isNew, p = prefs()) {
     <div class="offer-meta"><span>${icon('map', 14)} ${esc(o.ville)}</span><span>${esc(o.frequence || '')}${o.duree ? ', ' + esc(o.duree) : ''}</span></div>
     ${dist}
     <p class="offer-price">${esc((o.prix || '').replace(' nets avant PAS', ' net avant impôt'))}</p>
+    ${(() => { const f = fitOf(o); return `<p class="offer-fit${f.n ? ' ok' : ' no'}">${icon(f.n ? 'calendar' : 'alert', 14)} ${esc(fitText(f))}</p>`; })()}
     <div class="row-meta">${o.debut ? `<span>${esc(o.debut)}</span>` : ''}${dispo.length ? `<span class="tag">Compatible ${esc(dispo.join(', '))}</span>` : ''}${o.eleve ? `<span>${esc(o.eleve)}</span>` : ''}<span>repérée ${esc(ago(o.firstSeen))}</span></div>
   </article>`;
 }
@@ -107,7 +129,8 @@ function renderOfferList() {
   const fresh = new Set(newOffers().map(o => o.id));
   const gone = S.all('offer').filter(o => !o.active).sort((a, b) => (b.goneAt || '').localeCompare(a.goneAt || '')).slice(0, 10);
   setTimeout(() => markSeen(list.map(o => o.id)), 2500);
-  const shown = list.filter(o => passes(o, p)).sort((a, b) => bestKm(a, p) - bestKm(b, p));
+  const fits = new Map(list.map(o => [o.id, fitOf(o).n > 0]));
+  const shown = list.filter(o => passes(o, p)).sort((a, b) => (fits.get(b.id) - fits.get(a.id)) || bestKm(a, p) - bestKm(b, p));
   if (needGeocode(p)) geocodePlaces(p);
   const hidden = list.length - shown.length;
   const geo = shown.filter(o => o.lat != null).length;
@@ -122,7 +145,7 @@ function renderOfferList() {
     <p class="hint">Positions approximatives (à environ 1 km près) : la zone colorée indique le secteur, pas l'adresse. ${geo < shown.length ? `${shown.length - geo} offre(s) sans position apparaîtront après la prochaine vérification.` : ''} Touche une zone pour voir l'offre.</p>` : ''}
   ${view.mode === 'carte' ? '' : shown.length ? `<div class="offers">${shown.map(o => card(o, fresh.has(o.id), p)).join('')}</div>`
     : `<div class="welcome"><h3>Aucune offre pour l'instant</h3><p>${st.lastCheck ? 'Dès qu’une offre apparaît dans ton espace intervenant, elle s’affiche ici et tu reçois une notification.' : 'La première vérification n’a pas encore eu lieu.'}</p></div>`}
-  ${shown.length && view.mode !== 'carte' ? `<p class="hint">Triées de la plus proche à la plus loin, en comptant le lieu le plus pratique : chez toi, ou le travail / l'école les jours où tu y es.${places(p).length ? '' : ' Ajoute les adresses de ton travail et de ton école dans « Filtres ».'} Depuis le travail et l'école, distance à vol d'oiseau (à 1 km près).</p>` : ''}
+  ${shown.length && view.mode !== 'carte' ? `<p class="hint">D’abord celles qui rentrent dans ton agenda (cours + trajet aller-retour, en semaine après 16 h 30, le week-end en journée), puis de la plus proche à la plus loin, en comptant le lieu le plus pratique : chez toi, ou le travail / l'école les jours où tu y es.${places(p).length ? '' : ' Ajoute les adresses de ton travail et de ton école dans « Filtres ».'} Depuis le travail et l'école, distance à vol d'oiseau (à 1 km près).</p>` : ''}
   ${hidden ? `<p class="hint">${plural(hidden, 'offre masquée')} par tes filtres (${[p.skipIncompatible && 'incompatibles', p.noGirls && 'élèves filles', `au-delà de ${esc(String(p.maxKm))} km`].filter(Boolean).join(', ')}).</p>` : ''}
   ${gone.length ? `<section class="panel"><details><summary>Offres disparues récemment (${gone.length})</summary><ul class="list">${gone.map(o => `<li class="row done"><span class="row-main"><span class="row-title">${esc(o.matiere)} · ${esc(o.niveau)} à ${esc(o.ville)}</span><span class="row-meta">disparue ${esc(ago(o.goneAt))}, sans doute attribuée</span></span></li>`).join('')}</ul></details></section>` : ''}
   <p class="hint">Ces offres contiennent des informations sur des familles : elles restent privées, dans ton compte uniquement.</p>`;

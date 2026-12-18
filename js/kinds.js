@@ -45,16 +45,21 @@ export const KINDS = {
       { k: 'priority', label: 'Priorité', type: 'select', options: [['haute', 'Urgente'], ['normale', 'Normale'], ['basse', 'Basse']], default: 'normale' },
       { k: 'category', label: 'Catégorie', list: catList, optional: true, placeholder: 'Perso, Études…' },
       ...(S.all('course').length ? [{ k: 'courseId', label: 'Cours lié', type: 'select', options: courseOpts() }] : []),
+      { k: 'est', label: 'Durée estimée', type: 'select', options: [['', 'Je ne sais pas'], ['15', '15 min'], ['30', '30 min'], ['60', '1 h'], ['90', '1 h 30'], ['120', '2 h'], ['180', '3 h']], default: '', optional: true, hint: 'Sert à planifier ta journée.' },
+      { k: 'steps_txt', label: 'Étapes (une par ligne)', type: 'lines', full: true, optional: true, placeholder: 'Lire le sujet\nFaire le modèle\nDéposer sur Moodle', hint: 'La tâche se coche toute seule quand la dernière étape est faite.' },
       ...recurFields(),
       { k: 'notes', label: 'Notes', type: 'textarea', full: true, optional: true },
     ],
     defaults: { priority: 'normale', done: false },
     validate: v => rep(v) && !v.due ? 'Choisis une échéance : ce sera la première date de la répétition.' : null,
-    unmap: it => ({ ...it, ...fromRule(it) }),
+    unmap: it => ({ ...it, ...fromRule(it), steps_txt: (it.steps || []).map(x => x.t) }),
     map: (v, item) => {
       const rule = toRule(v);
       const anchor = rule ? (item.anchor && item.due === v.due ? item.anchor : v.due) : null;
-      return { ...stripR(v), rule, recur: null, anchor };
+      const old = (item && item.steps) || [];
+      const steps = (v.steps_txt || []).map(t => ({ t, done: !!old.find(o => o.t === t && o.done) }));
+      const o = { ...stripR(v), rule, recur: null, anchor, steps, est: v.est ? +v.est : null };
+      delete o.steps_txt; return o;
     },
   },
   goal: {

@@ -13,6 +13,7 @@ import { syncCourses } from './courses-sync.js';
 // Chaque écran s'enregistre dans le routeur à l'import (route() / module()). L'ordre n'a pas d'importance.
 import './views/today.js';
 import './views/tasks.js';
+import './views/plan.js';
 import './views/daily.js';
 import './views/wird.js';
 import './views/calendar.js';

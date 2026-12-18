@@ -10,11 +10,12 @@ import { dayEntries } from './calendar.js';
 import { todayEntries, todayProgress, goalsPanel } from './tasks.js';
 import { newOffers, cplTodo, activeOffers, bestKm } from './offers.js';
 import { liveSession, programs, weekCount, suggestion } from './gym.js';
-import { medPanel, targets, dayTotals } from './health.js';
+import { medPanel, targets, dayTotals, medsLow } from './health.js';
 import { wirdStarted, plan, wirdStreak } from './wird.js';
 import { tiles } from './kit.js';
 import { isDismissed } from '../alerts.js';
 import { budgetLine } from './budget.js';
+import { planPanel, dayPlan, eveningId } from './plan.js';
 
 /** Carte de la zone « À traiter » : hot = carte pleine (urgent), key = masquable jusqu'à demain. */
 const prioCard = ({ hot, crit, ic, title, sub, href, key }) => key
@@ -67,6 +68,9 @@ export function renderToday() {
   if (late.length && !isDismissed('today-late:' + td)) prio.push(prioCard({ crit: true, ic: 'tasks', title: `${plural(late.length, 'tâche')} en retard`, sub: late.slice(0, 2).map(t => t.title).join(' · '), href: '#taches', key: 'today-late:' + td }));
   S.all('exam').filter(e => e.date >= td && diffDays(td, e.date) <= 2).forEach(e => { const k = `today-exam:${e.id}:${td}`, n = diffDays(td, e.date); if (!isDismissed(k)) prio.push(prioCard({ ic: 'book', title: `${evL(e)} ${n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : 'après-demain'} : ${e.title}`, sub: [e.time, e.place].filter(Boolean).join(' · '), href: '#etudes/evaluations', key: k })); });
   S.all('deadline').filter(d => !d.done && d.date && diffDays(td, d.date) <= 3).forEach(d => { const k = `today-dl:${d.id}:${td}`, n = diffDays(td, d.date); if (!isDismissed(k)) prio.push(prioCard({ crit: n < 0, ic: 'file', title: d.title, sub: n < 0 ? 'Échéance dépassée' : n === 0 ? "Échéance aujourd'hui" : `Échéance dans ${plural(n, 'jour')}`, href: '#papiers', key: k })); });
+  medsLow(td).forEach(({ m, s }) => { const k = `today-med:${m.id}:${td}`; if (!isDismissed(k)) prio.push(prioCard({ crit: s.days <= 2, ic: 'heart', title: `${m.title} : ${s.days <= 0 ? 'plus de doses' : `plus que ${plural(s.days, 'jour')}`}`, sub: s.rxLeft != null && s.rxLeft < 0 ? 'Ordonnance expirée : prends rendez-vous chez le médecin.' : 'Passe à la pharmacie, puis « Boîte » dans Santé › Médicaments.', href: '#sante/medicaments', key: k })); });
+  const hNow = new Date().getHours();
+  if (hNow >= 20 && !S.get(eveningId(td)) && !isDismissed('today-soir:' + td)) prio.push(prioCard({ ic: 'moon', title: 'Bilan du soir', sub: '2 minutes : ta journée, ton ressenti, et ce qui passe à demain.', href: '#soir', key: 'today-soir:' + td }));
   let html = prio.length ? `<div class="prio-zone" aria-label="À traiter">${prio.join('')}</div>` : '';
 
   if (!S.all().filter(i => i.kind !== 'settings').length) {
@@ -91,7 +95,10 @@ export function renderToday() {
   const panels = [];
   const todo = todayEntries({ withLate: true });
   const [dn, tn] = todayProgress(todo);
-  panels.push(`<section class="panel today-panel"><div class="panel-h"><h3>À faire dans la journée</h3><span class="n">${dn}/${tn}</span><a class="link" href="#taches">Tout voir</a></div>
+  const pp = planPanel(td);
+  if (pp) panels.push(pp);
+  const planCta = !dayPlan(td) && hNow < 15 && S.all('task').some(t => !t.done) ? `<a class="line-cta pl-cta" href="#planifier"><span>${icon('target', 18)}<b>Planifier ma journée</b><small>3 priorités, placées dans tes trous libres</small></span>${icon('chev-r', 18)}</a>` : '';
+  panels.push(`<section class="panel today-panel"><div class="panel-h"><h3>À faire dans la journée</h3><span class="n">${dn}/${tn}</span><a class="link" href="#taches">Tout voir</a></div>${planCta}
     ${todo.length ? `<ul class="list">${todo.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`);
   const mp = medPanel();
   if (mp) panels.push(mp);

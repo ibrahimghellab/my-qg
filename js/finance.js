@@ -175,3 +175,28 @@ export function wishState(w, now = Date.now()) {
   return now >= (w.until || 0) ? 'ready' : 'wait';
 }
 export const savedByDropping = (wishes, since = '') => sum(wishes.filter(w => w.status === 'dropped' && (w.decidedOn || '') >= since), w => w.amount);
+
+/* ---------- solde prévu ---------- */
+/**
+ * Solde jour par jour sur `days` jours : solde actuel − dépense du quotidien habituelle − prélèvements + salaire.
+ * perDay : budget du quotidien par jour s'il est réglé, sinon la moyenne des 60 derniers jours.
+ */
+export function forecast({ expenses, subs, settings, td, balance, days = 30 }) {
+  if (balance == null) return null;
+  const cyc = payCycle(expenses, settings, td), free = +(settings.budgetPlan || {}).free || 0, R = refunds(expenses);
+  const past = sum(expenses.filter(e => isDaily(e) && e.date >= addDays(td, -60) && e.date < td), e => netAmount(e, R)) / 60;
+  const perDay = free ? free * 12 / 365 : past;
+  const end = addDays(td, days), debits = upcomingDebits(subs, addDays(td, 1), addDays(end, 1));
+  const pays = []; let p = cyc.next;
+  for (let i = 0; cyc.income && p && p <= end && i < 3; i++) { if (p > td) pays.push({ date: p, amount: cyc.income }); p = addMonths(p, 1); }
+  const pts = [{ d: td, v: balance }]; let v = balance;
+  for (let i = 1; i <= days; i++) {
+    const d = addDays(td, i);
+    v -= perDay;
+    debits.filter(x => x.date === d).forEach(x => { v -= x.amount; });
+    pays.filter(x => x.date === d).forEach(x => { v += x.amount; });
+    pts.push({ d, v });
+  }
+  const min = pts.reduce((a, x) => x.v < a.v ? x : a, pts[0]);
+  return { pts, min, end: pts[pts.length - 1], perDay, debits, pays };
+}

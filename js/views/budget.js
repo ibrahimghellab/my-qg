@@ -7,7 +7,8 @@ import { EXP_OUT, EXP_IN, KINDS, shopKey } from '../kinds.js';
 import { openForm, openSheet, closeSheet } from '../ui.js';
 import { register } from '../actions.js';
 import { route, module } from '../router.js';
-import { suggestFree, unsortedMonthly, purchaseFacts, hourlyFrom, toSort, monthReview, wishState, savedByDropping, WAIT_H, isDaily } from '../finance.js';
+import { suggestFree, unsortedMonthly, purchaseFacts, hourlyFrom, toSort, monthReview, wishState, savedByDropping, WAIT_H, isDaily, forecast } from '../finance.js';
+import { bankBalance } from './bank.js';
 import { exChip } from './common.js';
 import { hero, section, list, row, gauge, note, minibars } from './kit.js';
 import { money, budget, hasFree, budgetTabs, catBadge, catCol, eurShort, syncSubsFromBank } from './money.js';
@@ -57,6 +58,8 @@ function renderHome() {
     ${b.balance != null ? `<div class="k-split"><div><span>Sur tes comptes</span><b class="mono">${eurShort(b.balance)}</b></div><div><span>Après les prélèvements</span><b class="mono ${b.afterDebits < 0 ? 'low' : ''}">${eurShort(b.afterDebits)}</b></div></div>` : ''}`,
     { n: b.reserved ? `${eurShort(b.reserved)} réservés` : '' });
 
+  html += forecastPanel(td);
+
   // À faire
   const ns = toSort(S.all('expense'), td).length, ready = S.all('wish').filter(w => wishState(w) === 'ready').length;
   const todo = [];
@@ -68,6 +71,28 @@ function renderHome() {
   html += bankPanel();
   if (hasFree()) html += `<div class="toolbar"><button class="btn sm ghost" data-action="budget-setup">${icon('settings', 14)}Régler le budget</button><button class="btn sm ghost" data-action="set-caps">Plafonds par catégorie</button></div>`;
   return html;
+}
+
+/* ================= Solde prévu sur 30 jours ================= */
+const ALERT = 300;
+function forecastPanel(td) {
+  const f = forecast({ ...money(), balance: bankBalance() });
+  if (!f) return '';
+  const W = 340, H = 130, vs = f.pts.map(p => p.v), lo = Math.min(0, ...vs, ALERT), hi = Math.max(...vs) * 1.05 || 1;
+  const x = i => 4 + i * (W - 8) / (f.pts.length - 1), y = v => 6 + (hi - v) / (hi - lo) * (H - 12);
+  const line = f.pts.map((p, i) => `${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const iMin = f.pts.indexOf(f.min), danger = f.min.v < ALERT;
+  const svg = `<svg class="fc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Solde prévu : ${eurShort(f.end.v)} le ${esc(fmtShort(f.end.d))}, au plus bas ${eurShort(f.min.v)} le ${esc(fmtShort(f.min.d))}">
+    <line class="fc-alert" x1="0" x2="${W}" y1="${y(ALERT).toFixed(1)}" y2="${y(ALERT).toFixed(1)}"/>${lo < 0 ? `<line class="fc-zero" x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>` : ''}
+    <polyline class="fc-line" points="${line}"/><circle class="fc-dot" cx="${x(0)}" cy="${y(f.pts[0].v).toFixed(1)}" r="4.5"/>
+    ${iMin > 0 && iMin < f.pts.length - 1 ? `<circle class="fc-dot${danger ? ' bad' : ''}" cx="${x(iMin).toFixed(1)}" cy="${y(f.min.v).toFixed(1)}" r="4"/>` : ''}<circle class="fc-dot" cx="${x(f.pts.length - 1).toFixed(1)}" cy="${y(f.end.v).toFixed(1)}" r="4"/></svg>`;
+  const ev = [...f.debits.map(d => ({ d: d.date, t: d.sub.title, m: 'prélèvement', a: -d.amount })), ...f.pays.map(p => ({ d: p.date, t: 'Paie', m: 'salaire attendu', a: p.amount }))].sort((a, b) => a.d.localeCompare(b.d));
+  const rows = ev.slice(0, 8).map(e => `<li class="row k-row">${dateChip(e.d)}<span class="row-main"><span class="row-title">${esc(e.t)}</span><span class="row-meta">${e.m}</span></span><span class="k-right${e.a > 0 ? ' t-good' : ''}"><b class="mono">${e.a > 0 ? '+' : '−'}${eurShort(Math.abs(e.a))}</b></span></li>`).join('');
+  return section('Les 30 prochains jours', `<div class="fc-top"><div class="k-big"><b class="k-num">${eurShort(f.end.v)}</b><span class="k-unit">le ${esc(fmtShort(f.end.d))}</span></div><span class="fc-chip${danger ? ' bad' : ''}">${danger ? `sous ${eurShort(ALERT)} le ${esc(fmtShort(f.min.d))}` : `jamais sous ${eurShort(Math.floor(f.min.v / 50) * 50)}`}</span></div>
+    ${svg}<div class="fc-ax"><span>auj. ${eurShort(f.pts[0].v)}</span><span>${esc(fmtShort(f.end.d))}</span></div>
+    <p class="k-cap"><i class="fc-lg"></i>seuil d’alerte ${eurShort(ALERT)} · entre deux, ${eurShort(f.perDay)} de dépense du quotidien par jour.</p>
+    ${danger ? note('alert', `Au plus bas, <b>${eurShort(f.min.v)}</b> le ${esc(fmtShort(f.min.d))}. Garde de la marge avant ${f.pays[0] ? 'la paie' : 'cette date'}.`, 'warn') : ''}
+    ${rows ? `<ul class="list k-list">${rows}</ul>` : ''}`);
 }
 
 /* ================= Opérations ================= */

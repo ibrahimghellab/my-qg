@@ -241,8 +241,10 @@ export function calTargets(p, kg, year) {
   const tdee = bmr * (+p.activity || 1.2);
   const deficit = (+p.rate || 0) * 7700 / 7;
   const floor = p.sex === 'f' ? 1200 : 1500;
-  const target = Math.max(floor, Math.round((tdee - deficit) / 10) * 10);
-  return { kg, bmr: Math.round(bmr), tdee: Math.round(tdee), deficit: Math.round(deficit), target, floored: target > tdee - deficit + 5, protein: Math.round(kg * 1.6) };
+  const calc = Math.max(floor, Math.round((tdee - deficit) / 10) * 10);
+  // Objectif adaptatif accepté (recalculé à partir des repas et de la tendance de poids).
+  const target = +p.kcalOverride > 0 ? Math.max(floor, Math.round(+p.kcalOverride / 10) * 10) : calc;
+  return { kg, bmr: Math.round(bmr), tdee: Math.round(tdee), deficit: Math.round(deficit), target, calc, adaptive: target !== calc, floored: !(+p.kcalOverride > 0) && calc > tdee - deficit + 5, protein: Math.round(kg * 1.6) };
 }
 const sumK = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
 /** Totaux d'une journée. Apple Santé : seule l'activité au-delà de ce que le profil prévoit déjà compte en plus. */

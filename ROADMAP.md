@@ -22,8 +22,8 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Quatre tuiles : budget du jour, calories restantes, wird, salle | Fait (v1.31) | Apple Forme |
 | « Ma journée » : seulement ce qui a une vraie heure, avec un repère « maintenant » | Fait (v1.31) | Structured |
 | « À faire dans la journée » : liste à cocher, l'heure d'une tâche n'est qu'un rappel | Fait (v1.31) | Things 3 |
-| « Planifier ma journée » le matin : passer en revue les tâches en retard et sans date, choisir celles d'aujourd'hui | À faire | Sunsama, Things 3 |
-| Bilan du soir en une minute : ce qui a été fait, ce qui glisse à demain, humeur du jour | Idée | Sunsama, Daylio |
+| « Planifier ma journée » le matin : passer en revue les tâches en retard et sans date, choisir celles d'aujourd'hui | Fait (v1.32) | Sunsama, Things 3 |
+| Bilan du soir en une minute : ce qui a été fait, ce qui glisse à demain, humeur du jour | Fait (v1.32) | Sunsama, Daylio |
 | Widget sur l'écran d'accueil de l'iPhone (budget, calories, prochaine tâche) | Idée : pas possible pour une PWA, il faudrait passer par Raccourcis | Streaks |
 
 ## Tâches, habitudes, routines
@@ -35,8 +35,8 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Rangement par période : En retard, Aujourd'hui, Cette semaine, Plus tard, Un jour | Fait (v1.31) | Things 3 |
 | Tâches répétées, priorités, catégories | Fait | Todoist |
 | Habitudes, routines en étapes, objectifs de la semaine ou du mois | Fait | TickTick |
-| Sous-tâches avec progression (ex. TP en 2 parties) | À faire | Todoist, TickTick |
-| Grille de régularité pour chaque habitude (comme celle du wird) | À faire | TickTick, Streaks |
+| Sous-tâches avec progression (ex. TP en 2 parties) | Fait (v1.32) | Todoist, TickTick |
+| Grille de régularité pour chaque habitude (comme celle du wird) | Fait (v1.32) | TickTick, Streaks |
 | Matrice urgent / important pour trier les tâches | Idée | TickTick |
 | Rappel « tu n'as rien coché depuis 3 jours » sur une habitude, sans culpabiliser | Idée | Streaks |
 | Jokers : une habitude peut sauter un jour par semaine sans casser la série | Idée | Streaks, Duolingo |
@@ -60,9 +60,9 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Mode concentration avec bilan par chapitre à la fin | Fait (v1.30) | Forest |
 | Moyennes par matière et par UE, note nécessaire à l'examen | Fait (v1.30) | |
 | Synchronisation Moodle : rendus, quiz, chapitres, notes | En cours : à tester avec la vraie clé Moodle | |
-| Notes MyEfrei | En cours : connexion serveur impossible à cause du captcha ; solution prévue : bouton « Coller mes notes » | |
+| Notes MyEfrei | Fait (v1.32) : bouton « Coller mes notes » (copier-coller depuis MyEfrei) | |
 | Fiches de révision | Fait | Anki |
-| Vraie répétition espacée des fiches (intervalles qui s'allongent selon tes réponses, de type FSRS) | À faire | Anki |
+| Vraie répétition espacée des fiches (intervalles qui s'allongent selon tes réponses, de type FSRS) | Fait (v1.32) | Anki |
 | Générer des fiches à partir d'un cours ou d'un PDF Moodle avec Gemini | Idée | StudySmarter, Quizlet |
 | Statistiques de concentration : heures par matière et par semaine | Idée | Forest |
 
@@ -77,10 +77,10 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Sport de l'agenda compté automatiquement ; import Apple Santé | Fait | |
 | Bilan du jour avec conseils concrets ; tendance de poids lissée | Fait | MacroFactor |
 | Médicaments avec prises à cocher | Fait | Medisafe |
-| Objectif adaptatif : dépense réelle calculée chaque semaine à partir des repas et de la tendance de poids, objectif recalé | À faire | MacroFactor |
-| « Même chose qu'hier » et aliments récents en un geste | À faire | MyFitnessPal, MacroFactor |
-| Eau et fibres | Idée | Cronometer |
-| Rappel de renouvellement d'ordonnance quand le stock d'un médicament baisse | Idée | Medisafe |
+| Objectif adaptatif : dépense réelle calculée chaque semaine à partir des repas et de la tendance de poids, objectif recalé | Fait (v1.32) | MacroFactor |
+| « Même chose qu'hier » et aliments récents en un geste | Fait (v1.32) | MyFitnessPal, MacroFactor |
+| Eau et fibres | Fait (v1.32) | Cronometer |
+| Rappel de renouvellement d'ordonnance quand le stock d'un médicament baisse | Fait (v1.32) | Medisafe |
 | Humeur, sommeil, énergie, et liens avec le sport et l'alimentation (« moins bien dormi → moins d'énergie ») | Idée | Bearable, Daylio |
 
 ## Salle
@@ -91,9 +91,9 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Réordonner les exercices par appui long, bibliothèque d'exercices | Fait (v1.28) | Hevy |
 | Objectif de la semaine en pastilles, dernière séance (volume, séries, records battus) | Fait (v1.31) | Hevy |
 | Courbe de progression par exercice | Fait (v1.31) | Strong |
-| Maximum estimé sur une répétition (1RM) et son évolution | À faire | Strong |
-| Séries par muscle et par semaine, pour voir ce qui est négligé | À faire | Hevy |
-| Alerte « record battu » pendant la séance | À faire | Hevy, Strong |
+| Maximum estimé sur une répétition (1RM) et son évolution | Fait (v1.32) | Strong |
+| Séries par muscle et par semaine, pour voir ce qui est négligé | Fait (v1.32) | Hevy |
+| Alerte « record battu » pendant la séance | Fait (v1.32) | Hevy, Strong |
 | Calcul des disques à mettre sur la barre, séries d'échauffement proposées | Idée | Strong |
 | Semaine plus légère proposée quand les charges stagnent depuis 3 séances | Idée | Fitbod |
 
@@ -106,7 +106,7 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Série de jours avec rattrapage | Fait | Tarteel |
 | Grille de régularité sur 6 semaines (entière, partielle, manquée) | Fait (v1.31) | Tarteel |
 | Questions religieuses avec source | Fait | |
-| Noter les passages où tu bloques, pour les revoir plus souvent | À faire | Tarteel |
+| Noter les passages où tu bloques, pour les revoir plus souvent | Fait (v1.32) | Tarteel |
 | Révision espacée des portions fragiles (elles reviennent plus tôt) | Idée | HeifzLoop |
 | Écouter un récitateur sur la portion du jour, N fois | Idée | Tarteel |
 | Horaires de prière et rappels | Idée | |
@@ -119,7 +119,7 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 | Synchronisation bancaire, opérations catégorisées, à trier | Fait | Bankin' |
 | Prélèvements recalés sur les vrais débits | Fait (v1.28) | Bankin' |
 | Frein avant achat, envies, objectifs d'épargne, bilan | Fait (v1.29) | YNAB |
-| Solde prévu sur 30 jours (paie et prélèvements à venir) | À faire | Linxo, Monarch Money |
+| Solde prévu sur 30 jours (paie et prélèvements à venir) | Fait (v1.32) | Linxo, Monarch Money |
 | Donner un rôle à chaque euro dès la paie (méthode des enveloppes) | Idée | YNAB |
 | Rapport du mois : où est parti l'argent, comparé au mois d'avant | Idée | Bankin', Monarch Money |
 
@@ -129,7 +129,7 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 |---|---|---|
 | Surveillance des nouvelles offres avec notification | Fait | |
 | Élèves suivis, heures à déclarer | Fait | |
-| Trier les offres selon les trous libres de l'agenda | À faire : vérifier d'abord quels horaires les offres donnent | |
+| Trier les offres selon les trous libres de l'agenda | Fait (v1.32) | |
 | Revenus du mois : heures faites et prévues | Idée | |
 
 ## Papiers

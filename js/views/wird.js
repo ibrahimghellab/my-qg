@@ -222,6 +222,7 @@ export function renderWird() {
       ${(() => { const k = wirdStreak(w); return k.catchUp && p.groups.length > 1 ? `<p class="banner warn-soft">Tu as raté ${k.catchUp > 2 ? `${k.catchUp - 1} jours` : 'hier'} : révise <b>${k.catchUp} parties en tout</b> aujourd'hui (avec « Avancer ») pour rattraper et garder ta série à ${k.catchStreak} jours.</p>` : ''; })()}
       ${!p.revDone && p.groups.length > 1 ? `<p class="hint">Pas pu la faire hier ou tu préfères une autre partie ? « Changer de partie » passe à la suivante.</p>` : ''}</section>
     ${newBlock}
+    ${hardPanel(w, p)}
     ${regularity(w)}
     <section class="panel"><div class="panel-h"><h3>Ta rotation</h3><span class="n">une partie par jour</span></div>
       <ul class="list">${p.groups.map((x, i) => { const isToday = i === p.todayIdx, isNext = (p.todayIdx + 1) % p.groups.length === i; return `<li class="row${isToday ? '' : ' off'}"><span class="jbadge">${x.key}</span><span class="row-main"><span class="row-title">${esc(x.from)} → ${esc(x.to)}</span><span class="row-meta">${fmtPages(x.pages)}${x.key !== 'A' && x === p.groups[p.groups.length - 1] ? ` · grossit d’une demi-page par jour jusqu’à ${MAX_PAGES}` : ''}${isToday ? " · aujourd'hui" : isNext ? ' · demain' : ''}</span></span></li>`; }).join('')}</ul>
@@ -230,6 +231,20 @@ export function renderWird() {
     <div class="toolbar"><button class="btn ghost sm" data-action="wird-settings">Réglages du programme</button><a class="btn ghost sm" href="#questions">${icon('book', 16)}Questions religieuses</a></div>
     <p class="hint">Pages du Mushaf de Médine (604 pages). Si ton mushaf est différent, fie-toi au nom de la sourate.</p>`;
 }
+
+/* ---------- passages où je bloque ---------- */
+const MASTER = 3;
+function hardPanel(w, p) {
+  const all = w.hard || [], open = all.filter(x => (x.n || 0) < MASTER), done = all.filter(x => (x.n || 0) >= MASTER && (x.ok || '') >= addDays(today(), -30));
+  const inRev = new Set(surahsOf(p.rev));
+  const row = x => `<li class="row"><span class="mi-ic sm">${icon('book', 16)}</span><span class="row-main"><span class="row-title">${esc(surahName(x.s))}${inRev.has(x.s) ? ' <span class="tag ok">dans ta révision du jour</span>' : ''}</span><span class="row-meta">${x.ref ? esc(x.ref) + ' · ' : ''}marqué ${esc(ago(x.at))}</span></span>
+    <span class="wh-dots" aria-label="${x.n || 0} sur ${MASTER}">${Array.from({ length: MASTER }, (_, i) => `<i class="${i < (x.n || 0) ? 'on' : ''}"></i>`).join('')}</span>
+    <button class="btn sm ghost" data-action="wird-hard-ok" data-id="${esc(x.id)}" aria-label="Lu sans hésiter">${icon('check', 14)}</button></li>`;
+  return `<section class="panel"><div class="panel-h"><h3>Passages à revoir</h3>${open.length ? `<span class="n">${open.length}</span>` : ''}<button class="link" data-action="wird-hard-add">${icon('plus', 14)}Je bloque</button></div>
+    ${open.length ? `<ul class="list">${[...open].sort((a, b) => inRev.has(b.s) - inRev.has(a.s) || (a.at || '').localeCompare(b.at || '')).map(row).join('')}</ul><p class="hint">Coche quand tu l’as lu sans hésiter : au bout de ${MASTER} fois, le passage est maîtrisé.</p>` : '<p class="hint">Un verset qui accroche pendant la révision ? Note-le avec « Je bloque » : il reste ici jusqu’à ce que tu le lises trois fois sans hésiter.</p>'}
+    ${done.length ? `<details><summary>Maîtrisés ce mois (${done.length})</summary><p class="muted small">${done.map(x => esc(surahName(x.s) + (x.ref ? ' ' + x.ref : ''))).join(' · ')}</p></details>` : ''}</section>`;
+}
+const ago = d => { const n = d ? diffDays(d.slice(0, 10), today()) : 0; return n <= 0 ? "aujourd'hui" : n === 1 ? 'hier' : `il y a ${n} j`; };
 
 /* ---------- actions ---------- */
 const markHabit = async () => {
@@ -299,6 +314,25 @@ const actionsRef = register({
     await saveWird(w);
   },
   'wird-undo': async () => { let w = wird(); const l = (w.log || {})[today()] || {}; if (l.unit === 'ok' || l.unit === 'more') { w.unit = l.from ?? Math.max(0, w.unit - 1); w.half = l.fromHalf ?? 0; w = setLog(w, { unit: null, newExtra: 0 }); await saveWird(w); } },
+  'wird-hard-add': () => {
+    const w = wird(), p = plan(today(), w), list = [...new Set(groups(w).flatMap(g => surahsOf(g)))].sort((a, b) => b - a);
+    openForm({
+      title: 'Je bloque sur un passage',
+      values: { s: String(surahsOf(p.rev)[0] ?? list[0]) },
+      fields: [
+        { k: 's', label: 'Sourate', type: 'select', options: list.map(x => [String(x), surahName(x)]), full: true },
+        { k: 'ref', label: 'Versets', optional: true, full: true, placeholder: 'Ex. v. 17 à 20' },
+      ],
+      submitLabel: 'Ajouter',
+      onSubmit: async v => { const x = wird(); await saveWird({ ...x, hard: [...(x.hard || []), { id: S.newId(), s: +v.s, ref: (v.ref || '').trim(), n: 0, at: today() }] }); toast('Noté, il reviendra ici'); },
+    });
+  },
+  'wird-hard-ok': async el => {
+    const x = wird(); haptic(); let msg = '';
+    const hard = (x.hard || []).map(h => { if (h.id !== el.dataset.id) return h; const n = (h.n || 0) + 1; msg = n >= MASTER ? 'Passage maîtrisé, ma shâ Allah' : `${n} sur ${MASTER}`; return { ...h, n, last: today(), ok: n >= MASTER ? today() : null }; })
+      .filter(h => !(h.n >= MASTER && (h.ok || '') < addDays(today(), -60)));
+    await saveWird({ ...x, hard }); toast(msg);
+  },
   'wird-conso': async () => { let w = wird(); const d = !!((w.log || {})[today()] || {}).conso; await saveWird(setLog(w, { conso: !d })); },
   'wird-swap': async () => { const w = wird(), n = groups(w).length; await saveWird({ ...w, part: null, nextGroup: (w.nextGroup + 1) % n }); },
   'wird-settings': () => {

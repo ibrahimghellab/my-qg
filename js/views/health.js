@@ -79,7 +79,7 @@ function renderJournal() {
       <button class="btn ghost" data-action="h-manual">Saisir</button>
       <button class="btn ghost" data-action="h-sport">${icon('flame', 16)}Sport</button>
     </div>`;
-  html += reviewPanel(day, td) + dishPanel();
+  html += reviewPanel(day, td) + adaptNote() + waterPanel(day, d) + recentPanel(day) + dishPanel();
 
   const byType = MEALS.map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);
   html += `<section class="panel"><div class="panel-h"><h3>Repas</h3><span class="n">${num(d.kcal, 0)} kcal</span></div>
@@ -168,6 +168,7 @@ function renderProfile() {
   html += `<p>${esc(rate)}${p.goalKg ? ` · objectif ${num(p.goalKg)} kg` : ''}</p>`;
   if (t) html += `<div class="stat-row"><div class="stat"><b class="mono">${num(t.target, 0)}</b><span>kcal par jour</span></div><div class="stat"><b class="mono">${t.protein}</b><span>g de protéines</span></div></div>
     <details class="explain" open><summary>D'où vient ce chiffre ?</summary><ul>
+      ${t.adaptive ? `<li><b>Objectif adaptatif appliqué</b> : ${num(t.target, 0)} kcal au lieu de ${num(t.calc, 0)} (calculé d'après tes repas et ta tendance de poids, voir plus bas).</li>` : ''}
       <li><b>Métabolisme de base</b> : ${num(t.bmr, 0)} kcal. Ce que ton corps brûle au repos (formule de Mifflin-St Jeor, avec ${num(t.kg)} kg, ${esc(p.heightCm)} cm, ${age(p)} ans).</li>
       <li><b>Dépense d'une journée sans sport</b> : ${num(t.tdee, 0)} kcal (× ${String(p.activity).replace('.', ',')} selon ton activité).</li>
       ${t.deficit ? `<li><b>${t.deficit > 0 ? 'Déficit' : 'Surplus'}</b> : ${num(Math.abs(t.deficit), 0)} kcal par jour pour ${t.deficit > 0 ? 'perdre' : 'prendre'} ${num(Math.abs(+p.rate), 2)} kg par semaine (1 kg ≈ 7 700 kcal).</li>` : ''}
@@ -176,8 +177,87 @@ function renderProfile() {
       <li><b>Protéines</b> : 1,6 g par kg pour garder ton muscle pendant que tu perds du gras.</li>
       <li>Ce sont des estimations (±10 %) : si au bout de 3 semaines la tendance ne bouge pas comme prévu, baisse ou monte l'objectif de 100–200 kcal.</li></ul></details>`;
   else html += `<p class="muted">Ajoute une pesée (onglet Poids) pour calculer ton objectif.</p>`;
-  return html + `<div class="acts"><button class="btn ghost" data-action="h-profile">Modifier</button></div></section>` + applePanel();
+  return html + `<div class="acts"><button class="btn ghost" data-action="h-profile">Modifier</button></div></section>` + adaptPanel() + applePanel();
 }
+
+/* ---------- objectif adaptatif ---------- */
+/** Dépense réelle estimée sur 3 semaines : ce que tu as mangé + ce que tu as perdu (1 kg ≈ 7 700 kcal). */
+export function adaptive(td = today()) {
+  const p = profile(), t = targets(); if (!p || !t) return null;
+  const from = addDays(td, -21), to = addDays(td, -1);
+  const ws = weights().filter(w => w.date >= from && w.date <= to);
+  if (ws.length < 3) return { need: 'weights' };
+  const a = ws[0].date, b = trendAt(to) != null ? to : ws[ws.length - 1].date, span = diffDays(a, b);
+  if (span < 10) return { need: 'weights' };
+  const days = []; for (let d = a; d <= to; d = addDays(d, 1)) days.push(dayTotals(d));
+  const logged = days.filter(x => x.kcal >= 800);
+  if (logged.length < 10) return { need: 'meals', n: logged.length };
+  const eat = logged.reduce((s, x) => s + x.kcal, 0) / logged.length;
+  const sport = days.reduce((s, x) => s + x.sport, 0) / days.length;
+  const k0 = trendAt(a), k1 = trendAt(b), perDay = (k0 - k1) / span;
+  const spend = eat + perDay * 7700, base = spend - sport;
+  const floor = p.sex === 'f' ? 1200 : 1500, goal = Math.round((base - (+p.rate || 0) * 7700 / 7) / 10) * 10;
+  const cur = t.target, prop = Math.max(floor, Math.min(cur + 300, Math.max(cur - 300, goal)));
+  return { eat: Math.round(eat), sport: Math.round(sport), spend: Math.round(spend), perWeek: Math.round(perDay * 7 * 100) / 100, logged: logged.length, days: days.length, prop, cur, diff: prop - cur };
+}
+const wk = () => { const d = new Date(); return `${d.getFullYear()}-${Math.ceil((((d - new Date(d.getFullYear(), 0, 1)) / 864e5) + 1) / 7)}`; };
+function adaptNote() {
+  const a = adaptive(); if (!a || a.need || Math.abs(a.diff) < 80) return '';
+  if (localStorage.getItem('qg-adapt-skip') === wk()) return '';
+  return `<section class="panel"><div class="panel-h"><h3>Objectif à ajuster</h3></div><p class="muted">D'après tes repas et ta tendance de poids, ${a.diff > 0 ? `tu peux manger <b>${a.diff} kcal de plus</b>` : `il faudrait manger <b>${-a.diff} kcal de moins</b>`} par jour : ${num(a.prop, 0)} au lieu de ${num(a.cur, 0)}.</p>
+    <div class="acts"><button class="btn sm ghost" data-action="h-adapt-skip">Plus tard</button><a class="btn sm" href="#sante/profil">Voir le calcul</a></div></section>`;
+}
+function adaptPanel() {
+  const a = adaptive(), t = targets(), p = profile();
+  if (!a || !t) return '';
+  const head = '<div class="panel-h"><h3>Objectif adaptatif</h3></div>';
+  if (a.need) return `<section class="panel">${head}<p class="muted">${a.need === 'weights' ? 'Il faut au moins 3 pesées sur 10 jours ou plus (dans les 3 dernières semaines) pour mesurer ta vraie dépense.' : `Il faut 10 journées de repas notés en entier sur les 3 dernières semaines (tu en as ${a.n}).`} Ensuite l'appli recalcule ton objectif à partir de ce que tu manges vraiment et de ta tendance de poids.</p>${t.adaptive ? `<div class="acts"><button class="btn sm ghost" data-action="h-adapt" data-v="0">Revenir au calcul de base (${num(t.calc, 0)})</button></div>` : ''}</section>`;
+  const sg = v => `${v > 0 ? '−' : v < 0 ? '+' : ''}${num(Math.abs(v), 2)} kg / sem.`;
+  return `<section class="panel">${head}<ul class="list k-list">
+      <li class="row k-row"><span class="row-main"><span class="row-title">Mangé en moyenne</span><span class="row-meta">${a.logged} jours notés sur ${a.days}</span></span><span class="k-right"><b class="mono">${num(a.eat, 0)} kcal</b></span></li>
+      <li class="row k-row"><span class="row-main"><span class="row-title">Évolution réelle</span><span class="row-meta">d'après la tendance de poids</span></span><span class="k-right"><b class="mono">${sg(a.perWeek)}</b></span></li>
+      <li class="row k-row"><span class="row-main"><span class="row-title">Dépense estimée</span><span class="row-meta">mangé + ce que tu as perdu, dont ${num(a.sport, 0)} de sport par jour</span></span><span class="k-right t-good"><b class="mono">${num(a.spend, 0)} kcal</b></span></li></ul>
+    <div class="pl-free"><b class="k-num">${num(a.prop, 0)} kcal</b><span>proposés${a.diff ? ` (actuel ${num(a.cur, 0)})` : ', comme maintenant'}</span></div>
+    <p class="hint">Pour ${+p.rate > 0 ? `perdre ${num(+p.rate, 2)} kg` : +p.rate < 0 ? `prendre ${num(-p.rate, 2)} kg` : 'garder ton poids'} par semaine, sport compté à part. Le changement est limité à 300 kcal à la fois.</p>
+    <div class="acts">${t.adaptive ? `<button class="btn sm ghost" data-action="h-adapt" data-v="0">Revenir au calcul (${num(t.calc, 0)})</button>` : ''}${a.diff ? `<button class="btn sm" data-action="h-adapt" data-v="${a.prop}">${icon('check', 14)}Appliquer ${num(a.prop, 0)}</button>` : ''}</div></section>`;
+}
+
+/* ---------- eau et fibres ---------- */
+const waterId = d => `water-${d}`;
+const FIBER_GOAL = 30;
+export const waterGoal = d => (dayTotals(d).sport > 150 ? 2500 : 2000);
+function waterPanel(d, tot) {
+  const ml = +(S.get(waterId(d))?.ml) || 0, goal = waterGoal(d), cups = goal / 250;
+  const withF = tot.meals.filter(m => m.fiber != null || (m.items || []).some(i => i.fiber != null));
+  const fib = tot.meals.reduce((a, m) => a + (m.fiber != null ? +m.fiber : (m.items || []).reduce((b, i) => b + (+i.fiber || 0), 0)), 0);
+  const top = tot.meals.map(m => ({ t: m.title, f: m.fiber != null ? +m.fiber : (m.items || []).reduce((b, i) => b + (+i.fiber || 0), 0) })).filter(x => x.f >= 1).sort((a, b) => b.f - a.f).slice(0, 3);
+  return `<section class="panel"><div class="panel-h"><h3>Eau</h3><span class="n">${num(ml / 1000, 2)} L sur ${num(goal / 1000, 1)} L</span></div>
+    <div class="cups">${Array.from({ length: cups }, (_, i) => `<button class="cup${(i + 1) * 250 <= ml ? ' on' : ''}" data-action="h-water" data-v="${(i + 1) * 250}" aria-label="${num((i + 1) / 4, 2)} L"></button>`).join('')}</div>
+    <p class="hint">Un verre = 25 cl. Les jours de sport, l'objectif passe à 2,5 L.</p>
+    <div class="panel-h"><h3>Fibres</h3><span class="n">${withF.length ? `${num(fib, 0)} g sur ${FIBER_GOAL} g` : '–'}</span></div>
+    ${withF.length ? `<span class="k-gauge"><i class="t-good" style="width:${Math.min(100, fib / FIBER_GOAL * 100).toFixed(1)}%"></i></span>${top.length ? `<p class="muted small">${top.map(x => `${esc(x.t)} ${num(x.f, 0)} g`).join(' · ')}</p>` : ''}${fib < FIBER_GOAL && d === today() ? `<p class="hint">Pour monter : une poignée de lentilles, pois chiches ou haricots ajoute environ 8 g, une pomme 4 g.</p>` : ''}` : '<p class="hint">Les fibres sont comptées pour les repas analysés (photo, texte, code-barres) à partir de maintenant.</p>'}</section>`;
+}
+
+/* ---------- repas récents : « même chose qu'hier » et les habituels ---------- */
+function recentPanel(d) {
+  const type = d === today() ? mealNow() : 'diner', y = addDays(d, -1);
+  const same = S.all('meal').filter(m => m.date === y && (m.mealType || 'collation') === type);
+  const already = S.all('meal').filter(m => m.date === d);
+  const from = addDays(d, -30), seen = new Map();
+  S.all('meal').filter(m => m.date >= from && m.date < d && m.title).sort((a, b) => b.date.localeCompare(a.date)).forEach(m => {
+    const k = norm(m.title), x = seen.get(k);
+    if (x) { x.n++; x.types[m.mealType] = (x.types[m.mealType] || 0) + 1; } else seen.set(k, { m, n: 1, types: { [m.mealType]: 1 } });
+  });
+  const dishT = new Set(S.all('dish').map(x => norm(x.title)));
+  const freq = [...seen.values()].filter(x => x.n >= 2 && !dishT.has(norm(x.m.title)) && !already.some(a => norm(a.title) === norm(x.m.title)))
+    .sort((a, b) => (b.types[type] || 0) - (a.types[type] || 0) || b.n - a.n).slice(0, 5);
+  if (!same.length && !freq.length) return '';
+  const rows = [];
+  if (same.length && !already.some(a => same.some(s => norm(s.title) === norm(a.title)))) rows.push(`<li class="row"><span class="mi-ic sm">${icon('repeat', 16)}</span><span class="row-main"><span class="row-title">Même chose qu'hier (${esc(MEAL_L[type].toLowerCase())})</span><span class="row-meta">${same.map(m => esc(m.title)).join(', ')}</span></span><span class="amount mono">${num(sum(same, 'kcal'), 0)}</span><button class="iconbtn sm plus" data-action="meal-same" data-date="${y}" data-type="${type}" aria-label="Ajouter">${icon('plus', 16)}</button></li>`);
+  freq.forEach(x => rows.push(`<li class="row"><span class="mi-ic sm">${icon('fork', 16)}</span><span class="row-main"><span class="row-title">${esc(x.m.title)}</span><span class="row-meta">${x.n} fois ce mois</span></span><span class="amount mono">${num(x.m.kcal, 0)}</span><button class="iconbtn sm plus" data-action="meal-copy" data-id="${esc(x.m.id)}" aria-label="Ajouter ${esc(x.m.title)}">${icon('plus', 16)}</button></li>`));
+  return `<section class="panel"><div class="panel-h"><h3>Récents</h3></div><ul class="list">${rows.join('')}</ul></section>`;
+}
+const copyMeal = (m, d, type) => { const { id, _u, _s, createdAt, ...rest } = m; return { ...rest, kind: 'meal', date: d, mealType: type, source: m.source === 'photo' ? 'récent' : m.source }; };
 
 /* ---------- Apple Santé (via un Raccourci iOS) ---------- */
 const IMPORT_URL = () => `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/health-import`;
@@ -207,6 +287,19 @@ const DEF_TIMES = { 1: ['08:00'], 2: ['08:00', '20:00'], 3: ['08:00', '13:00', '
 const medsSorted = () => S.all('med').sort((a, b) => (a.active === false) - (b.active === false) || (a.title || '').localeCompare(b.title || '', 'fr'));
 const medEnded = (m, td) => m.until && m.until < td;
 const medLeft = (m, td) => m.until ? diffDays(td, m.until) : null;
+
+/* Stock : doses restantes = stock saisi − prises cochées depuis (× doses par prise). */
+const takes = m => Object.values(m.log || {}).reduce((a, x) => a + (x || []).length, 0);
+const perTakeOf = m => +m.perTake || parseInt(m.dose, 10) || 1;
+export function medStock(m, td = today()) {
+  if (m.stock == null || m.stock === '') return null;
+  const left = Math.max(0, +m.stock - perTakeOf(m) * (takes(m) - (+m.stockBase || 0)));
+  const perDay = perTakeOf(m) * (m.times || []).length || 1, days = Math.floor(left / perDay);
+  const rxLeft = m.rxUntil ? diffDays(td, m.rxUntil) : null;
+  return { left, days, emptyOn: addDays(td, days), remind: addDays(td, Math.max(0, days - 5)), rxLeft, rxBoxes: m.rxBoxes != null && m.rxBoxes !== '' ? +m.rxBoxes : null };
+}
+/** Médicaments à racheter bientôt (7 jours ou moins). */
+export const medsLow = (td = today()) => S.all('med').filter(m => m.active !== false && !medEnded(m, td)).map(m => ({ m, s: medStock(m, td) })).filter(x => x.s && x.s.days <= 7);
 
 /** Lignes « à cocher » pour la liste du jour (Aujourd'hui / À faire). */
 export function medRows(td = today()) {
@@ -244,9 +337,11 @@ function renderMeds() {
     const days = m.start ? Object.keys(m.log || {}).filter(d => d >= m.start && d < td) : [];
     const span = m.start ? Math.max(0, diffDays(m.start, td)) : 0;
     const full = days.filter(d => (m.log[d] || []).length >= m.times.length).length;
-    const left = medLeft(m, td);
+    const left = medLeft(m, td), sk = medStock(m, td);
+    const stock = sk ? `<span class="${sk.days <= 7 ? 'late' : ''}">${plural(sk.left, 'dose')} · ${sk.days <= 0 ? 'vide' : `vide vers le ${esc(fmtShort(sk.emptyOn))}`}</span>${sk.rxLeft != null ? `<span${sk.rxLeft < 30 ? ' class="late"' : ''}>ordonnance ${sk.rxLeft < 0 ? 'expirée' : `jusqu'au ${esc(fmtShort(m.rxUntil))}`}${sk.rxBoxes != null ? ` · ${plural(sk.rxBoxes, 'boîte')}` : ''}</span>` : ''}` : '';
     return `<li class="row${m.active === false || medEnded(m, td) ? ' off' : ''}"><button class="row-main" data-action="med-edit" data-id="${esc(m.id)}"><span class="row-title">${esc(m.title)}${m.dose ? ` <span class="muted">· ${esc(m.dose)}</span>` : ''}</span>
-      <span class="row-meta"><span>${esc(m.times.join(' · '))}</span>${m.until ? `<span${left != null && left <= 1 && left >= 0 ? ' class="late"' : ''}>${medEnded(m, td) ? `terminé le ${esc(fmtShort(m.until))}` : left === 0 ? "dernier jour aujourd'hui" : `jusqu'au ${esc(fmtShort(m.until))} (encore ${plural(left + 1, 'jour')})`}</span>` : '<span>traitement de fond</span>'}${span ? `<span>${full}/${span} jour${span > 1 ? 's' : ''} complet${full > 1 ? 's' : ''}</span>` : ''}${m.note ? `<span>${esc(m.note)}</span>` : ''}</span></button>
+      <span class="row-meta"><span>${esc(m.times.join(' · '))}</span>${m.until ? `<span${left != null && left <= 1 && left >= 0 ? ' class="late"' : ''}>${medEnded(m, td) ? `terminé le ${esc(fmtShort(m.until))}` : left === 0 ? "dernier jour aujourd'hui" : `jusqu'au ${esc(fmtShort(m.until))} (encore ${plural(left + 1, 'jour')})`}</span>` : '<span>traitement de fond</span>'}${span ? `<span>${full}/${span} jour${span > 1 ? 's' : ''} complet${full > 1 ? 's' : ''}</span>` : ''}${stock}${m.note ? `<span>${esc(m.note)}</span>` : ''}</span></button>
+      ${sk && +m.boxSize ? `<button class="btn sm ghost" data-action="med-box" data-id="${esc(m.id)}">${icon('plus', 14)}Boîte</button>` : ''}
       ${due ? `<span class="pill${taken === m.times.length ? ' ok' : ''}">${taken}/${m.times.length}</span>` : ''}</li>`;
   };
   const today_ = medRows(td).sort((a, b) => a.t - b.t);
@@ -270,14 +365,23 @@ function editMed(m = null) {
       { k: 'start', label: 'À partir du', type: 'date', default: today() },
       { k: 'until', label: "Jusqu'au (inclus)", type: 'date', optional: true, hint: 'Laisse vide pour un traitement de fond.' },
       { k: 'note', label: 'Note', optional: true, full: true, placeholder: 'Ex. pendant le repas' },
+      { k: 'perTake', label: 'Doses par prise', type: 'number', step: '1', min: 1, optional: true, hint: 'Ex. 2 pour 2 bouffées. Sert à compter le stock.' },
+      { k: 'stockNow', label: 'Doses restantes maintenant', type: 'number', step: '1', min: 0, optional: true, hint: 'Le compteur de l’inhalateur ou les comprimés restants. Chaque prise cochée en retire.' },
+      { k: 'boxSize', label: 'Doses par boîte', type: 'number', step: '1', min: 1, optional: true, placeholder: 'Ex. 120' },
+      { k: 'rxUntil', label: 'Ordonnance valable jusqu’au', type: 'date', optional: true },
+      { k: 'rxBoxes', label: 'Boîtes restantes sur l’ordonnance', type: 'number', step: '1', min: 0, optional: true },
     ],
-    values: vals,
+    values: { ...vals, stockNow: m && medStock(m) ? medStock(m).left : '', perTake: m?.perTake || (m ? perTakeOf(m) : '') },
     onDelete: m ? async () => { await S.remove(m.id); toast('Médicament supprimé'); } : null,
     onSubmit: async v => {
       const times = [...new Set([1, 2, 3, 4].slice(0, +v.perDay).map(i => v[`t${i}`]).filter(Boolean))].sort();
       if (!times.length) return 'Indique au moins une heure de prise.';
       if (v.until && v.start && v.until < v.start) return 'La date de fin est avant la date de début.';
-      const it = { ...(m || {}), kind: 'med', title: v.title, action: v.action, dose: v.dose, times, start: v.start || today(), until: v.until, note: v.note, log: m?.log || {} };
+      const it = { ...(m || {}), kind: 'med', title: v.title, action: v.action, dose: v.dose, times, start: v.start || today(), until: v.until, note: v.note, log: m?.log || {},
+        perTake: v.perTake ? +v.perTake : null, boxSize: v.boxSize ? +v.boxSize : null, rxUntil: v.rxUntil || null, rxBoxes: v.rxBoxes !== '' && v.rxBoxes != null ? +v.rxBoxes : null };
+      const cur = m ? medStock(m) : null;
+      if (v.stockNow === '' || v.stockNow == null) { it.stock = null; it.stockBase = null; }
+      else if (!cur || +v.stockNow !== cur.left || it.perTake !== m.perTake) { it.stock = +v.stockNow; it.stockBase = takes(it); }
       await S.save(it);
     } });
   // Quand on change le nombre de prises, propose des heures par défaut pour les nouvelles cases vides.
@@ -340,7 +444,7 @@ function mealEditor({ meal = null, result = null, photo = null, text = '', sourc
     if (e.target.classList.contains('mi-k')) { it.kcal = v; it.base = { ...it }; }
     if (e.target.classList.contains('mi-g')) {
       const b = it.base; it.grams = v;
-      if (b && b.grams > 0) { const k = v / b.grams; ['kcal', 'protein', 'carbs', 'fat'].forEach(x => { it[x] = Math.round((+b[x] || 0) * k); }); r.querySelector('.mi-k').value = it.kcal || ''; }
+      if (b && b.grams > 0) { const k = v / b.grams; ['kcal', 'protein', 'carbs', 'fat', 'fiber'].forEach(x => { it[x] = Math.round((+b[x] || 0) * k); }); r.querySelector('.mi-k').value = it.kcal || ''; }
     }
     total();
   });
@@ -368,7 +472,7 @@ function mealEditor({ meal = null, result = null, photo = null, text = '', sourc
     const clean = items.filter(i => i.name.trim() || +i.kcal).map(({ base, ...i }) => ({ ...i, name: i.name.trim() || 'Aliment' }));
     if (!clean.length) { const er = form.querySelector('.err'); er.textContent = 'Ajoute au moins un aliment.'; er.hidden = false; return; }
     const title = form.querySelector('#mTitle').value.trim() || clean.map(i => i.name).slice(0, 2).join(', ');
-    const tot = { items: clean, kcal: sum(clean, 'kcal'), protein: sum(clean, 'protein'), carbs: sum(clean, 'carbs'), fat: sum(clean, 'fat') };
+    const tot = { items: clean, kcal: sum(clean, 'kcal'), protein: sum(clean, 'protein'), carbs: sum(clean, 'carbs'), fat: sum(clean, 'fat'), ...(clean.some(i => i.fiber != null) ? { fiber: sum(clean, 'fiber') } : {}) };
     if (dish) { await S.save({ ...dish, title, ...tot }); haptic(); closeSheet(); toast('Plat mis à jour'); return; }
     let link = meal?.dishId || dishId || null;
     if (form.querySelector('#mSave')?.checked) {
@@ -393,7 +497,7 @@ function dishPanel() {
   return `<section class="panel"><div class="panel-h"><h3>Mes plats</h3><span class="n">${ds.length}</span>${ds.length > 5 ? '<button class="link" data-action="dish-all">Tout voir</button>' : ''}</div><ul class="list">${ds.slice(0, 5).map(dishRow).join('')}</ul></section>`;
 }
 async function addDish(d) {
-  await S.save({ kind: 'meal', source: 'plat', dishId: d.id, title: d.title, mealType: mealNow(), date: day || today(), items: d.items, kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat });
+  await S.save({ kind: 'meal', source: 'plat', dishId: d.id, title: d.title, mealType: mealNow(), date: day || today(), items: d.items, kcal: d.kcal, protein: d.protein, carbs: d.carbs, fat: d.fat, ...(d.fiber != null ? { fiber: d.fiber } : {}) });
   await S.save({ ...d, uses: (d.uses || 0) + 1, lastUsed: Date.now() });
   haptic(); toast(`${d.title} ajouté (${num(d.kcal, 0)} kcal)`);
 }
@@ -416,7 +520,7 @@ async function lookup(code) {
     const n = p.nutriments || {};
     const kcal = n['energy-kcal_100g'] ?? (n.energy_100g != null ? n.energy_100g / 4.184 : null);
     return { name: [p.product_name_fr || p.product_name, p.brands?.split(',')[0]].filter(Boolean).join(' · ') || `Produit ${code}`,
-      kcal100: kcal, p100: n.proteins_100g, c100: n.carbohydrates_100g, f100: n.fat_100g,
+      kcal100: kcal, p100: n.proteins_100g, c100: n.carbohydrates_100g, f100: n.fat_100g, fi100: n.fiber_100g,
       serving: +p.serving_quantity || null, servingLabel: p.serving_size || '', pack: +p.product_quantity || null };
   };
   const fields = 'product_name,product_name_fr,brands,nutriments,serving_size,serving_quantity,product_quantity';
@@ -444,7 +548,7 @@ async function onCode(code) {
   }
   const g = p.serving || 100, k = g / 100, r0 = x => Math.round((+x || 0) * k);
   const note = `${Math.round(p.kcal100)} kcal pour 100 g${p.serving ? ` · portion conseillée : ${p.servingLabel || p.serving + ' g'}` : ''}${p.pack ? ` · paquet : ${p.pack} g` : ''}. Mets les grammes que tu as mangés.`;
-  mealEditor({ result: { title: p.name, note, items: [{ name: p.name, grams: g, kcal: r0(p.kcal100), protein: r0(p.p100), carbs: r0(p.c100), fat: r0(p.f100) }] }, source: 'code-barres' });
+  mealEditor({ result: { title: p.name, note, items: [{ name: p.name, grams: g, kcal: r0(p.kcal100), protein: r0(p.p100), carbs: r0(p.c100), fat: r0(p.f100), ...(p.fi100 != null ? { fiber: r0(p.fi100) } : {}) }] }, source: 'code-barres' });
 }
 
 function openScanner() {
@@ -530,6 +634,11 @@ export async function saveWeight(kg) {
 
 /* ---------- actions ---------- */
 register({
+  'h-adapt': async el => { const p = profile(); if (!p) return; const v = +el.dataset.v; await S.save({ ...p, kcalOverride: v || null, adaptiveAt: v ? today() : null }); toast(v ? `Nouvel objectif : ${num(v, 0)} kcal` : 'Retour au calcul de base'); },
+  'h-adapt-skip': () => { try { localStorage.setItem('qg-adapt-skip', wk()); } catch {} },
+  'h-water': async el => { const d = day || today(), cur = S.get(waterId(d)), v = +el.dataset.v, ml = +(cur?.ml) || 0; haptic(); await S.save({ ...(cur || {}), id: waterId(d), kind: 'water', date: d, ml: ml === v ? v - 250 : v }); },
+  'meal-same': async el => { const d = day || today(), ms = S.all('meal').filter(m => m.date === el.dataset.date && (m.mealType || 'collation') === el.dataset.type); await S.saveMany(ms.map(m => copyMeal(m, d, el.dataset.type))); haptic(); toast(`Ajouté : ${num(sum(ms, 'kcal'), 0)} kcal`); },
+  'meal-copy': async el => { const m = S.get(el.dataset.id); if (!m) return; const d = day || today(); await S.save(copyMeal(m, d, d === today() ? mealNow() : m.mealType)); haptic(); toast(`${m.title} ajouté (${num(m.kcal, 0)} kcal)`); },
   'h-day': el => { const td = today(); const n = addDays(day || td, +el.dataset.d); day = n > td ? td : n; },
   'h-photo': async input => {
     const f = input.files && input.files[0]; input.value = '';
@@ -590,6 +699,11 @@ register({
     if (cur.has(t)) cur.delete(t); else { cur.add(t); haptic(); }
     log[td] = [...cur].sort();
     await S.save({ ...m, log });
+  },
+  'med-box': async el => {
+    const m = S.get(el.dataset.id); if (!m) return; const sk = medStock(m);
+    await S.save({ ...m, stock: (sk ? sk.left : 0) + +m.boxSize, stockBase: takes(m), rxBoxes: m.rxBoxes != null && m.rxBoxes !== '' ? Math.max(0, +m.rxBoxes - 1) : m.rxBoxes });
+    haptic(); toast(`Nouvelle boîte : ${plural((sk ? sk.left : 0) + +m.boxSize, 'dose')}`);
   },
   'h-scan': () => openScanner(),
   'h-meal': el => { const m = S.get(el.dataset.id); if (m) mealEditor({ meal: m }); },
