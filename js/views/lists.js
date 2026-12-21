@@ -5,6 +5,7 @@ import { register } from '../actions.js';
 import { route, module } from '../router.js';
 import { emptyBox, newBtn, exChip } from './common.js';
 import { backLink } from './kit.js';
+import { openForm } from '../ui.js';
 
 /* ---------- listes ---------- */
 function renderLists() {
@@ -13,16 +14,66 @@ function renderLists() {
   if (!ls_.length) return html + emptyBox('Aucune liste', 'Liste de courses, idées de cadeaux, livres à lire, films à voir, choses à acheter pour l’appart…');
   return html + `<div class="menu">${ls_.map(l => { const e = l.entries || [], left = e.filter(x => !x.d).length; return `<a class="menu-item" href="#liste/${esc(l.id)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(l.title)} ${exChip(l)}</span><span class="row-meta">${left ? plural(left, 'élément') + ' à faire' : e.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>`;
 }
-export function renderList(id) {
+/* Sous-catégories : un élément peut porter un groupe (g). Les groupes existent
+   aussi vides, dans l.groups, pour garder l'ordre choisi. */
+export const groupsOf = l => { const g = [...(l.groups || [])]; for (const x of l.entries || []) if (x.g && !g.includes(x.g)) g.push(x.g); return g; };
+const cleanName = v => String(v || '').replace(/\//g, '-').trim();
+const itemRows = (id, rows) => `<ul class="list">${rows.map(x => `<li class="row${x.d ? ' done' : ''}"><button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(id)}" data-i="${x.i}" aria-label="${esc(x.t)}">${icon('check', 14)}</button><span class="row-main"><span class="row-title">${esc(x.t)}</span></span><button class="iconbtn sm ghost" data-action="list-rm" data-id="${esc(id)}" data-i="${x.i}" aria-label="Retirer">${icon('x', 14)}</button></li>`).join('')}</ul>`;
+const quick = (id, g, ph) => `<form class="quick" data-quick="list" data-id="${esc(id)}"${g ? ` data-g="${esc(g)}"` : ''}><input id="quickList" placeholder="${esc(ph)}" enterkeyhint="done" autocomplete="off" aria-label="Ajouter un élément"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>`;
+const sorted = rows => rows.sort((a, b) => (a.d ? 1 : 0) - (b.d ? 1 : 0));
+const href = (id, g) => '#liste/' + encodeURIComponent(id) + (g ? '/' + encodeURIComponent(g) : '');
+
+export function renderList(arg) {
+  const k = String(arg || '').indexOf('/');
+  const id = k < 0 ? arg : arg.slice(0, k), grp = k < 0 ? '' : arg.slice(k + 1);
   const l = S.get(id);
   if (!l) return emptyBox('Liste introuvable', 'Elle a peut-être été supprimée.', '<a class="btn" href="#listes">Mes listes</a>');
-  const e = l.entries || [];
-  const order = e.map((x, i) => ({ ...x, i })).sort((a, b) => (a.d ? 1 : 0) - (b.d ? 1 : 0));
+  const e = (l.entries || []).map((x, i) => ({ ...x, i }));
+  const groups = groupsOf(l);
+  const clear = rows => rows.some(x => x.d) ? `<div class="toolbar"><button class="btn ghost sm" data-action="list-clear" data-id="${esc(id)}"${grp ? ` data-g="${esc(grp)}"` : ''}>Retirer les éléments cochés</button></div>` : '';
+
+  if (grp) {
+    const rows = sorted(e.filter(x => x.g === grp));
+    return `${backLink(href(id), l.title)}
+      <div class="course-head"><h2>${esc(grp)}</h2><button class="btn ghost sm" data-action="list-group" data-id="${esc(id)}" data-g="${esc(grp)}">Modifier</button></div>
+      ${quick(id, grp, 'Ajouter pour ' + grp + '…')}
+      <section class="panel">${rows.length ? itemRows(id, rows) : '<p class="empty">Rien pour l’instant. Ajoute un élément ci-dessus.</p>'}</section>${clear(rows)}`;
+  }
+
+  const loose = sorted(e.filter(x => !x.g));
+  const menu = groups.length ? `<div class="menu">${groups.map(g => { const r = e.filter(x => x.g === g), left = r.filter(x => !x.d).length; return `<a class="menu-item" href="${href(id, g)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(g)}</span><span class="row-meta">${left ? plural(left, 'élément') + ' à faire' : r.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>` : '';
   return `${backLink('#listes', 'Listes')}
     <div class="course-head"><h2>${esc(l.title)}</h2><button class="btn ghost sm" data-action="edit" data-id="${esc(id)}">Renommer</button></div>
-    <form class="quick" data-quick="list" data-id="${esc(id)}"><input id="quickList" placeholder="Ajouter…" enterkeyhint="done" autocomplete="off" aria-label="Ajouter un élément"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
-    <section class="panel">${e.length ? `<ul class="list">${order.map(x => `<li class="row${x.d ? ' done' : ''}"><button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(id)}" data-i="${x.i}" aria-label="${esc(x.t)}">${icon('check', 14)}</button><span class="row-main"><span class="row-title">${esc(x.t)}</span></span><button class="iconbtn sm ghost" data-action="list-rm" data-id="${esc(id)}" data-i="${x.i}" aria-label="Retirer">${icon('x', 14)}</button></li>`).join('')}</ul>` : '<p class="empty">Liste vide. Ajoute un élément ci-dessus.</p>'}</section>
-    ${e.some(x => x.d) ? `<div class="toolbar"><button class="btn ghost sm" data-action="list-clear" data-id="${esc(id)}">Retirer les éléments cochés</button></div>` : ''}`;
+    ${menu}
+    <div class="toolbar"><button class="btn ghost sm" data-action="list-group" data-id="${esc(id)}">${icon('plus', 14)} Nouvelle sous-catégorie</button></div>
+    ${quick(id, '', groups.length ? 'Ajouter hors catégorie…' : 'Ajouter…')}
+    ${loose.length || !groups.length ? `<section class="panel">${loose.length ? itemRows(id, loose) : '<p class="empty">Liste vide. Ajoute un élément ci-dessus.</p>'}</section>` : ''}${clear(loose)}`;
+}
+
+function groupSheet(id, old) {
+  const l = S.get(id); if (!l) return;
+  openForm({
+    title: old ? 'Modifier la sous-catégorie' : 'Nouvelle sous-catégorie',
+    fields: [{ k: 'name', label: 'Nom', required: true, full: true, placeholder: 'Ex. Maman, Fruits, À lire cet été' }],
+    values: { name: old || '' },
+    onSubmit: async v => {
+      const name = cleanName(v.name); if (!name) return;
+      const cur = S.get(id), gs = groupsOf(cur);
+      if (old) {
+        await S.save({ ...cur, groups: gs.map(g => g === old ? name : g).filter((g, i, a) => a.indexOf(g) === i), entries: (cur.entries || []).map(x => x.g === old ? { ...x, g: name } : x) });
+        location.hash = href(id, name);
+      } else {
+        if (!gs.includes(name)) await S.save({ ...cur, groups: [...gs, name] });
+        location.hash = href(id, name);
+      }
+    },
+    onDelete: old ? async () => {
+      const cur = S.get(id);
+      await S.save({ ...cur, groups: groupsOf(cur).filter(g => g !== old), entries: (cur.entries || []).filter(x => x.g !== old) });
+      location.hash = href(id);
+    } : null,
+    deleteLabel: 'Supprimer avec ses éléments',
+  });
 }
 
 route('listes', { title: 'Listes', render: renderLists, add: () => ({ kind: 'list', label: 'Nouvelle liste' }) });
@@ -32,5 +83,6 @@ module('listes', { group: 'Organisation', ic: 'list', title: 'Listes', order: 90
 register({
   'list-toggle': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).slice(); const i = +el.dataset.i; e[i] = { ...e[i], d: !e[i].d }; await S.save({ ...l, entries: e }); },
   'list-rm': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).filter((_, i) => i !== +el.dataset.i); await S.save({ ...l, entries: e }); },
-  'list-clear': async el => { const l = S.get(el.dataset.id); if (l) await S.save({ ...l, entries: (l.entries || []).filter(x => !x.d) }); },
+  'list-clear': async el => { const l = S.get(el.dataset.id), g = el.dataset.g || ''; if (l) await S.save({ ...l, entries: (l.entries || []).filter(x => !x.d || (x.g || '') !== g) }); },
+  'list-group': el => groupSheet(el.dataset.id, el.dataset.g || ''),
 });

@@ -30,7 +30,7 @@ import './views/questions.js';
 import './views/budget.js';
 import './views/subs.js';
 import './views/papers.js';
-import './views/lists.js';
+import { groupsOf } from './views/lists.js';
 import './views/settings.js';
 import './views/modules.js';
 import { pushState, syncPush } from './push.js';
@@ -177,7 +177,13 @@ document.addEventListener('submit', async e => {
   }
   if (q === 'list') {
     const l = S.get(f.dataset.id);
-    if (l) await S.save({ ...l, entries: [...(l.entries || []), { t: title, d: false }] });
+    if (l) {
+      // « Maman · abaya » ou « Maman : abaya » range l'élément dans la sous-catégorie si elle existe.
+      let g = f.dataset.g || '', t = title;
+      const m = !g && title.match(/^(.+?)\s*[·:]\s*(.+)$/);
+      if (m && groupsOf(l).some(x => x.toLowerCase() === m[1].trim().toLowerCase())) { g = groupsOf(l).find(x => x.toLowerCase() === m[1].trim().toLowerCase()); t = m[2].trim(); }
+      await S.save({ ...l, entries: [...(l.entries || []), g ? { t, d: false, g } : { t, d: false }] });
+    }
   } else {
     const cat = taskCat();
     await S.save({ kind: 'task', title, due: q === 'today' ? today() : null, priority: 'normale', category: q === 'tasks' && cat !== 'all' ? cat : null, done: false });
