@@ -13,6 +13,7 @@ import { liveSession, programs, weekCount, suggestion } from './gym.js';
 import { medPanel, targets, dayTotals, medsLow } from './health.js';
 import { wirdStarted, plan, wirdStreak } from './wird.js';
 import { tiles } from './kit.js';
+import { omraNow } from './omra.js';
 import { isDismissed } from '../alerts.js';
 import { budgetLine } from './budget.js';
 import { budget, hasFree } from './money.js';
@@ -63,6 +64,7 @@ export function renderToday() {
   const prio = [];
   if (S.supa && !S.session && !localStorage.getItem('qg-hide-login')) prio.push(prioCard({ ic: 'cloud', title: 'Connecte-toi pour activer la synchro', sub: 'Tes données restent sur ce téléphone en attendant.', href: '#reglages' }));
   const gl = liveSession();
+  const om = omraNow(); if (om) prio.push(prioCard({ hot: true, ic: 'moon', ...om }));
   if (gl) prio.push(prioCard({ hot: true, ic: 'flame', title: `Séance en cours : ${gl.title}`, sub: 'Reprendre la séance', href: '#salle/seance' }));
   const nw = newOffers();
   if (nw.length) prio.push(prioCard({ hot: true, ic: 'search', title: `${nw.length} nouvelle${nw.length > 1 ? 's' : ''} offre${nw.length > 1 ? 's' : ''} Complétude`, sub: nw.slice(0, 2).map(o => { const b = bestKm(o); return `${o.matiere} ${o.niveau} à ${isFinite(b) ? km(b) + ' km' : o.ville}`; }).join(' · '), href: '#offres' }));

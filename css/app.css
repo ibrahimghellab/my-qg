@@ -1286,3 +1286,24 @@ button.meal-mini { background: none; border: 0; padding: 4px 0; width: 100%; tex
 .li-ar + .li-more { color: var(--ink); font-style: italic; }
 .li-views { margin-bottom: 14px; }
 .li-sec { font-size: 1.15rem; margin: 22px 0 8px; }
+
+/* Module Omra */
+.om-hero h2 { font-size: 1.7rem; }
+.om-steps { list-style: none; margin: 0; padding: 0; }
+.om-step { display: flex; align-items: center; gap: 14px; padding: 12px 0; text-decoration: none; }
+.om-step > i { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+.om-step.now > i { background: var(--accent); color: var(--accent-ink); }
+.om-step.ok > i { background: var(--ok-soft); color: var(--ok); }
+.om-step > svg { flex: none; color: var(--muted); }
+.om-count { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.om-dots { display: flex; gap: 8px; } .om-dots i { width: 22px; height: 8px; border-radius: 4px; background: var(--surface-2); }
+.om-dots i.on { background: var(--ok); } .om-dots i.cur { background: var(--accent); }
+.om-big { font: 700 2rem/1.2 var(--f-display); }
+.om-acts { display: flex; gap: 10px; width: 100%; } .om-acts .btn { flex: 1; } .om-acts .om-plus { flex: 2; min-height: 64px; }
+.om-todo { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.om-next { margin: 18px 0; } .om-next .btn { width: 100%; height: auto; padding-top: 12px; padding-bottom: 12px; }
+.om-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.om-bar { position: sticky; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 10px 12px; box-shadow: var(--shadow); margin-top: 16px; }
+.om-bar > a:first-child { flex: 1; text-decoration: none; display: flex; flex-direction: column; min-width: 0; line-height: 1.3; } .om-bar span { font-size: 13px; color: var(--muted); }
+.om-bar .btn { min-height: 52px; text-decoration: none; }
+.li-sec { scroll-margin-top: 90px; }

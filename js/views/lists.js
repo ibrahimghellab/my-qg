@@ -8,9 +8,13 @@ import { backLink } from './kit.js';
 import { openForm } from '../ui.js';
 
 /* ---------- listes ---------- */
+// Les listes du voyage s'affichent dans le module Omra.
+export const omraLists = () => S.all('list').filter(l => /\bomra\b/i.test(l.title || '')).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+const plain = () => { const o = omraLists(); return S.all('list').filter(l => !o.includes(l)); };
 function renderLists() {
-  const ls_ = S.all('list').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const ls_ = plain().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   let html = `${backLink()}<div class="toolbar">${newBtn('list', 'Nouvelle liste')}</div>`;
+  if (omraLists().length) html += `<div class="menu" style="margin-bottom:14px"><a class="menu-item" href="#omra"><span class="mi-ic">${icon('moon', 20)}</span><span class="row-main"><span class="row-title">Omra</span><span class="row-meta">Étapes, douas et achats</span></span>${icon('chev-r', 18)}</a></div>`;
   if (!ls_.length) return html + emptyBox('Aucune liste', 'Liste de courses, idées de cadeaux, livres à lire, films à voir, choses à acheter pour l’appart…');
   return html + `<div class="menu">${ls_.map(l => { const e = l.entries || [], left = e.filter(x => !x.d).length; return `<a class="menu-item" href="#liste/${esc(l.id)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(l.title)} ${exChip(l)}</span><span class="row-meta">${l.noCheck && e.length ? plural(e.length, 'élément') : left ? plural(left, 'élément') + ' à faire' : e.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>`;
 }
@@ -20,7 +24,7 @@ export const groupsOf = l => { const g = [...(l.groups || [])]; for (const x of 
 const cleanName = v => String(v || '').replace(/\//g, '-').trim();
 // Un élément sur plusieurs lignes (doua, citation) : titre, puis arabe en grand, phonétique, traduction.
 const AR = /[\u0600-\u06FF]/;
-const itemText = t => { const [h, ...m] = String(t || '').split('\n'); return `<span class="row-title">${esc(h)}</span>${m.filter(Boolean).map(x => AR.test(x) ? `<span class="li-ar" lang="ar" dir="rtl">${esc(x)}</span>` : `<span class="li-more">${esc(x)}</span>`).join('')}`; };
+export const itemText = t => { const [h, ...m] = String(t || '').split('\n'); return `<span class="row-title">${esc(h)}</span>${m.filter(Boolean).map(x => AR.test(x) ? `<span class="li-ar" lang="ar" dir="rtl">${esc(x)}</span>` : `<span class="li-more">${esc(x)}</span>`).join('')}`; };
 // l.noCheck : liste à relire (douas, citations), sans case à cocher, ni suppression, ni compteur « à faire ».
 const itemRows = (id, rows, ro) => `<ul class="list">${rows.map(x => `<li class="row${x.d ? ' done' : ''}">${ro ? '' : `<button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(id)}" data-i="${x.i}" aria-label="${esc(String(x.t).split('\n')[0])}">${icon('check', 14)}</button>`}<span class="row-main">${itemText(x.t)}</span>${ro ? '' : `<button class="iconbtn sm ghost" data-action="list-rm" data-id="${esc(id)}" data-i="${x.i}" aria-label="Retirer">${icon('x', 14)}</button>`}</li>`).join('')}</ul>`;
 const quick = (id, g, ph) => `<form class="quick" data-quick="list" data-id="${esc(id)}"${g ? ` data-g="${esc(g)}"` : ''}><input id="quickList" placeholder="${esc(ph)}" enterkeyhint="done" autocomplete="off" aria-label="Ajouter un élément"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>`;
@@ -90,7 +94,7 @@ function groupSheet(id, old) {
 
 route('listes', { title: 'Listes', render: renderLists, add: () => ({ kind: 'list', label: 'Nouvelle liste' }) });
 route('liste', { title: 'Listes', render: renderList });
-module('listes', { group: 'Organisation', ic: 'list', title: 'Listes', order: 90, value: () => S.all('list').length ? String(S.all('list').length) : '', sub: () => { const n = S.all('list').length; return n ? S.all('list').map(l => l.title).filter(Boolean).join(', ') : 'Courses, idées, à lire…'; } });
+module('listes', { group: 'Organisation', ic: 'list', title: 'Listes', order: 90, value: () => plain().length ? String(plain().length) : '', sub: () => { const n = plain().length; return n ? plain().map(l => l.title).filter(Boolean).join(', ') : 'Courses, idées, à lire…'; } });
 
 register({
   'list-toggle': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).slice(); const i = +el.dataset.i; e[i] = { ...e[i], d: !e[i].d }; await S.save({ ...l, entries: e }); },

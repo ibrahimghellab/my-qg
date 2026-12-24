@@ -31,6 +31,7 @@ import './views/budget.js';
 import './views/subs.js';
 import './views/papers.js';
 import { groupsOf } from './views/lists.js';
+import './views/omra.js';
 import './views/settings.js';
 import './views/modules.js';
 import { pushState, syncPush } from './push.js';
