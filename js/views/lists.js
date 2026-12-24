@@ -5,7 +5,7 @@ import { register } from '../actions.js';
 import { route, module } from '../router.js';
 import { emptyBox, newBtn, exChip } from './common.js';
 import { backLink } from './kit.js';
-import { openForm, confirmSheet } from '../ui.js';
+import { openForm } from '../ui.js';
 
 /* ---------- listes ---------- */
 function renderLists() {
@@ -21,8 +21,8 @@ const cleanName = v => String(v || '').replace(/\//g, '-').trim();
 // Un élément sur plusieurs lignes (doua, citation) : titre, puis arabe en grand, phonétique, traduction.
 const AR = /[\u0600-\u06FF]/;
 const itemText = t => { const [h, ...m] = String(t || '').split('\n'); return `<span class="row-title">${esc(h)}</span>${m.filter(Boolean).map(x => AR.test(x) ? `<span class="li-ar" lang="ar" dir="rtl">${esc(x)}</span>` : `<span class="li-more">${esc(x)}</span>`).join('')}`; };
-// l.noCheck : liste à relire (douas, citations), sans case à cocher ni compteur « à faire ».
-const itemRows = (id, rows, ro) => `<ul class="list">${rows.map(x => `<li class="row${x.d ? ' done' : ''}">${ro ? '' : `<button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(id)}" data-i="${x.i}" aria-label="${esc(String(x.t).split('\n')[0])}">${icon('check', 14)}</button>`}<span class="row-main">${itemText(x.t)}</span><button class="iconbtn sm ghost" data-action="list-rm" data-id="${esc(id)}" data-i="${x.i}" aria-label="Retirer">${icon('x', 14)}</button></li>`).join('')}</ul>`;
+// l.noCheck : liste à relire (douas, citations), sans case à cocher, ni suppression, ni compteur « à faire ».
+const itemRows = (id, rows, ro) => `<ul class="list">${rows.map(x => `<li class="row${x.d ? ' done' : ''}">${ro ? '' : `<button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(id)}" data-i="${x.i}" aria-label="${esc(String(x.t).split('\n')[0])}">${icon('check', 14)}</button>`}<span class="row-main">${itemText(x.t)}</span>${ro ? '' : `<button class="iconbtn sm ghost" data-action="list-rm" data-id="${esc(id)}" data-i="${x.i}" aria-label="Retirer">${icon('x', 14)}</button>`}</li>`).join('')}</ul>`;
 const quick = (id, g, ph) => `<form class="quick" data-quick="list" data-id="${esc(id)}"${g ? ` data-g="${esc(g)}"` : ''}><input id="quickList" placeholder="${esc(ph)}" enterkeyhint="done" autocomplete="off" aria-label="Ajouter un élément"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>`;
 const sorted = rows => rows.sort((a, b) => (a.d ? 1 : 0) - (b.d ? 1 : 0));
 const href = (id, g) => '#liste/' + encodeURIComponent(id) + (g ? '/' + encodeURIComponent(g) : '');
@@ -71,7 +71,7 @@ function groupSheet(id, old) {
         location.hash = href(id, name);
       }
     },
-    onDelete: old ? async () => {
+    onDelete: old && !l.noCheck ? async () => {
       const cur = S.get(id);
       await S.save({ ...cur, groups: groupsOf(cur).filter(g => g !== old), entries: (cur.entries || []).filter(x => x.g !== old) });
       location.hash = href(id);
@@ -86,7 +86,7 @@ module('listes', { group: 'Organisation', ic: 'list', title: 'Listes', order: 90
 
 register({
   'list-toggle': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).slice(); const i = +el.dataset.i; e[i] = { ...e[i], d: !e[i].d }; await S.save({ ...l, entries: e }); },
-  'list-rm': async el => { const { id } = el.dataset, i0 = +el.dataset.i, l = S.get(id); if (!l) return; if (l.noCheck && !(await confirmSheet('Retirer cet élément ?', 'Il sera retiré de la liste.', 'Retirer'))) return; const e = (l.entries || []).filter((_, i) => i !== i0); await S.save({ ...l, entries: e }); },
+  'list-rm': async el => { const { id } = el.dataset, i0 = +el.dataset.i, l = S.get(id); if (!l) return; if (l.noCheck) return; const e = (l.entries || []).filter((_, i) => i !== i0); await S.save({ ...l, entries: e }); },
   'list-clear': async el => { const l = S.get(el.dataset.id), g = el.dataset.g || ''; if (l) await S.save({ ...l, entries: (l.entries || []).filter(x => !x.d || (x.g || '') !== g) }); },
   'list-group': el => groupSheet(el.dataset.id, el.dataset.g || ''),
 });

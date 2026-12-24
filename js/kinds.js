@@ -263,7 +263,7 @@ export const KINDS = {
   },
   list: {
     label: 'liste', fem: true,
-    fields: () => [{ k: 'title', label: 'Nom de la liste', required: true, full: true, placeholder: 'Ex. Courses, Idées de cadeaux, À lire' }, { k: 'noCheck', label: 'Liste à relire, sans cases à cocher', type: 'checkbox', full: true }],
+    fields: () => [{ k: 'title', label: 'Nom de la liste', required: true, full: true, placeholder: 'Ex. Courses, Idées de cadeaux, À lire' }, { k: 'noCheck', label: 'Liste à relire : ni cases à cocher, ni suppression', type: 'checkbox', full: true }],
     defaults: { entries: [] },
   },
 };
