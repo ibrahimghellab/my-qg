@@ -36,6 +36,13 @@ export function renderList(arg) {
   const groups = groupsOf(l);
   const clear = rows => rows.some(x => x.d) ? `<div class="toolbar"><button class="btn ghost sm" data-action="list-clear" data-id="${esc(id)}"${grp ? ` data-g="${esc(grp)}"` : ''}>Retirer les éléments cochés</button></div>` : '';
 
+  // l.views : pages qui réunissent plusieurs sous-catégories à la suite, [{ name, groups }].
+  const views = (l.views || []).map(v => ({ ...v, groups: v.groups.filter(g => groups.includes(g)) })).filter(v => v.groups.length);
+  const view = views.find(v => v.name === grp);
+  if (view) return `${backLink(href(id), l.title)}
+      <div class="course-head"><h2>${esc(view.name)}</h2></div>
+      ${view.groups.map(g => { const rows = sorted(e.filter(x => x.g === g)); return rows.length ? `<h3 class="li-sec">${esc(g)}</h3><section class="panel">${itemRows(id, rows, l.noCheck)}</section>` : ''; }).join('')}`;
+
   if (grp) {
     const rows = sorted(e.filter(x => x.g === grp));
     return `${backLink(href(id), l.title)}
@@ -45,10 +52,11 @@ export function renderList(arg) {
   }
 
   const loose = sorted(e.filter(x => !x.g));
+  const viewMenu = views.length ? `<div class="menu li-views">${views.map(v => `<a class="menu-item" href="${href(id, v.name)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(v.name)}</span><span class="row-meta">${plural(e.filter(x => v.groups.includes(x.g)).length, 'élément')} à la suite</span></span>${icon('chev-r', 18)}</a>`).join('')}</div>` : '';
   const menu = groups.length ? `<div class="menu">${groups.map(g => { const r = e.filter(x => x.g === g), left = r.filter(x => !x.d).length; return `<a class="menu-item" href="${href(id, g)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(g)}</span><span class="row-meta">${l.noCheck && r.length ? plural(r.length, 'élément') : left ? plural(left, 'élément') + ' à faire' : r.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>` : '';
   return `${backLink('#listes', 'Listes')}
     <div class="course-head"><h2>${esc(l.title)}</h2><button class="btn ghost sm" data-action="edit" data-id="${esc(id)}">Renommer</button></div>
-    ${menu}
+    ${viewMenu}${menu}
     <div class="toolbar"><button class="btn ghost sm" data-action="list-group" data-id="${esc(id)}">${icon('plus', 14)} Nouvelle sous-catégorie</button></div>
     ${quick(id, '', groups.length ? 'Ajouter hors catégorie…' : 'Ajouter…')}
     ${loose.length || !groups.length ? `<section class="panel">${loose.length ? itemRows(id, loose, l.noCheck) : '<p class="empty">Liste vide. Ajoute un élément ci-dessus.</p>'}</section>` : ''}${clear(loose)}`;
@@ -64,7 +72,7 @@ function groupSheet(id, old) {
       const name = cleanName(v.name); if (!name) return;
       const cur = S.get(id), gs = groupsOf(cur);
       if (old) {
-        await S.save({ ...cur, groups: gs.map(g => g === old ? name : g).filter((g, i, a) => a.indexOf(g) === i), entries: (cur.entries || []).map(x => x.g === old ? { ...x, g: name } : x) });
+        await S.save({ ...cur, ...(cur.views ? { views: cur.views.map(v => ({ ...v, groups: v.groups.map(g => g === old ? name : g) })) } : {}), groups: gs.map(g => g === old ? name : g).filter((g, i, a) => a.indexOf(g) === i), entries: (cur.entries || []).map(x => x.g === old ? { ...x, g: name } : x) });
         location.hash = href(id, name);
       } else {
         if (!gs.includes(name)) await S.save({ ...cur, groups: [...gs, name] });
