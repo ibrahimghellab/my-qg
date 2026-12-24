@@ -5,14 +5,14 @@ import { register } from '../actions.js';
 import { route, module } from '../router.js';
 import { emptyBox, newBtn, exChip } from './common.js';
 import { backLink } from './kit.js';
-import { openForm } from '../ui.js';
+import { openForm, confirmSheet } from '../ui.js';
 
 /* ---------- listes ---------- */
 function renderLists() {
   const ls_ = S.all('list').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
   let html = `${backLink()}<div class="toolbar">${newBtn('list', 'Nouvelle liste')}</div>`;
   if (!ls_.length) return html + emptyBox('Aucune liste', 'Liste de courses, idées de cadeaux, livres à lire, films à voir, choses à acheter pour l’appart…');
-  return html + `<div class="menu">${ls_.map(l => { const e = l.entries || [], left = e.filter(x => !x.d).length; return `<a class="menu-item" href="#liste/${esc(l.id)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(l.title)} ${exChip(l)}</span><span class="row-meta">${left ? plural(left, 'élément') + ' à faire' : e.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>`;
+  return html + `<div class="menu">${ls_.map(l => { const e = l.entries || [], left = e.filter(x => !x.d).length; return `<a class="menu-item" href="#liste/${esc(l.id)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(l.title)} ${exChip(l)}</span><span class="row-meta">${l.noCheck && e.length ? plural(e.length, 'élément') : left ? plural(left, 'élément') + ' à faire' : e.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>`;
 }
 /* Sous-catégories : un élément peut porter un groupe (g). Les groupes existent
    aussi vides, dans l.groups, pour garder l'ordre choisi. */
@@ -21,7 +21,8 @@ const cleanName = v => String(v || '').replace(/\//g, '-').trim();
 // Un élément sur plusieurs lignes (doua, citation) : titre, puis arabe en grand, phonétique, traduction.
 const AR = /[\u0600-\u06FF]/;
 const itemText = t => { const [h, ...m] = String(t || '').split('\n'); return `<span class="row-title">${esc(h)}</span>${m.filter(Boolean).map(x => AR.test(x) ? `<span class="li-ar" lang="ar" dir="rtl">${esc(x)}</span>` : `<span class="li-more">${esc(x)}</span>`).join('')}`; };
-const itemRows = (id, rows) => `<ul class="list">${rows.map(x => `<li class="row${x.d ? ' done' : ''}"><button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(id)}" data-i="${x.i}" aria-label="${esc(String(x.t).split('\n')[0])}">${icon('check', 14)}</button><span class="row-main">${itemText(x.t)}</span><button class="iconbtn sm ghost" data-action="list-rm" data-id="${esc(id)}" data-i="${x.i}" aria-label="Retirer">${icon('x', 14)}</button></li>`).join('')}</ul>`;
+// l.noCheck : liste à relire (douas, citations), sans case à cocher ni compteur « à faire ».
+const itemRows = (id, rows, ro) => `<ul class="list">${rows.map(x => `<li class="row${x.d ? ' done' : ''}">${ro ? '' : `<button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(id)}" data-i="${x.i}" aria-label="${esc(String(x.t).split('\n')[0])}">${icon('check', 14)}</button>`}<span class="row-main">${itemText(x.t)}</span><button class="iconbtn sm ghost" data-action="list-rm" data-id="${esc(id)}" data-i="${x.i}" aria-label="Retirer">${icon('x', 14)}</button></li>`).join('')}</ul>`;
 const quick = (id, g, ph) => `<form class="quick" data-quick="list" data-id="${esc(id)}"${g ? ` data-g="${esc(g)}"` : ''}><input id="quickList" placeholder="${esc(ph)}" enterkeyhint="done" autocomplete="off" aria-label="Ajouter un élément"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>`;
 const sorted = rows => rows.sort((a, b) => (a.d ? 1 : 0) - (b.d ? 1 : 0));
 const href = (id, g) => '#liste/' + encodeURIComponent(id) + (g ? '/' + encodeURIComponent(g) : '');
@@ -40,17 +41,17 @@ export function renderList(arg) {
     return `${backLink(href(id), l.title)}
       <div class="course-head"><h2>${esc(grp)}</h2><button class="btn ghost sm" data-action="list-group" data-id="${esc(id)}" data-g="${esc(grp)}">Modifier</button></div>
       ${quick(id, grp, 'Ajouter pour ' + grp + '…')}
-      <section class="panel">${rows.length ? itemRows(id, rows) : '<p class="empty">Rien pour l’instant. Ajoute un élément ci-dessus.</p>'}</section>${clear(rows)}`;
+      <section class="panel">${rows.length ? itemRows(id, rows, l.noCheck) : '<p class="empty">Rien pour l’instant. Ajoute un élément ci-dessus.</p>'}</section>${clear(rows)}`;
   }
 
   const loose = sorted(e.filter(x => !x.g));
-  const menu = groups.length ? `<div class="menu">${groups.map(g => { const r = e.filter(x => x.g === g), left = r.filter(x => !x.d).length; return `<a class="menu-item" href="${href(id, g)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(g)}</span><span class="row-meta">${left ? plural(left, 'élément') + ' à faire' : r.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>` : '';
+  const menu = groups.length ? `<div class="menu">${groups.map(g => { const r = e.filter(x => x.g === g), left = r.filter(x => !x.d).length; return `<a class="menu-item" href="${href(id, g)}"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">${esc(g)}</span><span class="row-meta">${l.noCheck && r.length ? plural(r.length, 'élément') : left ? plural(left, 'élément') + ' à faire' : r.length ? 'Tout est coché' : 'Vide'}</span></span>${icon('chev-r', 18)}</a>`; }).join('')}</div>` : '';
   return `${backLink('#listes', 'Listes')}
     <div class="course-head"><h2>${esc(l.title)}</h2><button class="btn ghost sm" data-action="edit" data-id="${esc(id)}">Renommer</button></div>
     ${menu}
     <div class="toolbar"><button class="btn ghost sm" data-action="list-group" data-id="${esc(id)}">${icon('plus', 14)} Nouvelle sous-catégorie</button></div>
     ${quick(id, '', groups.length ? 'Ajouter hors catégorie…' : 'Ajouter…')}
-    ${loose.length || !groups.length ? `<section class="panel">${loose.length ? itemRows(id, loose) : '<p class="empty">Liste vide. Ajoute un élément ci-dessus.</p>'}</section>` : ''}${clear(loose)}`;
+    ${loose.length || !groups.length ? `<section class="panel">${loose.length ? itemRows(id, loose, l.noCheck) : '<p class="empty">Liste vide. Ajoute un élément ci-dessus.</p>'}</section>` : ''}${clear(loose)}`;
 }
 
 function groupSheet(id, old) {
@@ -85,7 +86,7 @@ module('listes', { group: 'Organisation', ic: 'list', title: 'Listes', order: 90
 
 register({
   'list-toggle': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).slice(); const i = +el.dataset.i; e[i] = { ...e[i], d: !e[i].d }; await S.save({ ...l, entries: e }); },
-  'list-rm': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).filter((_, i) => i !== +el.dataset.i); await S.save({ ...l, entries: e }); },
+  'list-rm': async el => { const { id } = el.dataset, i0 = +el.dataset.i, l = S.get(id); if (!l) return; if (l.noCheck && !(await confirmSheet('Retirer cet élément ?', 'Il sera retiré de la liste.', 'Retirer'))) return; const e = (l.entries || []).filter((_, i) => i !== i0); await S.save({ ...l, entries: e }); },
   'list-clear': async el => { const l = S.get(el.dataset.id), g = el.dataset.g || ''; if (l) await S.save({ ...l, entries: (l.entries || []).filter(x => !x.d || (x.g || '') !== g) }); },
   'list-group': el => groupSheet(el.dataset.id, el.dataset.g || ''),
 });
