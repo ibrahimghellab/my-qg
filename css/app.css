@@ -1279,3 +1279,8 @@ button.meal-mini { background: none; border: 0; padding: 4px 0; width: 100%; tex
 .pay-rest { margin: 14px 0 4px; font-size: 16px; text-align: center; }
 .pay-rest .good { color: var(--ok); display: inline-flex; gap: 6px; align-items: center; } .pay-rest .late { color: var(--crit); }
 .fr-acts { display: flex; gap: 8px; margin-top: 8px; }
+
+/* Listes : éléments sur plusieurs lignes */
+.li-ar { display: block; font-size: 1.5rem; line-height: 2; text-align: right; margin: 6px 0 4px; color: var(--ink); font-family: 'Geeza Pro', 'Noto Naskh Arabic', serif; }
+.li-more { display: block; font-size: .95rem; line-height: 1.5; margin-top: 4px; color: var(--muted); }
+.li-ar + .li-more { color: var(--ink); font-style: italic; }
