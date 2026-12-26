@@ -229,18 +229,33 @@ console.log('Toutes les vérifications passent.');
 
   // Phrases dictées (bouton + et Siri)
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
-  assert.equal(read('../js/phrase.js'), read('../supabase/functions/siri/phrase.js'), 'supabase/functions/siri/phrase.js doit être une copie exacte de js/phrase.js');
-  const P = await import('../js/phrase.js'), R = await import('../supabase/functions/siri/reply.js'), sat = '2026-12-26';
-  for (const [t, amount, title, day, more] of [['Kebab 8,50 €', 8.5, 'Kebab', '12-26'], ['kebab 8 € 50', 8.5, 'Kebab', '12-26'], ['un kebab à huit euros', 8, 'Kebab', '12-26'], ['2 kebabs 15 euros', 15, '2 kebabs', '12-26'], ['kebab 8,50', 8.5, 'Kebab', '12-26'],
+  for (const f of ['phrase.js', 'schedule.js']) assert.equal(read('../js/' + f), read('../supabase/functions/siri/' + f), `supabase/functions/siri/${f} doit être une copie exacte de js/${f}`);
+  const P = await import('../js/phrase.js'), B = await import('../supabase/functions/siri/build.js'), sat = '2026-12-26';
+  for (const [t, amount, title, day, more] of [['Kebab 8,50 €', 8.5, 'Kebab', '12-26'], ['kebab 8 € 50', 8.5, 'Kebab', '12-26'], ['un kebab à huit euros', 8, 'Kebab', '12-26'], ['2 kebabs 15 euros', 15, '2 kebabs', '12-26'],
     ["J'ai payé 40 riyals un taxi en espèces", 10, 'Taxi', '12-26', { sar: 40, cash: true }], ['taxi 25 rials hier soir', 6.25, 'Taxi', '12-25'], ['Zara 35 € avant-hier', 35, 'Zara', '12-24'], ['restaurant jeudi 20 €', 20, 'Restaurant', '12-24'], ['restaurant samedi dernier 20 €', 20, 'Restaurant', '12-19'], ['dentiste le 12/11 50 €', 50, 'Dentiste', '11-12'], ["20 € d'essence", 20, 'Essence', '12-26'], ['Courses Lidl 1 250,30 €', 1250.3, 'Courses Lidl', '12-26'], ['10 €', 10, 'Dépense', '12-26']]) {
-    const r = P.readExpense(t, sat, true);
+    const r = P.readExpense(t, sat);
     assert.deepEqual([r.amount, r.title, r.date], [amount, title, '2026-' + day], t);
     Object.entries(more || {}).forEach(([k, v]) => assert.equal(r[k], v, t));
   }
-  assert.equal(P.readExpense('kebab', sat, true), null); assert.equal(P.readExpense('kebab 8,50', sat), null); assert.equal(P.readExpense('0 €', sat), null);
-  assert.equal(P.expenseCategory('Robuste', [], R.shop), 'Autre'); assert.equal(P.expenseCategory('Chez Momo', [{ title: 'chez momo', category: 'Loisirs', date: '2026-12-01' }], R.shop), 'Loisirs');
-  assert.equal(R.reply({ title: 'Taxi', amount: 6.25, sar: 25, date: '2026-12-25' }, 'Transport', sat), 'C’est noté : Taxi, 25 riyals, soit 6 euros 25, hier, dans Transport.');
-  assert.equal(R.spoken(1), '1 euro'); assert.equal(R.spoken(8.05), '8 euros 05'); assert.equal(R.today('Asia/Riyadh', Date.parse('2026-12-26T22:00:00Z')), '2026-12-27');
+  assert.equal(P.readExpense('kebab', sat), null); assert.equal(P.readExpense('0 €', sat), null);
+  const low = x => x.toLowerCase();
+  assert.equal(P.expenseCategory('Robuste', [], low), 'Autre'); assert.equal(P.expenseCategory('Momo', [{ title: 'chez momo', category: 'Loisirs', date: '2026-12-01' }], low), 'Loisirs');
+  const LL = [{ id: 'mec', title: 'Omra – La Mecque' }, { id: 'med', title: 'Omra – Médine' }, { id: 'ach', title: 'À acheter', inTasks: true }];
+  for (const [t, want] of [['ajoute du lait à ma liste', { id: 'ach', t: 'Lait' }], ['mets siwak dans la liste Omra La Mecque', { id: 'mec', t: 'Siwak' }], ['ajoute miel dans Médine', { id: 'med', t: 'Miel' }], ['ajoute lait dans la liste Lidl', { missing: 'Lidl' }], ['rajoute dentiste à midi', null], ['ajoute un rendez-vous dentiste demain à 14h', null], ['acheter du lait', null]]) assert.deepEqual(P.readList(t, LL), want, t);
+
+  // Siri : élément créé et phrase lue
+  const ctx = { td: sat, min: 23 * 60, kg: 73 }, bd = (r, t, c) => B.build(r, t, { ...ctx, ...c });
+  let o = bd({ type: 'event', title: 'Dentiste', date: '2027-01-07' }, 'dentiste jeudi à 14h');
+  assert.deepEqual([o.row.data.date, o.row.data.start, o.row.data.end, o.say], ['2026-12-31', '14:00', '15:00', 'Rendez-vous noté : Dentiste, jeudi 31 décembre à 14 h.']);
+  o = bd({ type: 'task', title: 'Acheter du pain', priority: 'normale' }, 'acheter du pain demain'); assert.equal(o.say, 'Tâche notée : Acheter du pain, demain.'); assert.equal(o.row.data.due, '2026-12-27');
+  o = bd({ type: 'reminder', title: 'Boire', repeat: 'daily', time: '10:00' }, 'rappelle-moi de boire tous les jours à 10 heures'); assert.equal(o.say, 'Rappel noté : Boire, tous les jours à 10 h.'); assert.equal(o.row.data.active, true);
+  o = bd({ type: 'meal', title: '2 œufs', items: [{ name: 'Œufs', kcal: 150, protein: 12, carbs: 1, fat: 11, fiber: 0, grams: 110 }] }, 'hier soir j’ai mangé 2 œufs'); assert.deepEqual([o.row.data.date, o.row.data.mealType, o.row.data.kcal], ['2026-12-25', 'diner', 150]);
+  assert.equal(bd({ type: 'meal', items: [] }, 'j’ai mangé').row, undefined); assert.equal(bd({ type: 'expense' }, 'kebab 8 €').row, undefined);
+  o = bd({ type: 'workout', sport: 'foot', minutes: 90 }, 'foot 1h30'); assert.deepEqual([o.row.data.kcal, o.row.data.date], [S.sportKcal({ sport: 'foot', minutes: 90 }, 73), sat]); assert.match(o.say, /Foot, 1 h 30, environ/);
+  o = bd({ type: 'weight', kg: 72.5 }, '72,5 kg', { weight: { id: 'w1', data: { kg: 74, date: sat, source: 'apple' } } }); assert.deepEqual([o.row.id, o.row.data.kg, o.say], ['w1', 72.5, 'Pesée notée : 72,5 kilos.']);
+  assert.deepEqual(B.localGuess('72,5 kilos', sat, '10:00').kg, 72.5); assert.equal(B.localGuess('dentiste jeudi 14h', sat, '10:00').type, 'event'); for (const h of ['14h', '14 h', '14 heures', '14:00']) assert.equal(P.localParse('dentiste jeudi à ' + h, sat, '10:00').time, '14:00', h);
+  assert.equal(P.localParse('dentiste à 9 heures 30', sat, '08:00').time, '09:30');
+  assert.equal(B.localGuess('acheter du lait', sat, '10:00').type, 'task'); assert.equal(B.localGuess('j’ai mangé un kebab', sat, '10:00').type, 'meal');
 
   // Dictée puis reçue de la banque : une seule des deux compte
   const said = (id, date, amount, x) => ({ id, type: 'out', date, amount, said: true, title: id, ...x }), bk = (id, date, amount, x) => ({ id, type: 'out', date, amount, source: 'bank', ...x });
