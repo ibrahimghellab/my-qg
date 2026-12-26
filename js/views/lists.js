@@ -63,8 +63,15 @@ export function renderList(arg) {
     ${viewMenu}${menu}
     <div class="toolbar"><button class="btn ghost sm" data-action="list-group" data-id="${esc(id)}">${icon('plus', 14)} Nouvelle sous-catégorie</button></div>
     ${quick(id, '', groups.length ? 'Ajouter hors catégorie…' : 'Ajouter…')}
-    ${loose.length || !groups.length ? `<section class="panel">${loose.length ? itemRows(id, loose, l.noCheck) : '<p class="empty">Liste vide. Ajoute un élément ci-dessus.</p>'}</section>` : ''}${clear(loose)}`;
+    ${loose.length || !groups.length ? `<section class="panel">${loose.length ? itemRows(id, loose, l.noCheck) : '<p class="empty">Liste vide. Ajoute un élément ci-dessus.</p>'}</section>` : ''}${clear(loose)}
+    ${l.noCheck ? '' : `<label class="toggle-row"><span>Afficher aussi dans Tâches</span><button class="switch" role="switch" aria-checked="${!!l.inTasks}" aria-label="Afficher aussi dans Tâches" data-action="list-tasks" data-id="${esc(id)}"></button></label>`}`;
 }
+
+/** Une liste peut aussi s'afficher dans l'onglet Tâches (l.inTasks) : ce sont les mêmes cases, cochées aux deux endroits. */
+export const taskLists = () => S.all('list').filter(l => l.inTasks && !l.noCheck).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).map(l => {
+  const e = sorted((l.entries || []).map((x, i) => ({ ...x, i }))), left = e.filter(x => !x.d).length;
+  return `<section class="panel"><div class="panel-h"><h3>${esc(l.title)}</h3><span class="n">${left}</span><a class="link" href="${href(l.id)}">Ouvrir</a></div>${e.length ? `<ul class="list">${e.map(x => `<li class="row${x.d ? ' done' : ''}"><button class="check${x.d ? ' on' : ''}" data-action="list-toggle" data-id="${esc(l.id)}" data-i="${x.i}" aria-label="${esc(String(x.t).split('\n')[0])}">${icon('check', 14)}</button><span class="row-main">${itemText(x.t)}${x.g ? `<span class="row-meta">${esc(x.g)}</span>` : ''}</span></li>`).join('')}</ul>` : '<p class="empty">Liste vide.</p>'}</section>`;
+}).join('');
 
 function groupSheet(id, old) {
   const l = S.get(id); if (!l) return;
@@ -100,5 +107,6 @@ register({
   'list-toggle': async el => { const l = S.get(el.dataset.id); if (!l) return; const e = (l.entries || []).slice(); const i = +el.dataset.i; e[i] = { ...e[i], d: !e[i].d }; await S.save({ ...l, entries: e }); },
   'list-rm': async el => { const { id } = el.dataset, i0 = +el.dataset.i, l = S.get(id); if (!l) return; if (l.noCheck) return; const e = (l.entries || []).filter((_, i) => i !== i0); await S.save({ ...l, entries: e }); },
   'list-clear': async el => { const l = S.get(el.dataset.id), g = el.dataset.g || ''; if (l) await S.save({ ...l, entries: (l.entries || []).filter(x => !x.d || (x.g || '') !== g) }); },
+  'list-tasks': async el => { const l = S.get(el.dataset.id); if (l) await S.save({ ...l, inTasks: !l.inTasks }); },
   'list-group': el => groupSheet(el.dataset.id, el.dataset.g || ''),
 });

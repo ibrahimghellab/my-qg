@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 26 décembre 2026 (v2.0.0).
+Dernière mise à jour : 26 décembre 2026 (v2.1.0).
 
 ---
 
@@ -41,6 +41,7 @@ Dernière mise à jour : 26 décembre 2026 (v2.0.0).
 | Ajout rapide en langage naturel (« TP crypto vendredi 18h »), avec la date comprise affichée pendant la saisie | Fait (v1.31) | Todoist |
 | Glisser une tâche vers la gauche : Demain ou Fait | Fait (v1.31) | Things 3, TickTick |
 | Rangement par période : En retard, Aujourd'hui, Cette semaine, Plus tard, Un jour | Fait (v1.31) | Things 3 |
+| Une liste (achats, courses…) peut s'afficher dans Tâches, avec les mêmes cases à cocher | Fait (v2.1) | |
 | Tâches répétées, priorités, catégories | Fait | Todoist |
 | Habitudes, routines en étapes, objectifs de la semaine ou du mois | Fait | TickTick |
 | Sous-tâches avec progression (ex. TP en 2 parties) | Fait (v1.32) | Todoist, TickTick |

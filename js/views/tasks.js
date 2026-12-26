@@ -8,6 +8,7 @@ import { taskRow, remRow, sortTasks, emptyBox, newBtn, streak, exChip, PR, goalR
 import { goalProgress } from '../schedule.js';
 import { wirdRows, wirdStarted, wirdHabit } from './wird.js';
 import { subnav } from '../ui.js';
+import { taskLists } from './lists.js';
 import { register } from '../actions.js';
 
 export const TODO_TABS = [['taches', 'À faire'], ['taches/fait', 'Terminé'], ['wird', 'Wird'], ['quotidien/objectifs', 'Objectifs'], ['quotidien', 'Habitudes'], ['quotidien/routines', 'Routines'], ['quotidien/rappels', 'Rappels'], ['quotidien/bilan', 'Bilan']];
@@ -88,7 +89,7 @@ function renderAll() {
   let html = `<form class="quick" data-quick="task"><span class="qwrap"><input id="quickTodo" placeholder="« TP crypto vendredi 18h »" enterkeyhint="done" autocomplete="off" aria-label="Nouvelle tâche, avec date et heure si besoin"><span class="qp" hidden></span></span><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
     ${cats.length ? `<div class="toolbar"><select id="catFilter" data-change="task-cat" aria-label="Catégorie"><option value="all">Toutes les catégories</option>${cats.map(c => `<option${c === ui.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>` : ''}`;
 
-  const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal', 'wird'].some(k => S.all(k).length);
+  const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal', 'wird'].some(k => S.all(k).length) || !!taskLists();
   if (!any) return html + emptyBox('Rien à faire pour l’instant', 'Ajoute une tâche ci-dessus. Tes rappels, habitudes, routines et papiers à faire apparaîtront aussi ici, rangés par jour.', newBtn('task', 'Nouvelle tâche'));
 
   const late = [
@@ -109,6 +110,7 @@ function renderAll() {
     ${todayList.length ? `<ul class="list">${todayList.map(e => e.html).join('')}</ul>` : '<p class="empty">Rien de prévu aujourd’hui.</p>'}</section>`;
   html += goalsPanel();
   html += group('Cette semaine', byDay(tom, wk));
+  if (ui.cat === 'all') html += taskLists();
   html += group('Plus tard', later.slice(0, 40).map(x => x.html), '', later.length);
   html += group('Un jour', nodate, '', nodate.length);
   const wkDone = S.all('task').filter(t => t.done && (t.doneAt || '') >= addDays(td, -6)).length;
