@@ -106,7 +106,7 @@ export function weekStats(monday) {
 }
 const reviewId = monday => { const w = isoWeek(monday); return `review-${w.year}-W${String(w.week).padStart(2, '0')}`; };
 
-function renderReview() {
+export function renderReview(full = true) {
   const td = today(), monday = mondayOf(td);
   const st = weekStats(monday);
   const cur = S.get(reviewId(monday));
@@ -115,8 +115,8 @@ function renderReview() {
       <div class="stat"><b class="mono">${st.tasksDone}</b><span>tâches faites</span></div>
       <div class="stat"><b class="mono">${st.habits == null ? '–' : st.habits + ' %'}</b><span>habitudes tenues</span></div>
       <div class="stat"><b class="mono">${Math.round(st.focus / 6) / 10} h</b><span>de travail perso</span></div>
-      <div class="stat"><b class="mono">${Math.round(st.spent)} €</b><span>dépensés</span></div>
-      ${st.wird ? `<div class="stat"><b class="mono">${st.wird.done}/${st.wird.of}</b><span>jours de wird</span></div>` : ''}
+      ${full ? `<div class="stat"><b class="mono">${Math.round(st.spent)} €</b><span>dépensés</span></div>` : ''}
+      ${full && st.wird ? `<div class="stat"><b class="mono">${st.wird.done}/${st.wird.of}</b><span>jours de wird</span></div>` : ''}
       ${st.meds != null ? `<div class="stat"><b class="mono ${st.meds >= 90 ? 'good' : st.meds >= 70 ? 'mid' : 'low'}">${st.meds} %</b><span>médicaments pris</span></div>` : ''}
       ${st.kcal != null ? `<div class="stat"><b class="mono${st.target ? (st.kcal <= st.target ? ' good' : ' low') : ''}">${st.kcal}</b><span>kcal nettes/jour${st.target ? ` (obj. ${st.target})` : ''}, ${st.kcalDays} j notés</span></div>` : ''}
       ${st.sport ? `<div class="stat"><b class="mono">${st.sport}</b><span>séance${st.sport > 1 ? 's' : ''} de sport, ${Math.round(st.sportMin / 6) / 10} h</span></div>` : ''}

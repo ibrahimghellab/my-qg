@@ -17,8 +17,16 @@
 <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
-<script>try { var sk = localStorage.getItem('qg-skin'); sk = sk ? JSON.parse(sk) : 'papier'; if (sk && sk !== 'classique') document.documentElement.dataset.skin = sk; } catch (e) {}</script>
-<script>window.QG_VERSION = '1.37.0';
+<link rel="stylesheet" href="css/table.css">
+<script>try {
+  // Version 2 : la présentation « Table » devient celle par défaut, une seule fois. L'ancien choix reste dans Réglages.
+  if (!localStorage.getItem('qg-table')) { var old = localStorage.getItem('qg-skin'); if (old) localStorage.setItem('qg-skin-old', old); localStorage.setItem('qg-skin', '"table"'); localStorage.setItem('qg-table', '1'); }
+  var de = document.documentElement, sk = localStorage.getItem('qg-skin'), th = JSON.parse(localStorage.getItem('qg-theme') || '"auto"'); sk = sk ? JSON.parse(sk) : 'table';
+  if (sk && sk !== 'classique') de.dataset.skin = sk;
+  if (th !== 'auto') de.dataset.theme = th;
+  de.dataset.mode = th === 'dark' || (th === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+} catch (e) {}</script>
+<script>window.QG_VERSION = '2.0.0';
 (function () {
   var bootErr = null;
   function repair() {
@@ -126,7 +134,9 @@
 
   <main>
     <header class="topbar">
+      <button class="tb-back" id="backBtn" data-action="go-back" aria-label="Retour" hidden><svg width="24" height="24"><use href="#i-chev-l"/></svg></button>
       <div class="tb-title"><span class="eyebrow" id="viewEyebrow" hidden></span><h1 id="viewTitle">Aujourd'hui</h1></div>
+      <b class="tb-num" id="tbNum" aria-hidden="true"></b>
       <span class="sync-dot" id="syncDot" data-s="local" aria-hidden="true"></span>
       <button class="iconbtn" data-action="open-notifs" aria-label="Notifications" id="bellBtn"><svg width="20" height="20"><use href="#i-bell"/></svg><span class="badge" id="badge" hidden></span></button>
       <button class="btn add" data-action="new" id="newBtn" data-kind="task"><svg width="18" height="18"><use href="#i-plus"/></svg><span class="btn-label" id="newLabel">Nouvelle tâche</span></button>

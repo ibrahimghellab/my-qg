@@ -1,5 +1,6 @@
 // Feuilles (modales), formulaires génériques et confirmations.
 import { $, $$, esc, icon, DAYS, DAYS_S, WEEK_ORDER, COLORS, cap } from './util.js';
+import { withUndo } from './undo.js';
 
 let current = null; // { onSubmit, onDelete, fields, root }
 let seq = 0;
@@ -165,10 +166,10 @@ export function openForm({ title, fields, values = {}, submitLabel = 'Enregistre
     if (a === 'cancel') closeSheet();
     if (a === 'add-slot') b.closest('.field').querySelector('.slots').insertAdjacentHTML('beforeend', slotRow({ day: 1, start: '09:00', end: '10:00' }));
     if (a === 'rm-slot') b.closest('[data-slot]').remove();
-    if (a === 'delete-one') { closeSheet(); onDeleteOne(); }
+    if (a === 'delete-one') { closeSheet(); withUndo(onDeleteOne); }
     if (a === 'delete') {
       if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer'; return; }
-      closeSheet(); onDelete();
+      closeSheet(); withUndo(onDelete);
     }
   });
   form.addEventListener('submit', async e => {
@@ -183,7 +184,7 @@ export function openForm({ title, fields, values = {}, submitLabel = 'Enregistre
     const btn = form.querySelector('button[type=submit]'), label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Un instant…';
     let r;
-    try { r = await onSubmit(vals); } catch (err) { r = err.message || String(err); }
+    try { r = await withUndo(() => onSubmit(vals)); } catch (err) { r = err.message || String(err); }
     btn.disabled = false; btn.textContent = label;
     if (typeof r === 'string') return showErr(form, r);
     closeSheet();

@@ -11,12 +11,17 @@ import { courseOfEvent } from '../courses-sync.js';
 import * as D from '../study-data.js';
 import { dateBlock } from './evals.js';
 import { editItem } from '../kinds.js';
+import { renderDay, mountDay } from './day.js';
+import { isTable } from '../util.js';
 
 const st = Object.assign({ mode: 'semaine' }, ls.get('qg-cal', {}));
 let sel = today(), month = today().slice(0, 7), week = mondayOf(today());
 export const calSelected = () => sel;
+/* La vue « Jour » n'existe que dans la présentation Table ; les autres gardent leur dernier choix. */
+const mode = () => isTable() ? st.table || 'jour' : st.mode;
+const setMode = m => { if (isTable()) st.table = m; else st.mode = m; ls.set('qg-cal', st); };
 
-const evColor = e => isEvaluation(e) ? EVAL_COLOR : courseOfEvent(e)?.color || e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
+export const evColor = e => isEvaluation(e) ? EVAL_COLOR : courseOfEvent(e)?.color || e.color || (EV_TYPES[e.type] || EV_TYPES.rdv)[1];
 const evType = e => e.sub ? (S.get(e.sub)?.title || 'Abonnement') : e.importId ? (S.get(e.importId)?.title || 'Importé') : (EV_TYPES[e.type] || EV_TYPES.rdv)[0];
 
 /** Tout ce qui tombe un jour donné, trié par heure. */
@@ -96,7 +101,7 @@ export function gapsOn(d) {
 const hShort = m => `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`;
 const hLabel = m => m % 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m / 60} h`;
 /** Ce qu'on pourrait placer dans un trou : l'évaluation la plus proche après ce jour, pas encore prête. */
-function ideaFor(d) {
+export function ideaFor(d) {
   const x = D.upcoming().find(x => x.date > d && diffDays(d, x.date) <= 14 && (D.prepOf(x) ?? 0) < 1);
   if (x) return { x, txt: `idéal pour : ${x.title} (${diffDays(d, x.date) === 1 ? 'le lendemain' : fmtShort(x.date)})` };
   const t = S.all('task').filter(t => !t.done && t.due && t.due > d && !t.time).sort((a, b) => a.due.localeCompare(b.due))[0];
@@ -146,17 +151,18 @@ function renderWeek() {
 
 export function renderCalendar() {
   const empty = !S.all('event').length;
-  return `<div class="toolbar"><div class="seg" role="group" aria-label="Affichage">
-      <button data-action="cal-mode" data-m="semaine" aria-pressed="${st.mode === 'semaine'}">Semaine</button>
-      <button data-action="cal-mode" data-m="mois" aria-pressed="${st.mode === 'mois'}">Mois</button>
-      <button data-action="cal-mode" data-m="agenda" aria-pressed="${st.mode === 'agenda'}">Agenda</button></div>
+  const m = mode();
+  return `<div class="toolbar"><div class="seg" role="group" aria-label="Affichage">${isTable() ? `<button data-action="cal-mode" data-m="jour" aria-pressed="${m === 'jour'}">Jour</button>` : ''}
+      <button data-action="cal-mode" data-m="semaine" aria-pressed="${m === 'semaine'}">Semaine</button>
+      <button data-action="cal-mode" data-m="mois" aria-pressed="${m === 'mois'}">Mois</button>
+      <button data-action="cal-mode" data-m="agenda" aria-pressed="${m === 'agenda'}">${isTable() ? 'Liste' : 'Agenda'}</button></div>
       <a class="btn ghost sm" href="#calendriers">${icon('calendar', 16)}Mes calendriers${S.all('calsub').length + S.all('calimport').length ? ` (${S.all('calsub').length + S.all('calimport').length})` : ''}</a></div>
     ${empty ? `<div class="banner">${icon('calendar', 20)}<div><b>Ajoute tes rendez-vous ici.</b><span>Médecin, sorties, cours ponctuels… avec une notification avant, et une répétition si besoin. Tu peux aussi ajouter tes calendriers existants (Google, iPhone, Outlook, emploi du temps) dans « Mes calendriers ».</span></div></div>` : ''}
-    ${st.mode === 'agenda' ? renderAgenda() : st.mode === 'semaine' ? renderWeek() : `<div data-swipe="cal-month">${renderMonth()}</div>`}`;
+    ${m === 'jour' ? renderDay(sel) : m === 'agenda' ? renderAgenda() : m === 'semaine' ? renderWeek() : `<div data-swipe="cal-month">${renderMonth()}</div>`}`;
 }
 
 register({
-  'cal-sel': el => { sel = el.dataset.date; if (sel.slice(0, 7) !== month) month = sel.slice(0, 7); if (el.dataset.then) { st.mode = el.dataset.then; ls.set('qg-cal', st); } },
+  'cal-sel': el => { sel = el.dataset.date; if (sel.slice(0, 7) !== month) month = sel.slice(0, 7); if (el.dataset.then) setMode(isTable() ? 'jour' : el.dataset.then); },
   'cal-week': el => { const d = +el.dataset.d; week = d ? addDays(week, 7 * d) : mondayOf(today()); },
   'place-gap': el => {
     const d = el.dataset.date, time = el.dataset.time, i = ideaFor(d);
@@ -165,8 +171,9 @@ register({
     return editItem('task', { due: d, time });
   },
   'cal-month': el => { month = addMonths(month + '-01', +el.dataset.d).slice(0, 7); sel = month === today().slice(0, 7) ? today() : month + '-01'; },
+  'cal-day': el => { sel = el.dataset.date || addDays(sel, +el.dataset.step); month = sel.slice(0, 7); week = mondayOf(sel); },
   'cal-today': () => { sel = today(); month = sel.slice(0, 7); },
-  'cal-mode': el => { st.mode = el.dataset.m; ls.set('qg-cal', st); },
+  'cal-mode': el => { setMode(el.dataset.m); },
 });
 
-route('calendrier', { title: 'Agenda', tab: 'calendrier', render: renderCalendar, add: () => ({ kind: 'event', label: 'Nouveau rendez-vous', preset: { date: calSelected() } }) });
+route('calendrier', { title: 'Agenda', tab: 'calendrier', render: renderCalendar, mount: () => mountDay(), add: () => ({ kind: 'event', label: 'Nouveau rendez-vous', preset: { date: calSelected() } }) });

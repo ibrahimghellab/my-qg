@@ -1,11 +1,12 @@
 import { route } from '../router.js';
-import { fmtLong } from '../util.js';
+import { fmtLong, isTable, cap } from '../util.js';
+import { renderTable } from './table.js';
+import { addSheet } from '../add.js';
 import * as S from '../store.js';
 import { esc, icon, today, fmtShort, plural, eur, num, nowMin } from '../util.js';
 import { addDays, diffDays, nextOccurrence, toMin } from '../schedule.js';
 import { taskRow, sortTasks, jLabel } from './common.js';
 import { register } from '../actions.js';
-import { openSheet } from '../ui.js';
 import { dayEntries } from './calendar.js';
 import { todayEntries, todayProgress, goalsPanel } from './tasks.js';
 import { newOffers, cplTodo, activeOffers, bestKm } from './offers.js';
@@ -55,7 +56,8 @@ function dayLine(td) {
   return `<section class="panel"><div class="panel-h"><h3>Ma journée</h3><span class="n">${plural(items.length, 'rendez-vous', 'rendez-vous')}</span><a class="link" href="#calendrier">Agenda</a></div><ul class="day-line">${out}</ul></section>`;
 }
 
-export function renderToday() {
+/** Tout ce que l'accueil peut montrer ; l'ancien accueil et la table y piochent. */
+function todayParts() {
   const td = today();
   const open = S.all('task').filter(t => !t.done);
   const late = open.filter(t => t.due && t.due < td).sort(sortTasks);
@@ -78,12 +80,12 @@ export function renderToday() {
   if (hasFree()) { const b = budget(), k = 'today-paie:' + b.start; if (b.start <= td && diffDays(b.start, td) <= 5 && !S.get(payPlanId(b.start)) && !isDismissed(k)) prio.push(prioCard({ ic: 'wallet', title: 'Ta paie est arrivée', sub: 'Donne un rôle à chaque euro : quotidien, enveloppes, épargne.', href: '#budget', key: k })); }
   if (+td.slice(8) <= 5) { const pm = addDays(td.slice(0, 8) + '01', -1).slice(0, 7), k = 'today-rapport:' + pm; if (!isDismissed(k) && S.all('expense').some(e => !e.deleted && (e.date || '').startsWith(pm))) prio.push(prioCard({ ic: 'chart', title: `Ton rapport de ${fmtMonth(pm).split(' ')[0]} est prêt`, sub: 'Où est parti l’argent, comparé au mois d’avant.', href: '#budget/bilan', key: k })); }
   if (hNow >= 20 && !S.get(eveningId(td)) && !isDismissed('today-soir:' + td)) prio.push(prioCard({ ic: 'moon', title: 'Bilan du soir', sub: '2 minutes : ta journée, ton ressenti, et ce qui passe à demain.', href: '#soir', key: 'today-soir:' + td }));
-  let html = prio.length ? `<div class="prio-zone" aria-label="À traiter">${prio.join('')}</div>` : '';
+  const zone = prio.length ? `<div class="prio-zone" aria-label="À traiter">${prio.join('')}</div>` : '';
 
   if (!S.all().filter(i => i.kind !== 'settings').length) {
-    return html + `<div class="welcome"><h3>Bienvenue dans ton QG</h3>
+    return { zone, welcome: `<div class="welcome"><h3>Bienvenue dans ton QG</h3>
       <p>Tes tâches, tes rappels, tes cours, tes habitudes et tes papiers, au même endroit. Commence par ajouter une tâche, ou charge des exemples pour voir comment tout s'articule. Ils sont marqués « exemple » et se suppriment en un geste depuis les réglages.</p>
-      <div class="acts"><button class="btn" data-action="quick-add">${icon('plus', 18)}Ajouter</button><button class="btn ghost" data-action="load-examples">Charger des exemples</button></div></div>`;
+      <div class="acts"><button class="btn" data-action="quick-add">${icon('plus', 18)}Ajouter</button><button class="btn ghost" data-action="load-examples">Charger des exemples</button></div></div>` };
   }
 
   // 2. L'essentiel du jour en tuiles.
@@ -93,10 +95,10 @@ export function renderToday() {
   if (t || d.meals.length) { const b = t ? t.target + d.sport : 0, left = b - d.kcal; tl.push({ href: '#sante', ic: 'flame', color: 'var(--amber)', label: 'Calories', value: b ? num(Math.abs(left), 0) : num(d.kcal, 0), tone: b && left < 0 ? 'bad' : '', sub: !b ? 'mangées aujourd’hui' : left >= 0 ? `restantes${d.sport ? ', sport compris' : ''}` : 'de trop aujourd’hui' }); }
   if (wirdStarted()) { const p = plan(td), s = wirdStreak(); tl.push({ href: '#wird', ic: 'moon', label: 'Wird', value: p.revDone ? 'Fait' : `Partie ${p.rev.key}`, tone: p.revDone ? 'good' : '', sub: s.n ? plural(s.n, 'jour') + ' d’affilée' : 'commence ta série' }); }
   if (programs().length) { const g = +(S.get('goal-salle')?.target) || 3, n = weekCount(), sg = !gl && suggestion(); tl.push({ href: '#salle', ic: 'dumbbell', color: 'var(--ok)', label: 'Salle', value: `${n} / ${g}`, tone: n >= g ? 'good' : '', sub: gl ? 'séance en cours' : n >= g ? 'objectif tenu cette semaine' : sg ? `suggérée : ${sg.p.title}` : 'cette semaine' }); }
-  if (tl.length) html += `<div class="today-tiles">${tiles(tl)}</div>`;
+  const tilesHtml = tl.length ? `<div class="today-tiles">${tiles(tl)}</div>` : '';
 
   // 3. Ma journée : ce qui a une heure fixe.
-  html += dayLine(td);
+  const line = dayLine(td);
 
   // 4. Les sections, où l'on agit directement.
   const panels = [];
@@ -141,32 +143,20 @@ export function renderToday() {
       <a class="stat" href="#reviser/all"><b class="mono">${dueCards}</b><span>fiche${dueCards > 1 ? 's' : ''} à réviser</span></a>
       <a class="stat" href="#etudes/focus"><b class="mono">${focusMin}</b><span>min de concentration</span></a></div></section>`);
   }
-  return html + `<div class="grid">${panels.join('')}</div>`;
+  return { zone, tiles: tilesHtml, line, panels, left: tn - dn };
 }
-
-/** Bouton « + » : ajout rapide en langage naturel et raccourcis. */
-function quickAddSheet() {
-  const td = today();
-  openSheet(`<h2>Ajouter</h2>
-    <form class="quick" data-quick="today"><input id="quickToday" placeholder="« dentiste jeudi 14h », « 2 œufs et un café »…" enterkeyhint="done" autocomplete="off" aria-label="Ajout rapide : tâche, rendez-vous, rappel, repas, sport, dépense"><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
-    <p class="hint">Écris-le comme tu le dirais : l’appli reconnaît une tâche, un rendez-vous, un rappel, un repas, du sport ou une pesée.</p>
-    <div class="qa-grid">
-      <button class="qa" data-action="new" data-kind="task" data-preset='${JSON.stringify({ due: td })}'>${icon('tasks', 22)}Tâche</button>
-      <button class="qa" data-action="new" data-kind="event" data-preset='${JSON.stringify({ date: td })}'>${icon('calendar', 22)}Rendez-vous</button>
-      <label class="qa">${icon('camera', 22)}Repas en photo<input type="file" accept="image/*" data-change="h-photo" hidden></label>
-      <button class="qa" data-action="h-sport">${icon('flame', 22)}Sport</button>
-      <button class="qa" data-action="new" data-kind="reminder">${icon('bell', 22)}Rappel</button>
-      <button class="qa" data-action="new" data-kind="expense">${icon('wallet', 22)}Dépense</button>
-    </div>`);
-  setTimeout(() => document.getElementById('quickToday')?.focus(), 60);
+export function renderToday() {
+  const p = todayParts();
+  if (isTable()) return renderTable(p);
+  return p.zone + (p.welcome || `${p.tiles}${p.line}<div class="grid">${p.panels.join('')}</div>`);
 }
 
 register({
-  'quick-add': () => quickAddSheet(),
+  'quick-add': () => { addSheet(); return false; },
   'quick-today': async title => {
     await S.save({ kind: 'task', title, due: today(), priority: 'normale', done: false });
   },
 });
 
-route('aujourdhui', { title: "Aujourd'hui", tab: 'aujourdhui', eyebrow: () => fmtLong(today()), render: renderToday,
+route('aujourdhui', { title: () => isTable() ? cap(fmtLong(today())) : "Aujourd'hui", tab: 'aujourdhui', eyebrow: () => isTable() ? '' : fmtLong(today()), render: renderToday,
   add: () => ({ action: 'quick-add', kind: 'task', label: 'Ajouter', preset: { due: today() } }) });

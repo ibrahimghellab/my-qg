@@ -92,7 +92,7 @@ export function planPanel(td = today()) {
 /* ---------- Bilan du soir ---------- */
 export const eveningId = d => `evening-${d}`;
 const ev = { mood: null, good: null };
-function renderEvening() {
+export function renderEvening(full = true) {
   const td = today(), cur = S.get(eveningId(td)) || {};
   const mood = ev.mood ?? cur.mood ?? null, good = ev.good ?? cur.good ?? '';
   const p = dayPlan(td), pts = p ? (p.ids || []).map(id => S.get(id)).filter(Boolean) : [];
@@ -104,7 +104,7 @@ function renderEvening() {
   const gs = S.all('gymsession').filter(s => s.status === 'done' && s.date === td), wo = S.all('workout').filter(w => w.date === td);
   if (gs.length || wo.length) tl.push({ href: '#salle', ic: 'dumbbell', color: 'var(--ok)', label: 'Sport', value: gs[0]?.title || wo[0]?.note || 'Fait', tone: 'good', sub: wo.length ? `${wo.reduce((a, w) => a + (+w.minutes || 0), 0)} min` : '' });
   const left = S.all('task').filter(t => !t.done && t.due && t.due <= td).sort(sortTasks);
-  return `<section class="panel"><div class="panel-h"><h3>Ta journée</h3></div>${tiles(tl)}</section>
+  return `${full ? `<section class="panel"><div class="panel-h"><h3>Ta journée</h3></div>${tiles(tl)}</section>` : ''}
     <section class="panel"><div class="panel-h"><h3>Comment tu te sens ?</h3></div><div class="ev-mood">${[1, 2, 3, 4, 5].map(i => `<button class="${mood === i ? 'on' : ''}" data-action="ev-mood" data-v="${i}" aria-pressed="${mood === i}">${i}</button>`).join('')}</div><div class="ev-scale"><span>épuisé</span><span>en forme</span></div></section>
     <section class="panel"><div class="panel-h"><h3>Une chose qui s’est bien passée</h3></div><textarea id="evGood" rows="2" placeholder="Même petite.">${esc(good)}</textarea></section>
     ${left.length ? `<section class="panel"><div class="panel-h"><h3>Pas fait aujourd’hui</h3><span class="n">${left.length}</span><button class="link" data-action="ev-tomorrow">Tout passer à demain</button></div><ul class="list">${left.map(t => taskRow(t)).join('')}</ul><p class="hint">Glisse une tâche vers la gauche pour la passer à demain une par une.</p></section>` : ''}
@@ -139,4 +139,4 @@ register({
 });
 
 route('planifier', { title: 'Planifier ma journée', tab: 'aujourdhui', eyebrow: () => 'Aujourd’hui', render: renderPlan });
-route('soir', { title: 'Bilan du soir', tab: 'aujourdhui', eyebrow: () => fmtShort(today()), render: renderEvening });
+route('soir', { title: 'Bilan du soir', tab: 'aujourdhui', eyebrow: () => fmtShort(today()), render: () => renderEvening() });

@@ -30,9 +30,19 @@ export function settings() {
 
 async function persistOutbox() { await idb.setMeta('outbox', [...outbox]); }
 
+/* ---------- annuler ----------
+   Pendant une action, on garde la version d'avant de chaque élément touché. */
+const journals = new Set();
+export const track = () => { const j = new Map(); if (journals.size) { j.mixed = true; journals.forEach(x => { x.mixed = true; }); } journals.add(j); return j; };
+export const untrack = j => journals.delete(j);
+const note = id => journals.forEach(j => { if (!j.has(id)) j.set(id, map.get(id) || null); });
+/** Remet les éléments comme avant (un élément qui venait d'être créé est retiré). */
+export const undo = j => saveMany([...j].map(([id, old]) => old || { ...map.get(id), deleted: true }));
+
 export async function save(item) {
   const it = { ...item, id: item.id || uid(), _u: Date.now() };
   if (!it.createdAt) it.createdAt = Date.now();
+  note(it.id);
   map.set(it.id, it);
   outbox.add(it.id);
   emit();
@@ -43,7 +53,7 @@ export async function save(item) {
 export async function saveMany(items) {
   const now = Date.now();
   const out = items.map(i => ({ ...i, id: i.id || uid(), _u: now, createdAt: i.createdAt || now }));
-  out.forEach(i => { map.set(i.id, i); outbox.add(i.id); });
+  out.forEach(i => { note(i.id); map.set(i.id, i); outbox.add(i.id); });
   emit();
   try { await idb.putMany(out); await persistOutbox(); } catch (e) { console.error(e); }
   scheduleSync(800);

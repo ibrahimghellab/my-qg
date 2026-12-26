@@ -1,6 +1,7 @@
 // Écran Modules : les tuiles épinglées puis la liste. Chaque écran déclare sa tuile avec module() (router.js).
 import * as S from '../store.js';
-import { esc, icon, ls } from '../util.js';
+import { esc, icon, ls, isTable } from '../util.js';
+import { ART, FAMILY, paint } from '../art.js';
 import { openSheet } from '../ui.js';
 import { register } from '../actions.js';
 import { route, modules } from '../router.js';
@@ -9,7 +10,28 @@ const GROUPS = ['Argent', 'Corps', 'Travail et études', 'Foi', 'Organisation', 
 const DEFAULT_PINS = ['sante', 'salle', 'offres', 'budget'];
 const visible = () => modules.filter(m => m.show()).map(m => ({ ...m, subText: m.sub(), badgeText: m.badge() }));
 
+/* Présentation Table : une tuile de couleur par module, et une recherche dans toute l'appli. */
+const DRAW = { sante: 'kcal', etudes: 'exam', abonnements: 'budget' }, plain = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const EXTRA = [['Agenda', 'calendrier'], ['Mes calendriers', 'calendriers'], ['Tâches', 'taches'], ['Objectifs', 'quotidien/objectifs'], ['Habitudes et routines', 'quotidien/routines'], ['Rappels', 'quotidien/rappels'], ['Planifier ma journée', 'planifier'], ['Le tour du jour', 'tour'], ['Opérations', 'budget/operations'], ['Prélèvements et abonnements', 'abonnements'], ['Envies', 'budget/envies'], ['Rapport du mois', 'budget/bilan'], ['Médicaments', 'sante/medicaments'], ['Poids', 'sante/poids'], ['Objectif calories et profil', 'sante/profil'], ['Exercices', 'salle/exercices'], ['Historique des séances', 'salle/historique'], ['Mes élèves', 'offres/eleves'], ['Paie Complétude', 'offres/paie'], ['Évaluations', 'etudes/evaluations'], ['Notes et moyennes', 'etudes/notes'], ['Emploi du temps', 'etudes/planning'], ['Cours', 'etudes/cours'], ['Fiches de révision', 'etudes/fiches'], ['Minuteur de travail', 'etudes/focus'], ['Moodle et MyEfrei, comptes école', 'ecole'], ['Douas', 'omra/douas'], ['Réglages, thème, notifications', 'reglages']];
+const LINK = { task: ['Tâche', () => ''], event: ['Rendez-vous', () => ''], list: ['Liste', i => '#liste/' + i.id], course: ['Cours', i => '#cours/' + i.id], exam: ['Évaluation', i => '#eval/' + i.id], deadline: ['Papiers', () => ''], qa: ['Question', () => '#questions'], subscription: ['Prélèvement', () => ''], expense: ['Dépense', () => ''], habit: ['Habitude', () => ''], reminder: ['Rappel', () => ''], goal: ['Objectif', () => ''] };
+function find(q) {
+  const w = plain(q).split(/\s+/).filter(Boolean), hit = t => { const p = plain(t); return w.every(x => p.includes(x)); }; if (!w.length) return '';
+  const pages = [...visible().map(m => [m.title, m.id]), ...EXTRA].filter(([t]) => hit(t)).map(([t, h]) => `<li><a class="row" href="#${h}"><span class="row-main"><span class="row-title">${esc(t)}</span><span class="row-meta">Écran</span></span>${icon('chev-r', 18)}</a></li>`);
+  const items = S.all().filter(i => LINK[i.kind] && hit(i.title || i.name || i.q)).sort((a, b) => String(b.due || b.date || '').localeCompare(String(a.due || a.date || ''))).slice(0, 12).map(i => { const [k, f] = LINK[i.kind], h = f(i), main = `<span class="row-main"><span class="row-title">${esc(i.title || i.name || i.q)}</span><span class="row-meta">${k}${i.done ? ', fait' : ''}</span></span>`; return `<li>${h ? `<a class="row" href="${esc(h)}">${main}${icon('chev-r', 18)}</a>` : `<button class="row" data-action="edit" data-id="${esc(i.id)}">${main}${icon('chev-r', 18)}</button>`}</li>`; });
+  return pages.length + items.length ? `<ul class="list">${pages.join('')}${items.join('')}</ul>` : '<p class="empty">Rien trouvé. Essaie avec un autre mot.</p>';
+}
+let query = '';
+function renderTiles() {
+  const mods = visible();
+  const tile = m => { const v = m.value?.() || '', a = ART[DRAW[m.id] || m.id]; return `<a class="mt" href="#${m.id}" style="${paint(FAMILY[m.id])}"${m.badgeText || m.alert?.() ? ' data-dot' : ''}><span class="mt-t">${esc(m.title)}</span>${a ? a() : ''}${v ? `<b${v.length > 6 ? ' class="long"' : ''}>${esc(v)}</b>` : ''}<span class="mt-s">${esc(m.subText)}</span></a>`; };
+  return `<label class="find">${icon('search', 20)}<input id="modFind" type="search" autocomplete="off" placeholder="Chercher partout" aria-label="Chercher dans l’appli" value="${esc(query)}"></label><div id="modHits">${find(query)}</div>
+    <div id="modAll"${query ? ' hidden' : ''}>${GROUPS.map(g => [g, mods.filter(m => (m.group || 'Autres') === g)]).filter(([, l]) => l.length).map(([g, l]) => `<h3 class="mt-g">${esc(g)}</h3><div class="mt-r">${l.map(tile).join('')}</div>`).join('')}
+    <a class="mt mt-w" href="#reglages" style="${paint(FAMILY.reglages)}"><span class="mt-t">Réglages</span>${ART.reglages()}<span class="mt-s">${esc(S.session ? 'Thème, synchro, notifications' : 'Thème, notifications, données')}</span></a></div>`;
+}
+document.addEventListener('input', e => { if (e.target.id !== 'modFind') return; query = e.target.value; document.getElementById('modHits').innerHTML = find(query); document.getElementById('modAll').hidden = !!query.trim(); });
+
 function renderModules() {
+  if (isTable()) return renderTiles();
   const mods = visible();
   // Chaque module en tuile vivante : son chiffre clé du moment, une ligne de contexte, un point s'il demande de l'attention.
   const tile = m => { const v = m.value?.() || ''; return `<a class="mod-live" href="#${m.id}">${m.badgeText || m.alert?.() ? '<i class="ml-dot"></i>' : ''}<span class="k-tl">${icon(m.ic, 16)}${esc(m.title)}</span>${v ? `<b class="ml-v">${esc(v)}</b>` : ''}<span class="ml-s${v ? '' : ' big'}">${esc(m.subText)}</span></a>`; };
@@ -25,6 +47,7 @@ function pinsSheet() {
 }
 
 route('plus', { title: 'Modules', render: renderModules });
+window.addEventListener('hashchange', () => { if (/^#?plus$/.test(location.hash)) query = ''; });
 
 register({
   'mod-pins': () => pinsSheet(),

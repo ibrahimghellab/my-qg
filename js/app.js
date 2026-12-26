@@ -1,10 +1,12 @@
 // Point d'entrée : routes, rendu, délégation d'événements.
 import * as S from './store.js';
-import { $, esc, icon, today, toast, ls, fmtShort } from './util.js';
+import { $, esc, icon, today, toast, ls, fmtShort, isTable, calm } from './util.js';
+import { withUndo } from './undo.js';
+import { frame, morph } from './frame.js';
 import { actions } from './actions.js';
 import { closeSheet, sheetOpen } from './ui.js';
 import { activeAlerts, dismiss, updateAppBadge } from './alerts.js';
-import { parseRoute, titleOf } from './router.js';
+import { parseRoute, titleOf, HOME } from './router.js';
 import { taskCat } from './views/tasks.js';
 import { checkTimer, resetReview } from './views/study.js';
 import { openPasswordForm, authDo } from './views/settings.js';
@@ -12,6 +14,8 @@ import { autoRefresh } from './views/calendars.js';
 import { syncCourses } from './courses-sync.js';
 // Chaque écran s'enregistre dans le routeur à l'import (route() / module()). L'ordre n'a pas d'importance.
 import './views/today.js';
+import { mountTable } from './views/table.js';
+import './views/bilans.js';
 import './views/tasks.js';
 import './views/plan.js';
 import './views/daily.js';
@@ -43,11 +47,13 @@ import './views/common.js';
 /* ---------- thème ---------- */
 /* Thème (Papier, Brume, Nuit calme ou Classique) + apparence (auto, clair, sombre). */
 window.applyTheme = () => {
-  const root = document.documentElement, t = ls.get('qg-theme', 'auto'), sk = ls.get('qg-skin', 'papier');
+  const root = document.documentElement, t = ls.get('qg-theme', 'auto'), sk = ls.get('qg-skin', 'table');
   if (t === 'auto') root.removeAttribute('data-theme'); else root.dataset.theme = t;
   if (sk === 'classique') root.removeAttribute('data-skin'); else root.dataset.skin = sk;
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.mode = dark ? 'dark' : 'light';
+  root.classList.toggle('calme', ls.get('qg-anim', 'full') === 'off');
+  root.dataset.anim = ls.get('qg-anim', 'full');
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg || (dark ? '#0E1120' : '#F1F3F7'));
 };
@@ -55,19 +61,21 @@ window.applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', window.applyTheme);
 
 /* ---------- rendu ---------- */
-let rendering = false, pending = false;
+let rendering = false, pending = false, booted = false, entered = false;
 function render() {
   if (rendering) { pending = true; return; }
   rendering = true;
   requestAnimationFrame(() => {
-    try { doRender(); if (swipeAnim) { const z = $('#view [data-swipe]'); z?.classList.add(swipeAnim); swipeAnim = null; } } catch (e) { console.error(e); $('#view').innerHTML = `<div class="welcome"><h3>Oups, un problème d’affichage</h3><p>${esc(e.message)}</p><div class="acts"><a class="btn" href="#aujourdhui">Revenir à l'accueil</a></div></div>`; }
+    try { doRender(booted && !entered); if (booted) entered = true; if (swipeAnim) { const z = $('#view [data-swipe]'); z?.classList.add(swipeAnim); swipeAnim = null; } } catch (e) { console.error(e); $('#view').innerHTML = `<div class="welcome"><h3>Oups, un problème d’affichage</h3><p>${esc(e.message)}</p><div class="acts"><a class="btn" href="#aujourdhui">Revenir à l'accueil</a></div></div>`; }
     rendering = false;
     if (pending) { pending = false; render(); }
   });
 }
 
-function doRender() {
-  const r = parseRoute(), def = r.def;
+function doRender(enter = false) {
+  let r = parseRoute(); const table = isTable();
+  if (table && r.full === 'soir') r = parseRoute('#bilans'); // le bilan du soir vit dans Bilans
+  const def = r.def;
   document.querySelectorAll('[data-tab]').forEach(a => a.dataset.tab === def.tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const title = titleOf(r);
   $('#viewTitle').textContent = title;
@@ -91,7 +99,11 @@ function doRender() {
   v.innerHTML = def.render(r.arg);
   if (!window.QG_BOOTED) { window.QG_BOOTED = true; try { sessionStorage.removeItem('qg-repaired'); } catch {} }
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.val; el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch {} } }
+  v.classList.toggle('in', enter && !calm());
+  document.documentElement.classList.toggle('has-hd', table && frame(r, v));
+  $('#backBtn').hidden = !table || !backTo(r);
   def.mount?.(r.arg);
+  if (table && r.base === HOME) mountTable();
   v.querySelector('.k-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   const n = updateAppBadge();
@@ -117,6 +129,8 @@ function openNotifs() { renderNotifs(); $('#notif').hidden = false; $('#scrim').
 function closeNotifs() { $('#notif').hidden = true; $('#scrim').hidden = true; }
 
 /* ---------- événements ---------- */
+// Actions qui parlent à un service extérieur ou qui ne changent pas tes données : pas de bouton « Annuler ».
+const NO_UNDO = /^(auth|sync|push|lock|skin|theme|anim|export|import|moodle|ecole|myefrei|offers|apple|cal-|calsub|go-back|quick-add|copy|h-photo|h-scan)/;
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-action]');
   if (!el || el.closest('#modal form') && el.dataset.ui) return;
@@ -128,8 +142,9 @@ document.addEventListener('click', async e => {
   const fn = actions[a];
   if (!fn) return;
   if (el.tagName === 'A' && !el.getAttribute('href')) e.preventDefault();
-  try { await fn(el, e); } catch (err) { console.error(err); toast('Action impossible : ' + (err.message || err)); }
-  render();
+  let res;
+  try { res = NO_UNDO.test(a) ? await fn(el, e) : await withUndo(() => fn(el, e)); } catch (err) { console.error(err); toast('Action impossible : ' + (err.message || err)); }
+  if (res !== false) render();
 });
 /* Glisser pour tourner les pages (calendrier, emploi du temps) :
    gauche/droite partout dans la zone, haut/bas sur la grille (remonter = avant, descendre = après). */
@@ -230,7 +245,38 @@ document.addEventListener('keydown', e => {
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSheet(); });
 
 const scrollTop = () => { const m = document.querySelector('main'); if (m) m.scrollTop = 0; window.scrollTo(0, 0); };
-window.addEventListener('hashchange', () => { resetReview(); closeNotifs(); render(); scrollTop(); });
+/* Retour : on se souvient du chemin suivi dans l'appli. Changer d'onglet dans un même écran ne compte pas. */
+const trail = [], scrolls = {};
+let here = parseRoute().full;
+const isRoot = r => ['aujourdhui', 'calendrier', 'taches', 'plus'].includes(r.full);
+function backTo(r) {
+  if (isRoot(r)) return '';
+  if (trail.length) return trail[trail.length - 1];
+  const up = document.querySelector('#view .back')?.getAttribute('href');
+  return up ? up.slice(1) : r.def.tab;
+}
+actions['go-back'] = () => { const t = backTo(parseRoute()); location.hash = '#' + (t || HOME); return false; };
+function moveTrail(r) {
+  const tabs = [...document.querySelectorAll('#view .subnav a, #view .k-tabs a')].map(x => x.getAttribute('href'));
+  if (isRoot(r)) { trail.length = 0; return 'tab'; }
+  if (trail[trail.length - 1] === r.full) { trail.pop(); return 'pop'; }
+  if (tabs.includes('#' + r.full)) return 'same';
+  const i = trail.indexOf(r.full);
+  if (i >= 0) { trail.length = i; return 'pop'; }
+  trail.push(here); return 'push';
+}
+window.addEventListener('hashchange', () => {
+  resetReview(); closeNotifs();
+  const r = parseRoute();
+  if (!isTable() || r.full === here) { here = r.full; render(); scrollTop(); return; }
+  const m = $('main');
+  scrolls[here] = m.scrollTop;
+  const way = moveTrail(r), top = way === 'pop' ? scrolls[r.full] || 0 : 0;
+  here = r.full;
+  morph(way, () => { try { doRender(way !== 'same'); } catch (e) { console.error(e); render(); } m.scrollTop = top; window.scrollTo(0, 0); onScroll(); });
+});
+const onScroll = () => document.documentElement.classList.toggle('sc', $('main').scrollTop > 120);
+$('main').addEventListener('scroll', onScroll, { passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkTimer(); render(); autoRefresh(); syncMoodle().catch(() => {}); } });
 
 /* ---------- horloge : rafraîchit l'affichage toutes les 30 s ---------- */
@@ -248,8 +294,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.addEventListener('message', ev => { if (ev.data?.type === 'navigate' && ev.data.url) location.hash = new URL(ev.data.url, location.href).hash; });
 }
 
+window.addEventListener('qg-render', render);
 window.addEventListener('qg-recovery', () => { location.hash = 'reglages'; setTimeout(() => openPasswordForm(true), 200); });
 S.subscribe(render);
 checkTimer();
-S.init().then(() => { render(); setTimeout(() => { syncCourses(); autoRefresh(); syncPush(); syncMoodle().catch(() => {}); }, 3000); });
+S.init().then(() => { booted = true; render(); setTimeout(() => { syncCourses(); autoRefresh(); syncPush(); syncMoodle().catch(() => {}); }, 3000); });
 render();

@@ -1,6 +1,7 @@
 // Réglages : compte, notifications, verrouillage, thème, installation, données.
 import * as S from '../store.js';
-import { esc, icon, today, plural, toast, ls } from '../util.js';
+import { esc, icon, today, plural, toast, ls, isTable } from '../util.js';
+import { tableColors } from './table.js';
 import { confirmSheet, openForm } from '../ui.js';
 import { register } from '../actions.js';
 import { route } from '../router.js';
@@ -10,6 +11,7 @@ import { lockOn, enableLock, disableLock } from '../lock.js';
 import { backLink } from './kit.js';
 
 const SKINS = [
+  ['table', 'Table', 'Tes objets sur une table, une couleur par module', ['#c9baff', '#ffdf8a', '#c5f0d8']],
   ['papier', 'Papier', 'Crème, filets fins, vert sauge', ['#F7F5F0', '#1D1C1A', '#3D6B55']],
   ['brume', 'Brume', 'Cartes douces, indigo', ['#F3F4F7', '#FFFFFF', '#4C56C9']],
   ['nuit', 'Nuit calme', 'Sombre, chiffres à empattements, sable', ['#111315', '#1B1E21', '#D9BC8C']],
@@ -44,9 +46,13 @@ function renderSettings() {
   <section class="panel"><div class="panel-h"><h3>Verrouillage</h3></div>
     <label class="toggle-row"><span>Demander Face ID à l'ouverture<br><small class="muted">Sur cet appareil. Pas de nouvelle demande si tu reviens en moins d'une minute.</small></span><button class="switch" role="switch" aria-checked="${lockOn()}" data-action="lock-toggle"></button></label></section>
   <section class="panel"><div class="panel-h"><h3>Thème</h3></div>
-    <div class="skin-pick">${SKINS.map(([v, l, d, sw]) => `<button data-action="skin" data-v="${v}" aria-pressed="${ls.get('qg-skin', 'papier') === v}"><span class="sw">${sw.map(c => `<i style="background:${c}"></i>`).join('')}</span><b>${l}</b><span>${d}</span></button>`).join('')}</div>
+    <div class="skin-pick">${SKINS.map(([v, l, d, sw]) => `<button data-action="skin" data-v="${v}" aria-pressed="${ls.get('qg-skin', 'table') === v}"><span class="sw">${sw.map(c => `<i style="background:${c}"></i>`).join('')}</span><b>${l}</b><span>${d}</span></button>`).join('')}</div>
     <div class="panel-h"><h3>Apparence</h3></div>
-    <div class="seg" role="group" aria-label="Apparence">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-action="theme" data-v="${v}" aria-pressed="${(ls.get('qg-theme', 'auto')) === v}">${l}</button>`).join('')}</div></section>
+    <div class="seg" role="group" aria-label="Apparence">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) => `<button data-action="theme" data-v="${v}" aria-pressed="${(ls.get('qg-theme', 'auto')) === v}">${l}</button>`).join('')}</div>${isTable() ? `
+    <div class="panel-h"><h3>Couleur de la table</h3></div>${tableColors(ls.get('qg-table-couleur', 0))}
+    <div class="panel-h"><h3>Animations</h3></div>
+    <div class="seg" role="group" aria-label="Animations">${[['full', 'Toutes'], ['soft', 'Douces'], ['off', 'Aucune']].map(([v, l]) => `<button data-action="anim" data-v="${v}" aria-pressed="${ls.get('qg-anim', 'full') === v}">${l}</button>`).join('')}</div>
+    <div class="acts"><button class="btn sm ghost" data-action="table-arrange" data-v="1">Arranger ma table</button></div>` : ''}</section>
   <section class="panel"><div class="panel-h"><h3>Installer sur iPhone</h3></div>
     ${standalone ? '<p class="empty">L’appli est installée. Tu peux l’ouvrir depuis ton écran d’accueil.</p>' : `<ol class="steps"><li>Ouvre cette page dans <b>Safari</b>.</li><li>Touche le bouton <b>Partager</b> ${icon('share', 16)} en bas de l’écran.</li><li>Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li><li>Ouvre Mon QG depuis l’icône, connecte-toi, puis active les notifications ici.</li></ol>`}</section>
   <section class="panel"><div class="panel-h"><h3>Mes données</h3></div>
@@ -82,6 +88,7 @@ register({
   'notif-toggle': async el => { const n = S.settings().notif; await S.updateSettings({ notif: { ...n, [el.dataset.k]: !n[el.dataset.k] } }); },
   'digest-time': async el => { if (el.value) await S.updateSettings({ digestTime: el.value }); },
   'theme': el => { ls.set('qg-theme', el.dataset.v); window.applyTheme(); },
+  'anim': el => { ls.set('qg-anim', el.dataset.v); window.applyTheme(); },
   'skin': el => { ls.set('qg-skin', el.dataset.v); window.applyTheme(); },
   'export': () => {
     const data = JSON.stringify({ app: 'mon-qg', exportedAt: new Date().toISOString(), items: S.all().map(({ _u, _s, ...i }) => i) }, null, 2);
