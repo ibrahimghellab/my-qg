@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 18 décembre 2026 (v1.31.1).
+Dernière mise à jour : 26 décembre 2026 (v1.37.0).
 
 ---
 
@@ -101,6 +101,7 @@ Dernière mise à jour : 18 décembre 2026 (v1.31.1).
 
 | Évolution | Statut | Inspiré de |
 |---|---|---|
+| Nouvelles portions découpées par sourate (versets, bas et haut de page), avec le texte arabe à lire, même hors connexion | Fait (v1.37) | Tarteel, Quran.com |
 | Rotation de révision par parties, nouvelle portion avec méthode | Fait | |
 | Révision partielle : choisir les sourates faites, la suite reste pour plus tard | Fait (v1.30) | |
 | Série de jours avec rattrapage | Fait | Tarteel |

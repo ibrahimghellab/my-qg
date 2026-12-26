@@ -122,6 +122,13 @@ function renderWeek() {
     });
     if (d >= td) gapsOn(d).forEach(([a, b]) => { blocks += `<button class="wk-b free" style="${pos(a, b)}" data-action="place-gap" data-date="${d}" data-time="${D.hhmm(a)}">libre<br>${hShort(b - a)}</button>`; });
   });
+  // Journées entières : bandes au-dessus de la grille, une seule barre pour un événement sur plusieurs jours.
+  const bands = [];
+  days.forEach((d, i) => dayEntries(d).filter(x => x.t < 0).forEach(x => {
+    const same = bands.find(b => b.x.it.id === x.it.id && b.to === i - 1);
+    if (same) same.to = i; else bands.push({ x, d, from: i, to: i });
+  }));
+  const allDay = bands.map(({ x, d, from, to }) => { const st = `grid-column:${from + 1}/${to + 2};--c:${esc(x.color)}`; return x.kind === 'exam' ? `<a class="wk-a" style="${st}" href="#eval/${esc(x.it.id)}">${esc(x.it.title)}</a>` : `<button class="wk-a" style="${st}" data-action="edit" data-id="${esc(x.it.id)}" data-date="${d}">${esc(x.it.title)}</button>`; }).join('');
   const hours = Array.from({ length: (H1 - H0) / 2 + 1 }, (_, k) => H0 + 2 * k).map(h => `<div class="wk-h" style="top:${(h - H0) * PX}px"><span>${h}h</span></div>`).join('');
   const nm = new Date().getHours() * 60 + new Date().getMinutes(), ti = days.indexOf(td);
   const now = ti >= 0 && nm >= H0 * 60 && nm <= H1 * 60 ? `<div class="wk-now" style="left:calc(${ti} * (100% / 7));top:${y(nm)}px"></div>` : '';
@@ -132,7 +139,7 @@ function renderWeek() {
   return `<div data-swipe="cal-week"><div class="calhead"><button class="iconbtn sm" data-action="cal-week" data-d="-1" aria-label="Semaine précédente">${icon('chev-l', 18)}</button>
       <h2>${esc(lab)}</h2><button class="iconbtn sm" data-action="cal-week" data-d="1" aria-label="Semaine suivante">${icon('chev-r', 18)}</button>
       ${week !== mondayOf(td) ? `<button class="link" data-action="cal-week" data-d="0">Cette semaine</button>` : ''}</div>
-    <section class="wk"><div class="wk-head">${head}</div><div class="wk-grid" style="height:${(H1 - H0) * PX}px">${hours}${blocks}${now}</div></section></div>
+    <section class="wk"><div class="wk-head">${head}</div>${allDay ? `<div class="wk-all">${allDay}</div>` : ''}<div class="wk-grid" style="height:${(H1 - H0) * PX}px">${hours}${blocks}${now}</div></section></div>
     <div class="wk-legend"><span><i class="lg-solid"></i>Cours et rendez-vous</span><span><i class="lg-dash"></i>Révision ou tâche</span><span><i class="lg-free"></i>Trou libre</span></div>
     ${gaps.length ? `<section class="panel"><div class="panel-h"><h3>Trous libres ${week === mondayOf(td) ? 'cette semaine' : 'de la semaine'}</h3><span class="n">${hLabel(total)}</span></div><ul class="list k-list">${rows}</ul></section>` : ''}`;
 }

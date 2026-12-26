@@ -15,16 +15,22 @@ function splitLine(line) {
 }
 
 /* ---------- fuseaux ---------- */
-const localYMD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localHM = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// Les heures sont toujours celles de France, même quand le téléphone est réglé sur un autre fuseau (voyage) :
+// un cours de 9 h 30 reste à 9 h 30.
+export const HOME_TZ = 'Europe/Paris';
+/** Instant (ms) -> { date, time } à l'heure de France. */
+export function homeTime(ms) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: HOME_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms));
+  const g = t => p.find(x => x.type === t).value;
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${g('hour')}:${g('minute')}` };
+}
 function tzOffsetMs(tz, utcMs) {
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(utcMs));
   const g = t => +p.find(x => x.type === t).value;
   return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second')) - utcMs;
 }
-const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return null; } };
 
-/** Valeur DTSTART/DTEND -> { date, time, allDay } dans l'heure locale de l'appareil. */
+/** Valeur DTSTART/DTEND -> { date, time, allDay } à l'heure de France. */
 export function parseDT(v, params = {}) {
   v = (v || '').trim();
   if (params.VALUE === 'DATE' || /^\d{8}$/.test(v)) return { date: `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`, time: null, allDay: true };
@@ -34,12 +40,11 @@ export function parseDT(v, params = {}) {
   const wall = Date.UTC(y, mo - 1, d, h, mi);
   let utc = null;
   if (m[7]) utc = wall;
-  else if (params.TZID && params.TZID !== deviceTz()) {
+  else if (params.TZID && params.TZID !== HOME_TZ) {
     try { const off = tzOffsetMs(params.TZID, wall); utc = wall - off; utc = wall - tzOffsetMs(params.TZID, utc); } catch { utc = null; }
   }
   if (utc == null) return { date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}`, allDay: false };
-  const dt = new Date(utc);
-  return { date: localYMD(dt), time: localHM(dt), allDay: false };
+  return { ...homeTime(utc), allDay: false };
 }
 
 /* ---------- RRULE -> règle Mon QG ---------- */

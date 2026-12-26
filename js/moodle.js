@@ -5,6 +5,7 @@
 // - les devoirs et activités datés (rendus, quiz) → évaluations de type « Rendu » ;
 // - les notes publiées dans le carnet de notes Moodle → notes du cours.
 // Ce que tu ajoutes toi-même (statut des chapitres, créneaux, coefficients) n'est jamais écrasé.
+import { homeTime } from './ics.js';
 import * as S from './store.js';
 import { ls, today } from './util.js';
 import { courseKey } from './courses-sync.js';
@@ -83,9 +84,10 @@ export async function connect(raw) {
 export const disconnect = () => setMoodle(null);
 
 /* ---------- synchronisation ---------- */
-const day = ts => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const hm = ts => { const d = new Date(ts * 1000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const day = ts => homeTime(ts * 1000).date;
+const hm = ts => homeTime(ts * 1000).time;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const cmidOf = url => +(String(url || '').match(/view\.php\?id=(\d+)/) || [])[1] || 0;
 let running = null;
 
 /** Synchronise (au plus toutes les 6 h, sauf force). Renvoie un résumé { courses, sections, evals, grades }. */
@@ -121,24 +123,27 @@ async function doSync(m) {
 
   // Devoirs (dates limites), puis les autres activités datées du calendrier (quiz…).
   const byMdl = new Map(linkedList.map(x => [x.id, x.course]));
-  const seen = new Set();
+  const seen = new Set(); // numéros de page (cmid) des devoirs déjà pris
   try {
     const a = await call('mod_assign_get_assignments', { courseids: linkedList.map(x => x.id) });
     (a.courses || []).forEach(c => (c.assignments || []).forEach(as => {
       if (!as.duedate || as.duedate < now - 30 * 86400) return;
-      seen.add(`assign:${as.id}`); nEval++;
+      seen.add(+as.cmid); nEval++;
       put(`mdl-a-${as.id}`, { kind: 'exam', source: 'moodle', type: 'rendu', title: as.name, date: day(as.duedate), time: hm(as.duedate), courseId: byMdl.get(c.id)?.id || null, url: `${MOODLE_URL}/mod/assign/view.php?id=${as.cmid}` });
     }));
   } catch {}
   try {
     const ev = await call('core_calendar_get_action_events_by_timesort', { timesortfrom: now - 86400, limitnum: 50 });
     (ev.events || []).forEach(e => {
-      if (seen.has(`${e.modulename}:${e.instance}`) || !e.timesort) return;
+      if (!e.timesort || seen.has(cmidOf(e.url) || +e.instance)) return; // déjà pris comme devoir
       const c = byMdl.get(e.course?.id); if (!c) return;
       nEval++;
       put(`mdl-e-${e.id}`, { kind: 'exam', source: 'moodle', type: e.modulename === 'quiz' ? 'quiz' : 'rendu', title: (e.activityname || e.name || '').replace(/ (est dû|doit être effectué|ferme|closes|is due).*$/i, '') || e.name, date: day(e.timesort), time: hm(e.timesort), courseId: c.id, url: e.url || null });
     });
   } catch {}
+
+  // Anciens doublons : le même devoir enregistré aussi depuis le calendrier Moodle.
+  for (const x of S.all('exam')) if (/^mdl-e-/.test(x.id) && seen.has(cmidOf(x.url))) await S.remove(x.id);
 
   // Notes publiées dans Moodle.
   for (const x of linkedList) {
