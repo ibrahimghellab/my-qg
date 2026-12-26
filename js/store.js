@@ -39,8 +39,10 @@ const note = id => journals.forEach(j => { if (!j.has(id)) j.set(id, map.get(id)
 /** Remet les éléments comme avant (un élément qui venait d'être créé est retiré). */
 export const undo = j => saveMany([...j].map(([id, old]) => old || { ...map.get(id), deleted: true }));
 
+/** Une date de fin enregistrée en nombre (ancien format) est relue comme les autres : du texte. */
+const clean = i => typeof i.doneAt === 'number' ? { ...i, doneAt: new Date(i.doneAt).toISOString() } : i;
 export async function save(item) {
-  const it = { ...item, id: item.id || uid(), _u: Date.now() };
+  const it = { ...clean(item), id: item.id || uid(), _u: Date.now() };
   if (!it.createdAt) it.createdAt = Date.now();
   note(it.id);
   map.set(it.id, it);
@@ -52,7 +54,7 @@ export async function save(item) {
 }
 export async function saveMany(items) {
   const now = Date.now();
-  const out = items.map(i => ({ ...i, id: i.id || uid(), _u: now, createdAt: i.createdAt || now }));
+  const out = items.map(i => ({ ...clean(i), id: i.id || uid(), _u: now, createdAt: i.createdAt || now }));
   out.forEach(i => { note(i.id); map.set(i.id, i); outbox.add(i.id); });
   emit();
   try { await idb.putMany(out); await persistOutbox(); } catch (e) { console.error(e); }
@@ -107,7 +109,7 @@ export async function sync() {
       for (const r of data) {
         if (outbox.has(r.id)) continue;
         const local = map.get(r.id);
-        const it = { ...r.data, id: r.id, kind: r.kind, deleted: r.deleted, _u: local?._u || 0, _s: r.updated_at };
+        const it = { ...clean(r.data), id: r.id, kind: r.kind, deleted: r.deleted, _u: local?._u || 0, _s: r.updated_at };
         if (local && local._s === r.updated_at) continue;
         map.set(r.id, it); fresh.push(it);
       }
@@ -158,7 +160,7 @@ export async function signOut() {
 export async function init() {
   try {
     const items = await idb.all();
-    items.forEach(i => map.set(i.id, i));
+    items.forEach(i => map.set(i.id, clean(i)));
     outbox = new Set((await idb.getMeta('outbox')) || []);
     lastPull = (await idb.getMeta('lastPull')) || null;
   } catch (e) { console.error('IndexedDB indisponible', e); }

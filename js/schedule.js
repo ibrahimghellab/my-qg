@@ -491,7 +491,7 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
 
   if (n.review && dow(date) === 0 && inWin(19 * 60)) {
     // Petit résumé chiffré de la semaine (lundi → aujourd'hui) dans la notification du dimanche soir.
-    const mon = addDays(date, -6), inW = d => d && d.slice(0, 10) >= mon && d.slice(0, 10) <= date;
+    const mon = addDays(date, -6), inW = d => typeof d === 'string' && d.slice(0, 10) >= mon && d.slice(0, 10) <= date;
     let done = 0; tasks.forEach(t => { if (t.done && inW(t.doneAt)) done++; (t.doneLog || []).forEach(x => { if (inW(x)) done++; }); });
     const parts = [plural(done, 'tâche faite', 'tâches faites')];
     const wl = (of('wird')[0] || {}).log;
