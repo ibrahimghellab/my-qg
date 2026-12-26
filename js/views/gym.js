@@ -155,7 +155,7 @@ function renderHome() {
   h += progs.map(p => {
     const last = sessions().find(s => s.progId === p.id);
     return `<section class="panel gym-prog"><div class="panel-h"><h3>${esc(p.title)}</h3><button class="link" data-action="gym-prog-edit" data-id="${esc(p.id)}">Modifier</button></div>
-      <p class="row-meta"><span>${plural(linesOf(p).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span>${(() => { const a = gymAverages(p.id); return a ? `<span>⏱ ${esc(hm(a.mins))} en moyenne</span>` : ''; })()}</p>
+      <p class="row-meta"><span>${plural(linesOf(p).length, 'exercice')}</span><span>${last ? `dernière fois ${esc(ago(last.date))}` : 'jamais faite'}</span>${(() => { const a = gymAverages(p.id); return a ? `<span>${icon('clock', 12)} ${esc(hm(a.mins))} en moyenne</span>` : ''; })()}</p>
       <ul class="list sortable" data-sort-p="${esc(p.id)}">${linesOf(p).map((ex, i) => { const a = advice(ex, i === 0); return `<li class="row" data-sort-id="${esc(ex.id)}"><button class="row-main" data-action="gym-ex-edit" data-p="${esc(p.id)}" data-id="${esc(ex.id)}"><span class="row-title">${esc(ex.name)}</span><span class="row-meta"><span class="mono">${esc(String(ex.sets || 3))} × ${esc(String(ex.reps || '10'))}</span><span>${esc(load(ex, startW(ex, i === 0)))}</span><span>repos ${fmtRest(restOf(ex))}</span>${a ? `<span class="tag ok">${esc('à monter')}</span>` : ''}${ex.note ? `<span>${esc(ex.note)}</span>` : ''}</span></button></li>`; }).join('')}</ul>
       ${linesOf(p).length > 1 ? '<p class="hint">Reste appuyé sur un exercice puis fais-le glisser pour changer l’ordre.</p>' : ''}
       <div class="acts"><button class="btn" data-action="gym-start" data-id="${esc(p.id)}"${live ? ' disabled' : ''}>${icon('flame', 16)}Commencer</button><button class="btn ghost sm" data-action="gym-ex-add" data-p="${esc(p.id)}">${icon('plus', 14)}Ajouter des exercices</button></div></section>`;
@@ -409,7 +409,7 @@ function renderHistory() {
     ${byProg.length > 1 ? `<ul class="list">${byProg.map(({ p, a }) => `<li class="row"><span class="row-main"><span class="row-title">${esc(p.title)}</span><span class="row-meta">${plural(a.n, 'séance')}</span></span><b class="mono">${esc(hm(a.mins))}</b></li>`).join('')}</ul>` : ''}</section>` : '';
   return stats + `<ul class="list panel">${list.slice(0, 60).map(s => {
     const sets = (s.ex || []).flatMap(e => (e.sets || []).filter(t => t.ok));
-    return `<li class="row"><button class="row-main" data-action="gym-sess" data-id="${esc(s.id)}"><span class="row-title">${esc(s.title)}</span><span class="row-meta"><span>${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</span><span>⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}</span><span>${plural(sets.length, 'série')}</span></span></button></li>`;
+    return `<li class="row"><button class="row-main" data-action="gym-sess" data-id="${esc(s.id)}"><span class="row-title">${esc(s.title)}</span><span class="row-meta"><span>${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</span><span>${icon('clock', 12)} ${esc(s.durationSec ? hms(s.durationSec * 1000) : (s.minutes || 0) + ' min')}</span><span>${plural(sets.length, 'série')}</span></span></button></li>`;
   }).join('')}</ul>`;
 }
 
@@ -737,7 +737,7 @@ register({
     const s = S.get(el.dataset.id); if (!s) return;
     // Temps par exercice recalculés depuis les séries ; masqués si la séance a été corrigée après coup (horaires de saisie faux).
     const tl = s.edited ? [] : exTimes(s).length ? exTimes(s) : s.exTimes || [];
-    openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ⏱ ${esc(s.durationSec ? hms(s.durationSec * 1000) : s.minutes + ' min')}${s.restSec ? ` · dont ${esc(hms(s.restSec * 1000))} de repos` : ''}</p>
+    openSheet(`<h2>${esc(s.title)}</h2><p class="muted">${esc(new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))} · ${icon('clock', 12)} ${esc(s.durationSec ? hms(s.durationSec * 1000) : (s.minutes || 0) + ' min')}${s.restSec ? ` · dont ${esc(hms(s.restSec * 1000))} de repos` : ''}</p>
       ${tl.length ? `<ul class="list">${tl.map(x => `<li class="row"><span class="row-main"><span class="row-title">${esc(x.name)}</span><span class="row-meta">${plural(x.sets, 'série')}</span></span><b class="mono">${esc(hms(x.sec * 1000))}</b></li>`).join('')}</ul>` : ''}
       ${(s.ex || []).map(e => { const ok = (e.sets || []).filter(t => t.ok); return `<p><b>${esc(e.name)}</b><br><span class="muted">${ok.length ? ok.map(t => `${t.r} × ${esc(load(e, t.w))}`).join(' · ') : 'pas fait'}</span>${e.sessNote ? `<br><span class="hint">${icon('note', 14)} ${esc(e.sessNote)}</span>` : ''}</p>`; }).join('')}
       <div class="acts"><button class="btn ghost" data-action="gym-sess-del" data-id="${esc(s.id)}">Supprimer</button><button class="btn ghost" data-action="gym-redo" data-id="${esc(s.id)}"${liveSession() ? ' disabled' : ''}>Refaire cette séance</button><button class="btn" data-action="close-sheet">Fermer</button></div>`);

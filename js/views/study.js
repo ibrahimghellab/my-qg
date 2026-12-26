@@ -135,7 +135,7 @@ function renderCards() {
     const boxes = [1, 2, 3, 4, 5, 6].map(b => list.filter(k => (k.box || 1) === b).length);
     return `<section class="panel"><div class="panel-h">${color ? `<span class="bar" style="background:${esc(color)}"></span>` : ''}<h3>${esc(title)}</h3><span class="n">${due} à revoir</span>${due ? `<a class="link" href="#reviser/${cid || 'none'}">Réviser</a>` : ''}</div>
       <div class="boxes" aria-label="Répartition par niveau">${boxes.map((n, i) => `<span title="Niveau ${i + 1}"><i style="height:${list.length ? Math.max(4, n / list.length * 100) : 4}%"></i><small>${n}</small></span>`).join('')}</div>
-      <details><summary>Voir les ${list.length} fiches</summary><ul class="list">${list.map(k => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(k.id)}"><span class="row-title">${esc(k.front)}</span><span class="row-meta">Niveau ${k.box || 1}${k.due ? ' · revient ' + (k.due <= td ? "aujourd'hui" : 'le ' + esc(fmtDM(k.due))) : ''}${exChip(k)}</span></button></li>`).join('')}</ul></details></section>`;
+      <details><summary>${list.length > 1 ? `Voir les ${list.length} fiches` : 'Voir la fiche'}</summary><ul class="list">${list.map(k => `<li class="row"><button class="row-main" data-action="edit" data-id="${esc(k.id)}"><span class="row-title">${esc(k.front)}</span><span class="row-meta">Niveau ${k.box || 1}${k.due ? ' · revient ' + (k.due <= td ? "aujourd'hui" : 'le ' + esc(fmtDM(k.due))) : ''}${exChip(k)}</span></button></li>`).join('')}</ul></details></section>`;
   }).join('');
   return html;
 }

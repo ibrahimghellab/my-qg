@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 26 décembre 2026 (v1.37.0).
+Dernière mise à jour : 26 décembre 2026 (v2.0.0).
 
 ---
 
@@ -19,6 +19,14 @@ Dernière mise à jour : 26 décembre 2026 (v1.37.0).
 | Évolution | Statut | Inspiré de |
 |---|---|---|
 | Zone « À traiter » en haut : alertes urgentes, masquables jusqu'au lendemain | Fait | |
+| Présentation « Table » : tes objets dessinés sur une table (déplacer, retirer, ajouter, couleur au choix), une couleur et un grand chiffre par module ; les anciens styles restent dans Réglages | Fait (v2.0) | |
+| « Le tour du jour » : une carte par sujet, à faire défiler du doigt | Fait (v2.0) | Tinder, Artifact |
+| Bilans du jour, de la semaine et du mois en mosaïque de couleurs | Fait (v2.0) | Apple Forme, Daylio |
+| Bouton « + » : une phrase tapée ou dictée devient une dépense (euros ou riyals), un rendez-vous, un repas, une pesée ou une tâche, avec l'aperçu avant d'ajouter | Fait (v2.0) | Todoist, Fantastical |
+| Bouton « Annuler » après un ajout, une coche ou une suppression | Fait (v2.0) | Gmail |
+| Recherche dans toute l'appli (écrans et contenus) depuis Modules | Fait (v2.0) | |
+| Agenda, vue « Jour » : la journée en chemin, avec les trous libres | Fait (v2.0) | Structured, Duolingo |
+| Dire « ajoute 8 euros de kebab » à Siri, par un raccourci | À faire | |
 | Quatre tuiles : budget du jour, calories restantes, wird, salle | Fait (v1.31) | Apple Forme |
 | « Ma journée » : seulement ce qui a une vraie heure, avec un repère « maintenant » | Fait (v1.31) | Structured |
 | « À faire dans la journée » : liste à cocher, l'heure d'une tâche n'est qu'un rappel | Fait (v1.31) | Things 3 |

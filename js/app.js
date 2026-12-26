@@ -14,7 +14,7 @@ import { autoRefresh } from './views/calendars.js';
 import { syncCourses } from './courses-sync.js';
 // Chaque écran s'enregistre dans le routeur à l'import (route() / module()). L'ordre n'a pas d'importance.
 import './views/today.js';
-import { mountTable } from './views/table.js';
+import { mountTable, closeObject } from './views/table.js';
 import './views/bilans.js';
 import './views/tasks.js';
 import './views/plan.js';
@@ -104,7 +104,7 @@ function doRender(enter = false) {
   $('#backBtn').hidden = !table || !backTo(r);
   def.mount?.(r.arg);
   if (table && r.base === HOME) mountTable();
-  v.querySelector('.k-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  v.querySelector(table ? ':is(.k-tabs, .subnav) [aria-current]' : '.k-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   const n = updateAppBadge();
   const b = $('#badge'); b.hidden = !n; b.textContent = n;
@@ -258,13 +258,21 @@ function backTo(r) {
 actions['go-back'] = () => { const t = backTo(parseRoute()); location.hash = '#' + (t || HOME); return false; };
 function moveTrail(r) {
   const tabs = [...document.querySelectorAll('#view .subnav a, #view .k-tabs a')].map(x => x.getAttribute('href'));
-  if (isRoot(r)) { trail.length = 0; return 'tab'; }
+  if (isRoot(r)) { const back = !tabbed && trail.includes(r.full); trail.length = 0; return back ? 'pop' : 'tab'; }
   if (trail[trail.length - 1] === r.full) { trail.pop(); return 'pop'; }
   if (tabs.includes('#' + r.full)) return 'same';
   const i = trail.indexOf(r.full);
   if (i >= 0) { trail.length = i; return 'pop'; }
   trail.push(here); return 'push';
 }
+/* Toucher l'onglet où l'on est déjà : on remonte en haut (et on referme l'objet ouvert sur la table). */
+let tabbed = false;
+document.addEventListener('click', e => {
+  const a = e.target.closest('.tabbar a'); tabbed = !!a;
+  if (!a || !isTable() || a.getAttribute('href') !== '#' + parseRoute().full) return;
+  e.preventDefault(); if (closeObject()) render();
+  $('main').scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
+}, true);
 window.addEventListener('hashchange', () => {
   resetReview(); closeNotifs();
   const r = parseRoute();

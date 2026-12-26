@@ -8,7 +8,7 @@ import { OBJ, ALL, order, setOrder, read, tap } from '../objects.js';
 import { taskRow, sortTasks } from './common.js';
 import { todayEntries } from './tasks.js';
 import { parseD } from '../schedule.js';
-import { counts, play } from '../motion.js';
+import { counts, play, party } from '../motion.js';
 
 const MAX = 9;
 let sel = '', arrange = false, seen = new Set(), card = 0;
@@ -48,7 +48,9 @@ function phrase(p) {
 }
 const obj = (k, i) => { const x = get(k); return `<button class="ob${x.hot && !seen.has(k) && !arrange ? ' nv' : ''}" data-ob="${k}" data-action="table-pick" style="--i:${i}" aria-label="${arrange ? 'Retirer ' : ''}${esc(x.t)}, ${esc(x.n)} ${esc(x.s)}">${x.art}<span><b>${esc(x.n)}</b><em>${esc(x.short || x.t)}</em></span></button>`; };
 
+let left = -1, won = false;
 export function renderTable(p) {
+  if (!p.welcome) { won = left > 0 && !p.left; left = p.left; }
   const ord = order(); if (sel && !ord.includes(sel)) sel = '';
   const top = `<section id="tab" class="${arrange ? 'arr' : sel ? 'op1' : ''}" style="${homePaint()}">${phrase(p.welcome ? { left: 0 } : p)}${ord.map(obj).join('')}<div class="dt">${sel && !arrange ? detail(sel) : ''}</div></section>`;
   if (arrange) {
@@ -67,7 +69,7 @@ export function renderTable(p) {
     <button class="btn ghost big" data-action="table-arrange" data-v="1">Arranger ma table</button>`;
 }
 export const tableColors = c => `<div class="ch">${TABLES.map((t, i) => `<button data-action="table-color" data-i="${i}" aria-pressed="${i === c}"><i style="background:${t[dark() ? 2 : 1]}"></i>${t[0]}</button>`).join('')}</div>`;
-export function mountTable() { place(null, true); if (view.classList.contains('in')) counts($t()); }
+export function mountTable() { place(null, true); if (view.classList.contains('in')) counts($t()); if (won) { won = false; party(); } }
 
 /** Pose la couleur de la table sur l'en-tête (il fait partie de la table). */
 function repaint() { const tb = document.querySelector('.topbar'); homePaint().split(';').forEach(x => { const [k, v] = x.split(':'); tb.style.setProperty(k, v); $t().style.setProperty(k, v); }); }

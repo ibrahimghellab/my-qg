@@ -50,14 +50,14 @@ const when = r => r.date === today() ? 'aujourd’hui' : fmtShort(r.date);
 /** Catégorie d'une dépense : celle que tu as déjà donnée au même libellé, sinon « Autre » (à trier). */
 function category(title) {
   const key = merchant(title), same = S.all('expense').filter(e => e.type !== 'in' && e.category && e.category !== 'Autre' && merchant(e.title) === key).sort((a, b) => b.date.localeCompare(a.date))[0];
-  return same?.category || (/kebab|resto|restaurant|pizza|burger|tacos|café|sandwich/i.test(title) ? 'Restaurants' : /courses|lidl|carrefour|auchan|leclerc|intermarché/i.test(title) ? 'Courses' : 'Autre');
+  return same?.category || (/kebab|resto|restaurant|pizza|burger|tacos|café|sandwich/i.test(title) ? 'Restaurants' : /courses|lidl|carrefour|auchan|leclerc|intermarché/i.test(title) ? 'Courses' : /taxi|uber|train|métro|bus|essence|parking|navigo/i.test(title) ? 'Transport' : 'Autre');
 }
 function busy(r) { const a = toMin(r.time); return S.all('event').some(e => !e.allDay && e.start && eventOccursOn(e, r.date) && toMin(e.start) < a + 60 && (toMin(e.end) || toMin(e.start) + 60) > a); }
 function info(r) {
   if (r.k === 'kg') return [`${num(r.kg, 1)} kg`, 'aujourd’hui'];
   if (r.k === 'sport') return [r.label, `${dur(r.minutes)}, calories estimées`];
   if (r.k === 'expense') return [r.title, `${r.sar ? r.sar + ', soit ' : ''}${eur(r.amount)}${r.sar ? ' (4 riyals pour 1 €)' : ''}, ${category(r.title)}`];
-  if (r.k === 'event') return [r.title, `${when(r)} à ${r.time}${busy(r) ? '. Tu as déjà quelque chose à cette heure.' : ''}`];
+  if (r.k === 'event') return [r.title, `${when(r)} à ${r.time}${r.ask ? ', avec répétition' : busy(r) ? '. Tu as déjà quelque chose à cette heure.' : ''}`];
   if (r.k === 'meal') return [r.title, 'calories estimées, tu peux corriger'];
   return [r.title, r.ask ? 'je regarde la répétition en ajoutant' : when(r) + (r.time ? ' à ' + r.time : '')];
 }
