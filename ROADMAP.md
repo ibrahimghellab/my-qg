@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 26 décembre 2026 (v2.1.0).
+Dernière mise à jour : 26 décembre 2026 (v2.2.0).
 
 ---
 
@@ -26,7 +26,7 @@ Dernière mise à jour : 26 décembre 2026 (v2.1.0).
 | Bouton « Annuler » après un ajout, une coche ou une suppression | Fait (v2.0) | Gmail |
 | Recherche dans toute l'appli (écrans et contenus) depuis Modules | Fait (v2.0) | |
 | Agenda, vue « Jour » : la journée en chemin, avec les trous libres | Fait (v2.0) | Structured, Duolingo |
-| Dire « ajoute 8 euros de kebab » à Siri, par un raccourci | À faire | |
+| Dire « kebab, 8 euros 50 » à Siri, par un raccourci, sans doublon avec la banque | Fait (v2.2) | Repas et tâches ensuite, si l'essai plaît |
 | Quatre tuiles : budget du jour, calories restantes, wird, salle | Fait (v1.31) | Apple Forme |
 | « Ma journée » : seulement ce qui a une vraie heure, avec un repère « maintenant » | Fait (v1.31) | Structured |
 | « À faire dans la journée » : liste à cocher, l'heure d'une tâche n'est qu'un rappel | Fait (v1.31) | Things 3 |

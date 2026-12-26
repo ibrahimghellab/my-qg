@@ -4,35 +4,14 @@
 // une date, une heure ou une répétition ; seule une tâche toute simple est ajoutée directement.
 import * as S from './store.js';
 import { today, toast } from './util.js';
-import { addDays, dow } from './schedule.js';
 import { editItem } from './kinds.js';
 import { describeMeal, openWorkout, saveWeight } from './views/health.js';
 
-const pad = n => String(n).padStart(2, '0');
-const DAYS = { dimanche: 0, lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi: 5, samedi: 6 };
-const MONTHS = { janvier: 1, fevrier: 2, février: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, août: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12, décembre: 12 };
-const VERB = /^(acheter|appeler|envoyer|payer|réviser|reviser|faire|prendre|rendre|ranger|finir|terminer|écrire|ecrire|lire|préparer|preparer|répondre|repondre|réserver|reserver|imprimer|déposer|deposer|récupérer|recuperer|nettoyer|laver|commander|contacter|demander|vérifier|verifier|renouveler|remplir|signer|penser|chercher|trouver|apprendre|travailler|mettre|aller)\b/i;
+import { localParse as parse } from './phrase.js';
 
+const pad = n => String(n).padStart(2, '0');
 /** Analyse locale : date, heure et titre nettoyé. */
-export function localParse(text, td = today()) {
-  let t = ' ' + text + ' ', date = null, time = null;
-  const cut = re => { const m = t.match(re); if (m) t = t.replace(m[0], ' '); return m; };
-  let m;
-  if ((m = cut(/\b(?:à\s*)?(\d{1,2})\s*[h:]\s*(\d{2})?\b/i)) && +m[1] < 24) time = `${pad(+m[1])}:${m[2] || '00'}`;
-  else if (cut(/\b(?:à\s*)?midi\b/i)) time = '12:00';
-  if (cut(/\baujourd'?hui\b|\bce soir\b/i)) date = td;
-  else if (cut(/\baprès[- ]demain\b|\bapres[- ]demain\b/i)) date = addDays(td, 2);
-  else if (cut(/\bdemain\b/i)) date = addDays(td, 1);
-  else if ((m = cut(/\b(?:le\s+)?(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?\b/))) { const y = m[3] ? (m[3].length === 2 ? '20' + m[3] : m[3]) : td.slice(0, 4); date = `${y}-${pad(+m[2])}-${pad(+m[1])}`; if (!m[3] && date < td) date = `${+y + 1}${date.slice(4)}`; }
-  else if ((m = cut(new RegExp(`\\b(?:le\\s+)?(\\d{1,2})(?:er)?\\s+(${Object.keys(MONTHS).join('|')})\\b`, 'i')))) { const y = td.slice(0, 4); date = `${y}-${pad(MONTHS[m[2].toLowerCase()])}-${pad(+m[1])}`; if (date < td) date = `${+y + 1}${date.slice(4)}`; }
-  else if ((m = cut(new RegExp(`\\b(?:ce\\s+|le\\s+)?(${Object.keys(DAYS).join('|')})(\\s+prochain)?\\b`, 'i')))) {
-    let k = (DAYS[m[1].toLowerCase()] - dow(td) + 7) % 7;
-    if (k === 0 && (m[2] || !time || time <= `${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`)) k = 7;
-    date = addDays(td, k);
-  }
-  const title = t.replace(/\s+(le|la|à|a|au|pour|ce|cette)\s*$/i, ' ').replace(/^\s*(le|à)\s+/i, ' ').replace(/\s+/g, ' ').trim();
-  return { date, time, title: title ? title[0].toUpperCase() + title.slice(1) : text, verb: VERB.test(title) };
-}
+export const localParse = (text, td = today()) => { const d = new Date(); return parse(text, td, `${pad(d.getHours())}:${pad(d.getMinutes())}`); };
 
 export async function smartAdd(text) {
   const kg = text.match(/^\s*(\d{2,3}(?:[.,]\d)?)\s*kg\s*$/i);

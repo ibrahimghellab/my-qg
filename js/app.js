@@ -40,6 +40,7 @@ import './views/settings.js';
 import './views/modules.js';
 import { pushState, syncPush } from './push.js';
 import { smartAdd, localParse } from './quickadd.js';
+import { saidTwins } from './finance.js';
 import { initLock } from './lock.js';
 initLock();
 import './views/common.js';
@@ -305,6 +306,12 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 window.addEventListener('qg-render', render);
 window.addEventListener('qg-recovery', () => { location.hash = 'reglages'; setTimeout(() => openPasswordForm(true), 200); });
 S.subscribe(render);
+// Dépense dictée puis reçue aussi de la banque : on garde la ligne de la banque, avec ta catégorie et tes mots.
+S.subscribe(() => {
+  if (S.status.state !== 'synced') return;
+  const pairs = saidTwins(S.all('expense'));
+  if (pairs.length) S.saveMany(pairs.flatMap(([s, b]) => [{ ...s, deleted: true }, { ...b, said: s.title, ...((b.category || 'Autre') === 'Autre' && s.category !== 'Autre' ? { category: s.category } : {}) }]));
+});
 checkTimer();
 S.init().then(() => { booted = true; render(); setTimeout(() => { syncCourses(); autoRefresh(); syncPush(); syncMoodle().catch(() => {}); }, 3000); });
 render();

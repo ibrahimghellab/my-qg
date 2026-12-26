@@ -226,5 +226,30 @@ console.log('Toutes les vérifications passent.');
   assert.equal(F.savedByDropping([{ status: 'dropped', amount: 56, decidedOn: '2026-12-01' }, { status: 'bought', amount: 70 }]), 56);
   assert.equal(F.suggestFree([out('m1', '2026-11-05', 120), out('m2', '2026-10-05', 180), out('m3', '2026-09-05', 150), out('big', '2026-10-06', 900), out('au', '2026-10-07', 200, 'Autre')], td), 200);
   assert.equal(Math.round(F.unsortedMonthly([out('au', '2026-10-07', 210, 'Autre')], td)), 70);
+
+  // Phrases dictées (bouton + et Siri)
+  const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.equal(read('../js/phrase.js'), read('../supabase/functions/siri/phrase.js'), 'supabase/functions/siri/phrase.js doit être une copie exacte de js/phrase.js');
+  const P = await import('../js/phrase.js'), R = await import('../supabase/functions/siri/reply.js'), sat = '2026-12-26';
+  for (const [t, amount, title, day, more] of [['Kebab 8,50 €', 8.5, 'Kebab', '12-26'], ['kebab 8 € 50', 8.5, 'Kebab', '12-26'], ['un kebab à huit euros', 8, 'Kebab', '12-26'], ['2 kebabs 15 euros', 15, '2 kebabs', '12-26'], ['kebab 8,50', 8.5, 'Kebab', '12-26'],
+    ["J'ai payé 40 riyals un taxi en espèces", 10, 'Taxi', '12-26', { sar: 40, cash: true }], ['taxi 25 rials hier soir', 6.25, 'Taxi', '12-25'], ['Zara 35 € avant-hier', 35, 'Zara', '12-24'], ['restaurant jeudi 20 €', 20, 'Restaurant', '12-24'], ['restaurant samedi dernier 20 €', 20, 'Restaurant', '12-19'], ['dentiste le 12/11 50 €', 50, 'Dentiste', '11-12'], ["20 € d'essence", 20, 'Essence', '12-26'], ['Courses Lidl 1 250,30 €', 1250.3, 'Courses Lidl', '12-26'], ['10 €', 10, 'Dépense', '12-26']]) {
+    const r = P.readExpense(t, sat, true);
+    assert.deepEqual([r.amount, r.title, r.date], [amount, title, '2026-' + day], t);
+    Object.entries(more || {}).forEach(([k, v]) => assert.equal(r[k], v, t));
+  }
+  assert.equal(P.readExpense('kebab', sat, true), null); assert.equal(P.readExpense('kebab 8,50', sat), null); assert.equal(P.readExpense('0 €', sat), null);
+  assert.equal(P.expenseCategory('Robuste', [], R.shop), 'Autre'); assert.equal(P.expenseCategory('Chez Momo', [{ title: 'chez momo', category: 'Loisirs', date: '2026-12-01' }], R.shop), 'Loisirs');
+  assert.equal(R.reply({ title: 'Taxi', amount: 6.25, sar: 25, date: '2026-12-25' }, 'Transport', sat), 'C’est noté : Taxi, 25 riyals, soit 6 euros 25, hier, dans Transport.');
+  assert.equal(R.spoken(1), '1 euro'); assert.equal(R.spoken(8.05), '8 euros 05'); assert.equal(R.today('Asia/Riyadh', Date.parse('2026-12-26T22:00:00Z')), '2026-12-27');
+
+  // Dictée puis reçue de la banque : une seule des deux compte
+  const said = (id, date, amount, x) => ({ id, type: 'out', date, amount, said: true, title: id, ...x }), bk = (id, date, amount, x) => ({ id, type: 'out', date, amount, source: 'bank', ...x });
+  const tw = xs => F.saidTwins(xs).map(p => p.map(e => e.id).join('>'));
+  assert.deepEqual(tw([said('s', '2026-12-20', 8.5), bk('b', '2026-12-22', 8.5)]), ['s>b']);
+  assert.deepEqual(tw([said('s', '2026-12-20', 8.5, { cash: true }), bk('b', '2026-12-22', 8.5)]), []);
+  assert.deepEqual(tw([said('s', '2026-12-20', 8.5), bk('b', '2026-12-22', 8.6), bk('c', '2026-12-28', 8.5), bk('i', '2026-12-20', 8.5, { internal: true })]), []);
+  assert.deepEqual(tw([said('s', '2026-12-20', 10, { sar: true }), bk('b', '2026-12-21', 9.2)]), ['s>b']);
+  assert.deepEqual(tw([said('s', '2026-12-20', 8.5), said('t', '2026-12-20', 8.5), bk('b', '2026-12-20', 8.5)]), ['s>b']);
+  assert.deepEqual(tw([said('s', '2026-12-20', 8.5), bk('b', '2026-12-20', 8.5, { said: 'Kebab' })]), []);
   console.log('budget ok');
 }

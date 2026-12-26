@@ -17,3 +17,7 @@ verify_jwt = false
 
 [functions.health-import]
 verify_jwt = false
+
+# Le Raccourci iPhone envoie son propre code secret, vérifié par la fonction.
+[functions.siri]
+verify_jwt = false

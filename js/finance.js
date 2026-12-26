@@ -19,6 +19,25 @@ export const APART_CATS = ['Voyages'];
 export const isDaily = e => !e.deleted && !e.internal && e.type !== 'in' && !e.apart && !FIXED_CATS.includes(e.category) && !APART_CATS.includes(e.category);
 const isOut = e => !e.deleted && !e.internal && e.type !== 'in';
 
+/* ---------- dépenses dictées (bouton +, Siri) ---------- */
+/**
+ * Une dépense dictée puis envoyée aussi par la banque ne doit compter qu'une fois : renvoie les paires [dictée, banque].
+ * Même montant (à 15 % près pour les riyals, dont le taux est approché), de la veille à 6 jours après.
+ * Payé en espèces (cash) : la banque ne l'enverra jamais, on n'y touche pas.
+ */
+export function saidTwins(expenses) {
+  const said = expenses.filter(e => e.said && !e.cash && !e.deleted && e.source !== 'bank' && e.type !== 'in' && +e.amount > 0);
+  if (!said.length) return [];
+  const bank = expenses.filter(e => e.source === 'bank' && !e.deleted && !e.internal && e.type !== 'in' && !e.said), used = new Set(), out = [];
+  said.sort((a, b) => a.date.localeCompare(b.date)).forEach(s => {
+    const gap = b => Math.abs(+b.amount - +s.amount), far = b => diffDays(s.date, b.date);
+    const t = bank.filter(b => !used.has(b.id) && far(b) >= -1 && far(b) <= 6 && gap(b) <= (s.sar ? s.amount * 0.15 : 0.005))
+      .sort((a, b) => gap(a) - gap(b) || Math.abs(far(a)) - Math.abs(far(b)))[0];
+    if (t) { used.add(t.id); out.push([s, t]); }
+  });
+  return out;
+}
+
 /* ---------- abonnements ---------- */
 export const perMonth = s => s.period === 'yearly' ? (+s.amount || 0) / 12 : s.period === 'weekly' ? (+s.amount || 0) * 52 / 12 : (+s.amount || 0);
 export const activeSubs = subs => subs.filter(s => s.active !== false);

@@ -9,6 +9,7 @@ import { describeMeal, openWorkout } from './views/health.js';
 import { SPORTS, toMin, fromMin } from './schedule.js';
 import { editItem } from './kinds.js';
 import { merchant } from './finance.js';
+import { readExpense, expenseCategory } from './phrase.js';
 import { eventOccursOn } from './schedule.js';
 import { ART } from './art.js';
 import { dur } from './objects.js';
@@ -26,12 +27,7 @@ export function understand(text) {
   const t = raw.toLowerCase().replace(/'/g, '’');
   const kg = t.match(/^(?:poids |pesée |je pèse )?(\d{2,3}(?:[.,]\d)?)\s*kg$/);
   if (kg) return { k: 'kg', can: ['kg'], kg: +kg[1].replace(',', '.') };
-  const m = t.match(/(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d{1,2}))?\s*(€|euros?(?![a-zà-ÿ])|riyals?(?![a-zà-ÿ])|riyels?(?![a-zà-ÿ])|sar(?![a-zà-ÿ]))(\d{2}(?!\d))?/);
-  const sar = !!m && /^[rs]/.test(m[3]);
-  const money = m ? (+m[1].replace(/\D/g, '') + (+(m[2] || m[4] || '0').padEnd(2, '0')) / 100) : 0;
-  const amount = Math.round(money * (sar ? 25 : 100)) / 100;
-  const rest = m ? raw.replace(/'/g, '’').replace(new RegExp(m[0].trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ') : raw;
-  const L = localParse(rest);
+  const m = readExpense(raw, today()), L = localParse(m ? m.rest : raw);
   let title = L.title.replace(/\s+/g, ' ').trim();
   for (let i = 0; i < 3; i++) title = title.replace(/\s+(à|le|la|pour|vers|de|du|et|en|dès)$/i, '');
   title = cap(title || (m ? 'Dépense' : raw));
@@ -42,21 +38,19 @@ export function understand(text) {
   const food = FOOD.test(t) && !NOTFOOD.test(t) && !L.date;
   const can = [m && 'expense', L.time && 'event', 'task', !m && !L.time && !L.date && 'meal'].filter(Boolean);
   const k = can.includes(forced) ? forced : m ? 'expense' : L.time ? 'event' : food ? 'meal' : 'task';
-  return { k, can, title, amount, sar: sar ? `${num(money, 2)} riyals` : '', date: L.date || today(), dated: !!L.date, time: L.time, ask: REPEAT.test(t) && !can.includes(forced) };
+  // « acheter un cadeau 20 € » peut aussi devenir une tâche : on garde alors la phrase sans le montant.
+  return { k, can, title: k === 'expense' ? m.title : title, amount: m?.amount || 0, cash: !!m?.cash, sar: m?.sar ? `${num(m.sar, 2)} riyals` : '', date: k === 'expense' ? m.date : L.date || today(), dated: !!L.date, time: L.time, ask: REPEAT.test(t) && !can.includes(forced) };
 }
 const NAME = { expense: 'Dépense', event: 'Rendez-vous', task: 'Tâche', meal: 'Repas', kg: 'Pesée', sport: 'Sport' };
 const DRAW = { expense: 'budget', event: 'prochain', task: 'listes', meal: 'kcal', kg: 'kcal', sport: 'salle' };
 const when = r => r.date === today() ? 'aujourd’hui' : fmtShort(r.date);
 /** Catégorie d'une dépense : celle que tu as déjà donnée au même libellé, sinon « Autre » (à trier). */
-function category(title) {
-  const key = merchant(title), same = S.all('expense').filter(e => e.type !== 'in' && e.category && e.category !== 'Autre' && merchant(e.title) === key).sort((a, b) => b.date.localeCompare(a.date))[0];
-  return same?.category || (/kebab|resto|restaurant|pizza|burger|tacos|café|sandwich/i.test(title) ? 'Restaurants' : /courses|lidl|carrefour|auchan|leclerc|intermarché/i.test(title) ? 'Courses' : /taxi|uber|train|métro|bus|essence|parking|navigo/i.test(title) ? 'Transport' : 'Autre');
-}
+const category = title => expenseCategory(title, S.all('expense'), merchant);
 function busy(r) { const a = toMin(r.time); return S.all('event').some(e => !e.allDay && e.start && eventOccursOn(e, r.date) && toMin(e.start) < a + 60 && (toMin(e.end) || toMin(e.start) + 60) > a); }
 function info(r) {
   if (r.k === 'kg') return [`${num(r.kg, 1)} kg`, 'aujourd’hui'];
   if (r.k === 'sport') return [r.label, `${dur(r.minutes)}, calories estimées`];
-  if (r.k === 'expense') return [r.title, `${r.sar ? r.sar + ', soit ' : ''}${eur(r.amount)}${r.sar ? ' (4 riyals pour 1 €)' : ''}, ${category(r.title)}`];
+  if (r.k === 'expense') return [r.title, `${r.sar ? r.sar + ', soit ' : ''}${eur(r.amount)}${r.sar ? ' (4 riyals pour 1 €)' : ''}, ${category(r.title)}${r.date === today() ? '' : ', ' + when(r)}`];
   if (r.k === 'event') return [r.title, `${when(r)} à ${r.time}${r.ask ? ', avec répétition' : busy(r) ? '. Tu as déjà quelque chose à cette heure.' : ''}`];
   if (r.k === 'meal') return [r.title, 'calories estimées, tu peux corriger'];
   return [r.title, r.ask ? 'je regarde la répétition en ajoutant' : when(r) + (r.time ? ' à ' + r.time : '')];
@@ -91,7 +85,7 @@ async function save() {
   closeSheet(); haptic();
   try {
     await withUndo(async () => {
-      if (r.k === 'expense') { await S.save({ kind: 'expense', type: 'out', amount: r.amount, title: r.title, category: category(r.title), date: r.date }); return toast(`Dépense ajoutée : ${eur(r.amount)}`); }
+      if (r.k === 'expense') { await S.save({ kind: 'expense', type: 'out', amount: r.amount, title: r.title, category: category(r.title), date: r.date, said: true, ...(r.cash ? { cash: true } : {}), ...(r.sar ? { sar: true } : {}) }); return toast(`Dépense ajoutée : ${eur(r.amount)}`); }
       if (r.k === 'meal') return describeMeal(text);
       if (r.k === 'sport') return openWorkout(null, { sport: r.sport, minutes: r.minutes, date: today() });
       if (r.k === 'kg' || r.ask || (r.k === 'task' && forced !== 'task' && !r.dated && !r.time)) return smartAdd(text);
