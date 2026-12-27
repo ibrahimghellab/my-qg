@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 26 décembre 2026 (v2.3.0).
+Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 
 ---
 
@@ -117,7 +117,7 @@ Dernière mise à jour : 26 décembre 2026 (v2.3.0).
 | Grille de régularité sur 6 semaines (entière, partielle, manquée) | Fait (v1.31) | Tarteel |
 | Questions religieuses avec source | Fait | |
 | Noter les passages où tu bloques, pour les revoir plus souvent | Fait (v1.32) | Tarteel |
-| Révision espacée des portions fragiles (elles reviennent plus tôt) | Fait (v1.33) | HeifzLoop |
+| Nouvelles portions relues 7 jours d'affilée, puis dans la rotation (avant : 1, 2, 4, 7, 14 jours) | Fait (v2.4) | HeifzLoop |
 | Écouter un récitateur sur la portion du jour, N fois | Idée | Tarteel |
 | Importer l'export de données Tarteel (erreurs de récitation) dans les passages à revoir | En cours : en attente d'un exemple du fichier exporté | Tarteel |
 | Horaires de prière et rappels | Idée | |
