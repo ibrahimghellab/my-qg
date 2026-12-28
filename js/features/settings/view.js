@@ -14,6 +14,7 @@ import { tableColors } from '../home/blocks.js';
 import { loadExamples } from './examples.js';
 import { disableLock, enableLock, lockOn } from './lock.js';
 import { siriRow } from './siri.js';
+import { widgetRow } from './widget.js';
 
 const SKINS = [
   ['table', 'Table', 'Tes objets sur une table, une couleur par module', ['#c9baff', '#ffdf8a', '#c5f0d8']],
@@ -49,6 +50,7 @@ function renderSettings() {
     <div class="field"><label for="digestTime">Résumé du matin à</label><input id="digestTime" type="time" value="${esc(st.digestTime)}" data-change="digest-time"></div>
     <div class="toggles">${toggle('digest', 'Résumé de la journée')}${toggle('events', 'Rendez-vous')}${toggle('goals', 'Objectifs (rappel le dernier jour)')}${toggle('meds', 'Médicaments (à chaque prise)')}${toggle('budget', 'Budget (80 % et dépassement)')}${toggle('calories', 'Bilan calories du soir (21:00)')}${toggle('wird', 'Wird (à l’heure choisie)')}${toggle('reminders', 'Rappels')}${toggle('tasks', 'Tâches avec une heure')}${toggle('courses', 'Cours (15 min avant)')}${toggle('exams', 'Examens (J-7 et veille)')}${toggle('deadlines', 'Papiers et échéances')}${toggle('subs', 'Prélèvements (la veille)')}${toggle('habits', 'Habitudes')}${toggle('routines', 'Routines')}${toggle('review', 'Bilan du dimanche soir')}</div></section>
   ${siriRow()}
+  ${widgetRow()}
   <section class="panel"><div class="panel-h"><h3>Verrouillage</h3></div>
     <label class="toggle-row"><span>Demander Face ID à l'ouverture<br><small class="muted">Sur cet appareil. Pas de nouvelle demande si tu reviens en moins d'une minute.</small></span><button class="switch" role="switch" aria-checked="${lockOn()}" data-action="lock-toggle"></button></label></section>
   <section class="panel"><div class="panel-h"><h3>Thème</h3></div>

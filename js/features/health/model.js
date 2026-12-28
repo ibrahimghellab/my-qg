@@ -1,12 +1,16 @@
 // Santé : poids, objectifs, total du jour, médicaments.
+import { MEAL_NAMES, MEAL_ORDER } from '../../domain/ramadan.js';
 import { addDays, calDay, calTargets, diffDays, sportKcal, weightTrend } from '../../domain/schedule.js';
 import { today } from '../../data/local.js';
 import * as S from '../../data/store.js';
+import { ramadanOn } from '../ramadan/model.js';
 
 /* ---------- constantes ---------- */
 export const MEALS = [['petitdej', 'Petit-déjeuner'], ['dejeuner', 'Déjeuner'], ['collation', 'Collation'], ['diner', 'Dîner']];
-export const MEAL_L = Object.fromEntries(MEALS);
-export const mealNow = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? 'petitdej' : h < 15 ? 'dejeuner' : h < 18 ? 'collation' : 'diner'; };
+/** Repas d'un jour : pendant le Ramadan, souhour, iftar et soirée. */
+export const mealsOf = d => ramadanOn(d) ? [...MEAL_ORDER, 'dejeuner'].map(k => [k, MEAL_NAMES[k]]) : MEALS;
+export const mealLabel = (k, d = today()) => Object.fromEntries(mealsOf(d))[k];
+export const mealNow = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; if (ramadanOn()) return h < 10.5 ? 'petitdej' : h < 21.5 ? 'diner' : 'collation'; return h < 10.5 ? 'petitdej' : h < 15 ? 'dejeuner' : h < 18 ? 'collation' : 'diner'; };
 
 /* ---------- calculs ---------- */
 export const profile = () => S.get('health-profile');

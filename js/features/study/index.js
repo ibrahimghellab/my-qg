@@ -1,3 +1,4 @@
+import './ask.js';
 import './cards.js';
 import './course.js';
 import './evals.js';

@@ -21,3 +21,11 @@ verify_jwt = false
 # Le Raccourci iPhone envoie son propre code secret, vérifié par la fonction.
 [functions.siri]
 verify_jwt = false
+
+# Demande une session de l'appli, vérifiée par la fonction elle-même.
+[functions.assistant]
+verify_jwt = false
+
+# Le widget envoie son propre code secret, vérifié par la fonction.
+[functions.widget]
+verify_jwt = false

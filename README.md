@@ -57,6 +57,8 @@ La fonction [`food`](supabase/functions/food/index.ts) estime les calories d'un 
 
 La fonction [`assistant`](supabase/functions/assistant/index.ts) utilise la même clé Gemini pour découper un rendu, tirer des fiches et un examen blanc d'un cours, lire le calendrier du Ramadan, comprendre une question et préparer le plan d'un rapport. Elle ne stocke rien et ne répond qu'au propriétaire du compte. Même remarque que pour les photos : n'envoie rien de confidentiel.
 
+La fonction [`widget`](supabase/functions/widget/index.ts) (JWT verification désactivée) donne au widget de l'iPhone un court résumé : prochain rendez-vous, budget du jour, calories, wird, évaluation. Elle demande un code secret créé dans l'appli (**Réglages > Widget**), et ce code ne donne accès à rien d'autre. Colle tous les fichiers du dossier.
+
 ### 4. Lancer la vérification chaque minute
 
 **SQL Editor > New query** : colle [`supabase/cron.sql`](supabase/cron.sql), remplace `VOTRE-PROJET` et `VOTRE-SECRET` (la même valeur que `CRON_SECRET`), puis **Run**.

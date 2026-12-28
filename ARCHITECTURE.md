@@ -36,6 +36,7 @@ Un module se branche en s'enregistrant. Aucun autre fichier ne change.
 | `object(id, {…})` | un objet sur la table de l'accueil | `ui/objects.js` |
 | `alertSource(ordre, fn)` | des alertes dans la cloche | `ui/alerts.js` |
 | `quick({ type: fn })`, `quickForm(id, fn)` | l'ajout par une phrase, un champ d'ajout rapide | `ui/quick.js` |
+| `topic('poids', { d, re, answer })` | une question comprise par « Demande à ton QG » | `ui/ask.js` |
 | `on('ready', fn)` | un moment de la vie de l'appli : `start`, `ready`, `visible`, `leave`, `recovery` | `ui/hooks.js` |
 
 ## Ajouter un module
@@ -69,7 +70,7 @@ Les calculs un peu longs vont dans `js/domain/reading.js`, avec un test dans `sc
 npm install          # une fois : installe esbuild
 npm run dev          # http://localhost:8080, sert js/ directement
 npm test             # règles de rangement, calculs, notifications, mise en ligne
-npm run release 2.6.0
+npm run release 2.8.0
 ```
 
 `release` change le numéro de version, recopie les calculs partagés avec Supabase, réunit `js/` dans `dist/app.js`, puis lance les tests. Le téléphone ne télécharge que `dist/app.js` : il faut donc l'envoyer dans le même commit. Un test échoue s'il ne correspond plus à `js/`.

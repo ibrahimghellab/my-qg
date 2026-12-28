@@ -5,10 +5,10 @@ import { register } from '../../ui/actions.js';
 import { esc, icon, toast } from '../../ui/dom.js';
 import { backLink } from '../../ui/kit.js';
 import { route } from '../../ui/router.js';
+import { newCode, sha256 } from './code.js';
 
 const URL_ = `${String(SUPABASE_URL || '').replace(/\/$/, '')}/functions/v1/siri`, KEY = 'qg-siri-token';
 const token = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const sha256 = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const copy = (label, v) => `<div class="field"><label>${label}</label><div class="quick-in"><input readonly value="${esc(v)}" aria-label="${label}"><button class="btn sm" data-action="copy" data-v="${esc(v)}">Copier</button></div></div>`;
 
 function renderSiri() {
@@ -36,7 +36,7 @@ function renderSiri() {
 route('siri', { title: 'Siri', render: renderSiri });
 register({
   'siri-link': async () => {
-    const tok = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const tok = newCode();
     try { localStorage.setItem(KEY, tok); } catch { /* affiché tant que la page reste ouverte */ }
     await S.save({ id: 'siri-link', kind: 'sirilink', hash: await sha256(tok), createdAt: Date.now() });
     await S.sync();

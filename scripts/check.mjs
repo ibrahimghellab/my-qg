@@ -232,6 +232,7 @@ console.log('Toutes les vérifications passent.');
   // Phrases dictées (bouton + et Siri)
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
   for (const f of ['phrase.js', 'schedule.js']) assert.equal(read('../js/domain/' + f), read('../supabase/functions/siri/' + f), `supabase/functions/siri/${f} doit être une copie exacte de js/domain/${f}`);
+  for (const f of ['summary.js', 'evals.js', 'finance.js', 'schedule.js', 'wird.js', 'coran.js', 'format.js', 'ramadan.js']) assert.equal(read('../js/domain/' + f), read('../supabase/functions/widget/' + f), `supabase/functions/widget/${f} doit être une copie exacte de js/domain/${f}`);
   assert.equal(read('../supabase/functions/assistant/gemini.ts'), read('../supabase/functions/food/gemini.ts'), 'supabase/functions/food/gemini.ts doit être une copie exacte de assistant/gemini.ts');
   const P = await import('../js/domain/phrase.js'), B = await import('../supabase/functions/siri/build.js'), sat = '2026-12-26';
   for (const [t, amount, title, day, more] of [['Kebab 8,50 €', 8.5, 'Kebab', '12-26'], ['kebab 8 € 50', 8.5, 'Kebab', '12-26'], ['un kebab à huit euros', 8, 'Kebab', '12-26'], ['2 kebabs 15 euros', 15, '2 kebabs', '12-26'],

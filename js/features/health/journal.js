@@ -6,7 +6,7 @@ import * as S from '../../data/store.js';
 import { register } from '../../ui/actions.js';
 import { esc, haptic, icon, toast } from '../../ui/dom.js';
 import { dishPanel } from './blocks.js';
-import { FIBER_GOAL, MEALS, MEAL_L, adaptive, calItems, currentKg, dayTotals, mealNow, norm, sum, targets, trendAt, waterGoal, waterId, weights, wk } from './model.js';
+import { FIBER_GOAL, adaptive, calItems, currentKg, dayTotals, mealLabel, mealNow, mealsOf, norm, sum, targets, trendAt, waterGoal, waterId, weights, wk } from './model.js';
 
 export let day = null;
 
@@ -49,7 +49,7 @@ export function renderJournal() {
   if (day === td && t && left > 100) html += `<a class="menu-item go" href="#manger"><span class="mi-ic">${icon('fork', 20)}</span><span class="row-main"><span class="row-title">Je mange quoi ?</span><span class="row-meta">Des idées pour finir ta journée${t.protein > d.protein + 5 ? `, il te manque ${num(t.protein - d.protein, 0)} g de protéines` : ''}</span></span>${icon('chev-r', 18)}</a>`;
   html += reviewPanel(day, td) + adaptNote() + waterPanel(day, d) + recentPanel(day) + dishPanel();
 
-  const byType = MEALS.map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);
+  const byType = mealsOf(day).map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);
   html += `<section class="panel"><div class="panel-h"><h3>Repas</h3><span class="n">${num(d.kcal, 0)} kcal</span></div>
     ${byType.length ? byType.map(([l, arr]) => `<h4 class="group-h">${esc(l)}<span class="mono">${num(sum(arr, 'kcal'), 0)}</span></h4><ul class="list">${arr.map(m => `<li class="row"><button class="row-main" data-action="h-meal" data-id="${esc(m.id)}"><span class="row-title">${esc(m.title)}</span>
       <span class="row-meta">${(m.items || []).map(i => esc(i.name)).slice(0, 4).join(', ')}${m.source === 'photo' ? ' · <span class="tag">photo</span>' : m.source === 'code-barres' ? ' · <span class="tag">code-barres</span>' : m.dishId ? ' · <span class="tag">mes plats</span>' : ''}</span></button><span class="amount mono">${num(m.kcal, 0)}<small> kcal</small></span></li>`).join('')}</ul>`).join('')
@@ -115,7 +115,7 @@ function recentPanel(d) {
     .sort((a, b) => (b.types[type] || 0) - (a.types[type] || 0) || b.n - a.n).slice(0, 5);
   if (!same.length && !freq.length) return '';
   const rows = [];
-  if (same.length && !already.some(a => same.some(s => norm(s.title) === norm(a.title)))) rows.push(`<li class="row"><span class="mi-ic sm">${icon('repeat', 16)}</span><span class="row-main"><span class="row-title">Même chose qu'hier (${esc(MEAL_L[type].toLowerCase())})</span><span class="row-meta">${same.map(m => esc(m.title)).join(', ')}</span></span><span class="amount mono">${num(sum(same, 'kcal'), 0)}</span><button class="iconbtn sm plus" data-action="meal-same" data-date="${y}" data-type="${type}" aria-label="Ajouter">${icon('plus', 16)}</button></li>`);
+  if (same.length && !already.some(a => same.some(s => norm(s.title) === norm(a.title)))) rows.push(`<li class="row"><span class="mi-ic sm">${icon('repeat', 16)}</span><span class="row-main"><span class="row-title">Même chose qu'hier (${esc(mealLabel(type).toLowerCase())})</span><span class="row-meta">${same.map(m => esc(m.title)).join(', ')}</span></span><span class="amount mono">${num(sum(same, 'kcal'), 0)}</span><button class="iconbtn sm plus" data-action="meal-same" data-date="${y}" data-type="${type}" aria-label="Ajouter">${icon('plus', 16)}</button></li>`);
   freq.forEach(x => rows.push(`<li class="row"><span class="mi-ic sm">${icon('fork', 16)}</span><span class="row-main"><span class="row-title">${esc(x.m.title)}</span><span class="row-meta">${x.n} fois ce mois</span></span><span class="amount mono">${num(x.m.kcal, 0)}</span><button class="iconbtn sm plus" data-action="meal-copy" data-id="${esc(x.m.id)}" aria-label="Ajouter ${esc(x.m.title)}">${icon('plus', 16)}</button></li>`));
   return `<section class="panel"><div class="panel-h"><h3>Récents</h3></div><ul class="list">${rows.join('')}</ul></section>`;
 }

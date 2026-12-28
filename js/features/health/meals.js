@@ -9,7 +9,7 @@ import { shrink } from '../../ui/files.js';
 import { closeSheet, openForm, openSheet } from '../../ui/sheet.js';
 import { dishRow } from './blocks.js';
 import { day } from './journal.js';
-import { MEALS, dishesSorted, mealNow, norm, sum } from './model.js';
+import { dishesSorted, mealNow, mealsOf, norm, sum } from './model.js';
 
 const analyze = body => callFn('food', body, { login: 'Connecte-toi (Plus > Réglages) pour analyser les photos.', fail: 'L’analyse ne répond pas, réessaie.' });
 
@@ -24,7 +24,7 @@ export function mealEditor({ meal = null, result = null, photo = null, text = ''
     ${result && (CONF[result.confidence] || result.note) ? `<p class="muted">${[CONF[result.confidence], result.note].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
     <div class="fields">
       <div class="field full"><label for="mTitle">Nom</label><input id="mTitle" value="${esc(m.title)}" placeholder="Ex. Poulet curry et riz"></div>
-      ${dish ? '' : `<div class="field"><label for="mType">Repas</label><select id="mType">${MEALS.map(([k, l]) => `<option value="${k}"${k === m.mealType ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${dish ? '' : `<div class="field"><label for="mType">Repas</label><select id="mType">${mealsOf(m.date).map(([k, l]) => `<option value="${k}"${k === m.mealType ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label for="mDate">Date</label><input id="mDate" type="date" value="${esc(m.date)}"></div>`}
     </div>
     <div class="mi-list"></div>

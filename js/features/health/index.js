@@ -1,3 +1,4 @@
+import './ask.js';
 import './forms.js';
 import './home.js';
 import './ideas.js';

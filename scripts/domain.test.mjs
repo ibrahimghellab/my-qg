@@ -8,6 +8,9 @@ import { ruleLabel } from '../js/domain/recurrence.js';
 import { addDays } from '../js/domain/schedule.js';
 import { mealIdeas, mealShare } from '../js/domain/meals.js';
 import { lastDay, placeSteps } from '../js/domain/split.js';
+import * as RM from '../js/domain/ramadan.js';
+import { summaryOf } from '../js/domain/summary.js';
+import * as Q from '../js/domain/ask.js';
 import { forReport, weeksOf } from '../js/domain/journal.js';
 
 const D = '2026-12-28', base = { ...W.DEFAULT, unit: 3, log: {} };
@@ -84,4 +87,46 @@ test('Rendu : les étapes sont rangées dans l’ordre, dans les trous, avant la
   assert.deepEqual(placeSteps(steps, { from: D, until: D, slots: evening }).map(s => !!s.due), [true, true, false, false, false], 'ce qui ne rentre pas est dit');
   assert.equal(placeSteps(steps, { from: D, until: addDays(D, 3), slots: () => [] }).filter(s => s.due).length, 0);
   assert.deepEqual([lastDay('2026-12-31', D), lastDay(D, D), lastDay('2026-12-20', D)], ['2026-12-30', D, addDays(D, 10)]);
+});
+
+test('Ramadan : compte à rebours, lecture, jours à rattraper et lignes douteuses', () => {
+  const start = '2027-02-08', hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const days = Array.from({ length: 30 }, (_, i) => ({ day: i + 1, fajr: hm(388 - 2 * i), maghrib: hm(1082 + Math.round(i * 1.5)), isha: hm(1175 + i) }));
+  const r = { ...RM.DEFAULT, start, times: RM.byDate(days, start), log: { '2027-02-08': { pages: 24 }, '2027-02-09': { pages: 5, miss: true } }, owed: 2 };
+  assert.deepEqual([RM.dayNo(r, '2026-12-28'), RM.dayNo(r, start), RM.isOn(r, '2027-03-09'), RM.isOn(r, '2027-03-10')], [-41, 1, true, false]);
+  assert.deepEqual(RM.moment(r, start, 300), { phase: 'souhour', at: '06:28', left: 88 });
+  assert.deepEqual(RM.moment(r, start, 1000), { phase: 'jeune', at: '18:02', left: 82 });
+  assert.deepEqual(RM.moment(r, start, 1200), { phase: 'nuit', at: '06:26', left: 626 });
+  assert.equal(RM.moment(r, '2027-03-09', 1200).left, null, 'dernier soir'); assert.equal(RM.moment({ ...r, times: {} }, start, 600), null);
+  assert.deepEqual(RM.reading(r, '2027-02-09'), { all: 29, now: 5, goal: 604, today: 20, late: false, done: false }); assert.equal(RM.toMakeUp(r), 3);
+  assert.deepEqual(RM.evening(r, start, { gym: true, pages: 20 }).map(e => e.k), ['salle', 'iftar', 'lecture', 'isha', 'souhour', 'fin']);
+  assert.equal(RM.doubtful(days).size, 0);
+  const bad = days.map(d => ({ ...d })); bad[9].maghrib = '18:51'; bad[20].fajr = '15:40'; bad[29].isha = '21:15'; delete bad[4].maghrib;
+  assert.deepEqual([...RM.doubtful(bad)].sort((a, b) => a - b), [5, 10, 21, 30]);
+});
+
+test('Questions : sujet, période et précisions', () => {
+  const td = '2026-12-28', T = [{ id: 'depenses', re: /depens/ }, { id: 'agenda', re: /quoi/ }], p = (t, o) => Q.rangeOf(Q.periodIn(t, td, o), td);
+  assert.deepEqual(Q.understand('Combien j’ai dépensé hier ?', T), { topic: 'depenses', sure: true });
+  assert.deepEqual(Q.understand('Pourquoi je dépense autant ?', T), { topic: null, sure: false });
+  assert.deepEqual([p('ce mois-ci').from, p('le mois dernier').to, p('la semaine prochaine').from, p('hier').label], ['2026-12-01', '2026-11-30', '2027-01-04', 'hier']);
+  assert.deepEqual([p('jeudi').from, p('jeudi', { past: true }).from, p('le 12 janvier').from, p('le 12 janvier', { past: true }).from], ['2026-12-31', '2026-12-24', '2027-01-12', '2026-01-12']);
+  assert.deepEqual([p('en novembre', { past: true }).to, p('les 7 derniers jours').from], ['2026-11-30', '2026-12-22']);
+  assert.equal(Q.details('Combien j’ai dépensé ce mois-ci ?', /^depens/), ''); assert.equal(Q.details('Combien j’ai dépensé chez Lidl hier ?', /^depens/), 'lidl');
+  assert.equal(Q.pick('mon record au developpe couche', ['Développé militaire', 'Développé couché', 'Leg press']), 'Développé couché'); assert.equal(Q.pick('ma moyenne en crypto', ['Réseaux', 'Cryptographie']), 'Cryptographie');
+});
+
+test('Résumé du widget : sujets présents seulement s’il y a des données', () => {
+  const at = { date: '2026-12-28', min: 600 }, one = (items, id, t = at) => summaryOf(items, t).tiles.find(x => x.id === id);
+  assert.deepEqual(summaryOf([], at).tiles.map(t => t.id), ['prochain']); assert.equal(one([], 'prochain').big, 'Rien');
+  const ev = [{ id: 'a', kind: 'event', title: 'Passé', date: '2026-12-28', start: '09:00' }, { id: 'b', kind: 'event', title: 'Dentiste', date: '2026-12-29', start: '08:30' }, { id: 'c', kind: 'event', title: 'Effacé', date: '2026-12-28', start: '11:00', deleted: true }];
+  assert.deepEqual([one(ev, 'prochain').big, one(ev, 'prochain').sub], ['8:30', 'Dentiste, demain']);
+  const b = [{ id: 'settings', kind: 'settings', budgetPlan: { free: 300, payDay: 1 } }, { id: 'e', kind: 'expense', type: 'out', amount: 500, date: '2026-12-28', category: 'Courses' }];
+  assert.equal(one(b, 'budget').part, 0); assert.match(one(b, 'budget').sub, /^dépassé de/);
+  const w = [{ id: 'wird', kind: 'wird', log: { '2026-12-27': { rev: 1 }, '2026-12-26': { rev: 1 } } }];
+  assert.deepEqual([one(w, 'wird').big, one(w, 'wird').part], ['2 j', 0]);
+  const x = [{ id: 'x', kind: 'exam', title: 'TP', type: 'rendu', date: '2027-01-03' }, { id: 't1', kind: 'task', split: 'x', done: true }, { id: 't2', kind: 'task', split: 'x' }];
+  assert.deepEqual([one(x, 'rendu').big, one(x, 'rendu').sub, one(x, 'rendu').part], ['J-6', 'TP, 1 sur 2 étapes', .5]);
+  const r = [{ id: 'ramadan', kind: 'ramadan', start: '2026-12-20', times: { '2026-12-28': { fajr: '06:00', maghrib: '17:50' } } }];
+  assert.deepEqual([one(r, 'ramadan').big, one(r, 'ramadan').sub], ['17:50', 'iftar']); assert.equal(one([], 'ramadan'), undefined);
 });

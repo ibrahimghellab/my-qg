@@ -34,7 +34,7 @@ const SWEET = /gateau|chocolat|cassonade|bonbon|bon bon|dessert|granola|glace|bi
 
 const SHARE = { petitdej: .25, dejeuner: .35, collation: .1, diner: .3 }, ORDER = Object.keys(SHARE);
 /** Part de ce qu'il reste à manger qui revient à ce repas, selon les repas encore à venir. */
-export const mealShare = (type, order = ORDER) => { const rest = order.slice(order.indexOf(type)); return SHARE[type] / rest.reduce((a, k) => a + SHARE[k], 0); };
+export const mealShare = (type, order = ORDER, share = SHARE) => { const rest = order.slice(Math.max(0, order.indexOf(type))); return share[type] / rest.reduce((a, k) => a + share[k], 0); };
 
 const key = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 const PART = /^\s*(\d+\s*e\b|\d\/\d|[½¼])|assiette|\bparts?\b|dessert|cuill/i; // morceaux de repas, pas des idées

@@ -1,5 +1,6 @@
 // Données des études, sans rendu : cours, moyennes, évaluations (DE, examens, rendus), chapitres,
 // créneaux de révision et préparation. Utilisé par les écrans Études, Aujourd'hui et les notifications.
+import { evaluationsOf, typeOf } from '../../domain/evals.js';
 import { COURSE_COLOR, EVAL_COLOR, isEvaluation } from '../../domain/format.js';
 import { addDays, diffDays, dow, eventOccursOn, slotsOn } from '../../domain/schedule.js';
 import { courseOfEvent, sessionsByKey } from '../../data/courses-sync.js';
@@ -52,26 +53,14 @@ export function neededGrade(c, sem = null) {
 /* ---------- évaluations ---------- */
 export const TYPE_LABEL = { examen: 'Examen', de: 'DE', rendu: 'Rendu', oral: 'Oral', quiz: 'Quiz' };
 export const SRC_LABEL = { myefrei: 'MyEfrei', moodle: 'Moodle', ecole: 'Calendrier école', manuel: 'Ajout manuel' };
-export const typeOf = e => e.type || (e.big ? 'examen' : 'de');
+export { typeOf };
 /** Clés sous lesquelles les créneaux d'une évaluation sont rangés (id, et ancienne clé « événement@date »). */
 export const keysOf = x => [x.key, x.id, x.ev ? `${x.ev}@${x.date}` : null].filter(Boolean);
-const fromExam = e => ({ ...e, key: e.id, src: e.source || 'manuel', type: typeOf(e) });
 
 /** Toutes les évaluations : DE et examens enregistrés, rendus Moodle, et examens repérés dans le calendrier
  *  de l'école (60 jours). Ces derniers deviennent des évaluations enregistrées dès qu'on les ouvre. */
 export function evaluations({ from = null, to = null } = {}) {
-  const td = today(), out = S.all('exam').map(fromExam);
-  const taken = new Set(S.all('exam').filter(e => e.ev).map(e => `${e.ev}@${e.date}`));
-  for (let i = 0; i <= 60; i++) {
-    const d = addDays(td, i);
-    S.all('event').filter(e => isEvaluation(e) && eventOccursOn(e, d)).forEach(e => {
-      const k = `${e.id}@${d}`;
-      if (taken.has(k) || out.some(x => x.date === d && x.title === e.title)) return;
-      const c = courseOfEvent(e);
-      out.push({ key: k, id: null, ev: e.id, title: e.title, date: d, time: e.allDay ? null : e.start || null, place: e.place || null, courseId: c?.id || null, big: true, type: 'examen', src: 'ecole' });
-    });
-  }
-  return out.filter(x => x.date && (!from || x.date >= from) && (!to || x.date <= to)).sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
+  return evaluationsOf({ exams: S.all('exam'), events: S.all('event'), td: today(), courseId: e => courseOfEvent(e)?.id || null }).filter(x => (!from || x.date >= from) && (!to || x.date <= to));
 }
 export const upcoming = () => evaluations({ from: today() });
 export const findEval = key => evaluations().find(x => x.key === key || x.id === key) || null;

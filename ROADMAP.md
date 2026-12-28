@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 28 décembre 2026 (v2.7.0).
+Dernière mise à jour : 28 décembre 2026 (v2.8.0).
 
 ---
 
@@ -32,7 +32,8 @@ Dernière mise à jour : 28 décembre 2026 (v2.7.0).
 | « À faire dans la journée » : liste à cocher, l'heure d'une tâche n'est qu'un rappel | Fait (v1.31) | Things 3 |
 | « Planifier ma journée » le matin : passer en revue les tâches en retard et sans date, choisir celles d'aujourd'hui | Fait (v1.32) | Sunsama, Things 3 |
 | Bilan du soir en une minute : ce qui a été fait, ce qui glisse à demain, humeur du jour | Fait (v1.32) | Sunsama, Daylio |
-| Widget sur l'écran d'accueil de l'iPhone (budget, calories, prochaine tâche) | Idée : pas possible pour une PWA, il faudrait passer par Raccourcis | Streaks |
+| Widget sur l'écran d'accueil de l'iPhone (prochain rendez-vous, budget, calories, wird, évaluation), par l'appli gratuite Scriptable | Fait (v2.8) | Streaks, Todoist |
+| Demander à ton QG : une question en français, une réponse calculée avec tes données | Fait (v2.8) | Copilot, Whoop |
 
 ## Tâches, habitudes, routines
 
@@ -58,7 +59,7 @@ Dernière mise à jour : 28 décembre 2026 (v2.7.0).
 | Trous libres de 2 h ou plus, avec une suggestion de quoi y mettre et un bouton « Placer » | Fait (v1.31) | Motion, Reclaim |
 | Abonnement aux calendriers (emploi du temps de l'école, Google, iPhone) | Fait | |
 | Glisser un bloc dans la semaine pour le déplacer | Idée | Structured |
-| Placer les révisions et les tâches longues dans les trous libres, et replacer ce qui a été raté (tu valides) | Idée conseillée n° 5 | Structured, Motion |
+| Placer les révisions et les tâches longues dans les trous libres, et replacer ce qui a été raté (tu valides) | En partie (v2.7) : les étapes d'un rendu. Reste : les révisions | Structured, Motion |
 | Temps de trajet avant un rendez-vous | Idée | Fantastical |
 
 ## Études
@@ -121,8 +122,9 @@ Dernière mise à jour : 28 décembre 2026 (v2.7.0).
 | Questions religieuses avec source | Fait | |
 | Noter les passages où tu bloques, pour les revoir plus souvent | Fait (v1.32) | Tarteel |
 | Nouvelles portions relues 7 jours d'affilée, puis dans la rotation (avant : 1, 2, 4, 7, 14 jours) | Fait (v2.4) | HeifzLoop |
-| Écouter un récitateur sur la portion du jour, N fois | Idée conseillée n° 2 | Tarteel, Memorize Quran |
-| Versets qui se ressemblent, côte à côte, avec le mot qui change | Idée conseillée n° 2 | Ayaty, Mushaf Al-Waqar |
+| Ramadan : horaires recopiés du calendrier de la mosquée, soirée, lecture, repas et jours à rattraper | Fait (v2.8) | |
+| Écouter un récitateur sur la portion du jour, N fois | À faire, plus tard | Tarteel, Memorize Quran |
+| Versets qui se ressemblent, côte à côte, avec le mot qui change | À faire, plus tard | Ayaty, Mushaf Al-Waqar |
 | Importer l'export de données Tarteel (erreurs de récitation) dans les passages à revoir | En cours : en attente d'un exemple du fichier exporté | Tarteel |
 | Horaires de prière et rappels | Idée | |
 

@@ -108,6 +108,20 @@ export function streakFrom(count, start) {
   return n;
 }
 
+/** Série en cours : wird enregistré, journal de l'ancienne habitude « wird », jour. */
+export function streakOf(w, habitLog, td) {
+  const count = new Map(Object.entries(w.log || {}).filter(([, l]) => l && (l.rev || l.part)).map(([d, l]) => [d, 1 + (+l.revExtra || 0)]));
+  Object.keys(habitLog || {}).forEach(d => { if (!count.has(d)) count.set(d, 1); });
+  const done = count.has(td), n = streakFrom(count, done ? td : addDays(td, -1));
+  // Jours manqués juste avant aujourd'hui (3 max) : parties à faire aujourd'hui pour les rattraper.
+  let gap = 0, e = addDays(td, -1);
+  while (!count.has(e) && gap < 4) { gap++; e = addDays(e, -1); }
+  const cur = count.get(td) || 0;
+  let catchUp = gap >= 1 && gap <= 3 && count.has(e) ? gap + 1 : 0;
+  if (catchUp && cur >= catchUp) catchUp = 0;
+  return { n, today: done, catchUp, catchStreak: catchUp ? streakFrom(new Map(count).set(td, catchUp), td) : 0 };
+}
+
 export const groupLabel = x => x.rest ? `Partie ${x.key}, la suite : ${runs(x.rest)} (${plural(x.rest.length, 'sourate')})` : `Partie ${x.key} : ${x.from} → ${x.to} (${fmtPages(x.pages)})`;
 export const revTitle = x => x.rest ? `partie ${x.key}, la suite : ${runs(x.rest)}` : `révision ${x.key} : ${x.from} → ${x.to}`;
 
