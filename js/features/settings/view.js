@@ -105,7 +105,7 @@ register({
   'anim': el => { ls.set('qg-anim', el.dataset.v); applyTheme(); },
   'skin': el => { ls.set('qg-skin', el.dataset.v); applyTheme(); },
   'export': () => {
-    const data = JSON.stringify({ app: 'mon-qg', exportedAt: new Date().toISOString(), items: S.all().map(({ _u, _s, ...i }) => i) }, null, 2);
+    const data = JSON.stringify({ app: 'mon-qg', exportedAt: new Date().toISOString(), items: S.all().map(({ _u, _s, _b, ...i }) => i) }, null, 2);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     a.download = `mon-qg-${today()}.json`;

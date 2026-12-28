@@ -119,7 +119,7 @@ function recentPanel(d) {
   freq.forEach(x => rows.push(`<li class="row"><span class="mi-ic sm">${icon('fork', 16)}</span><span class="row-main"><span class="row-title">${esc(x.m.title)}</span><span class="row-meta">${x.n} fois ce mois</span></span><span class="amount mono">${num(x.m.kcal, 0)}</span><button class="iconbtn sm plus" data-action="meal-copy" data-id="${esc(x.m.id)}" aria-label="Ajouter ${esc(x.m.title)}">${icon('plus', 16)}</button></li>`));
   return `<section class="panel"><div class="panel-h"><h3>Récents</h3></div><ul class="list">${rows.join('')}</ul></section>`;
 }
-const copyMeal = (m, d, type) => { const { id, _u, _s, createdAt, ...rest } = m; return { ...rest, kind: 'meal', date: d, mealType: type, source: m.source === 'photo' ? 'récent' : m.source }; };
+const copyMeal = (m, d, type) => { const { id, _u, _s, _b, createdAt, ...rest } = m; return { ...rest, kind: 'meal', date: d, mealType: type, source: m.source === 'photo' ? 'récent' : m.source }; };
 
 register({
   'h-adapt-skip': () => { try { localStorage.setItem('qg-adapt-skip', wk()); } catch {} },
