@@ -24,7 +24,7 @@ Sans configuration, l'appli fonctionne déjà, mais seulement sur l'appareil, sa
 2. **SQL Editor > New query** : colle le contenu de [`supabase/schema.sql`](supabase/schema.sql), puis **Run**.
 3. **Authentication > URL Configuration** : dans *Site URL*, mets l'adresse GitHub Pages de l'étape 1.
 4. Facultatif, pour aller plus vite : **Authentication > Providers > Email**, désactive *Confirm email* (sinon il faut cliquer le lien reçu par e-mail avant la première connexion).
-5. **Project Settings > API** : copie le **Project URL** et la clé **anon public**, puis colle-les dans [`js/config.js`](js/config.js) (`SUPABASE_URL` et `SUPABASE_ANON_KEY`). Ces deux valeurs sont publiques par conception : la sécurité vient des règles de la base, qui ne laissent chacun voir que ses propres données.
+5. **Project Settings > API** : copie le **Project URL** et la clé **anon public**, puis colle-les dans [`js/data/config.js`](js/data/config.js) (`SUPABASE_URL` et `SUPABASE_ANON_KEY`). Ces deux valeurs sont publiques par conception : la sécurité vient des règles de la base, qui ne laissent chacun voir que ses propres données.
 
 ### 3. Déployer la fonction qui envoie les notifications
 
@@ -32,12 +32,12 @@ Sans configuration, l'appli fonctionne déjà, mais seulement sur l'appareil, sa
 2. Crée deux fichiers dans l'éditeur, `index.ts` et `schedule.js`, et colle le contenu des fichiers du même nom du dossier [`supabase/functions/send-notifications/`](supabase/functions/send-notifications/). Puis **Deploy**.
 3. Dans les réglages de la fonction, **désactive « Enforce JWT verification »** (la fonction vérifie elle-même qui l'appelle).
 4. **Edge Functions > Secrets** : ajoute
-   - `VAPID_PUBLIC_KEY` : la valeur de `VAPID_PUBLIC_KEY` dans `js/config.js`
+   - `VAPID_PUBLIC_KEY` : la valeur de `VAPID_PUBLIC_KEY` dans `js/data/config.js`
    - `VAPID_PRIVATE_KEY` : la clé privée qui va avec (fournie à part, **ne jamais la mettre dans le dépôt**)
    - `VAPID_SUBJECT` : `mailto:` suivi de ton adresse e-mail
    - `CRON_SECRET` : une longue chaîne au hasard de ton choix
 
-   Pour générer une nouvelle paire de clés : `npx web-push generate-vapid-keys`. Pense alors à remplacer aussi la clé publique dans `js/config.js`.
+   Pour générer une nouvelle paire de clés : `npx web-push generate-vapid-keys`. Pense alors à remplacer aussi la clé publique dans `js/data/config.js`.
 
 Recommence pour une deuxième fonction, `ical-proxy`, avec le fichier [`supabase/functions/ical-proxy/index.ts`](supabase/functions/ical-proxy/index.ts) (JWT verification désactivée aussi). Elle permet de s'abonner à des calendriers existants (Google, iCloud, Outlook, emploi du temps) depuis l'onglet Calendrier.
 
@@ -69,19 +69,15 @@ Sur iPhone, les notifications web ne fonctionnent qu'une fois l'appli ajoutée �
 
 ## Organisation du code
 
-Aucune étape de compilation : ce sont des fichiers statiques.
+Tout est expliqué dans [ARCHITECTURE.md](ARCHITECTURE.md) : les couches, les registres, comment ajouter un module, comment mettre une version en ligne.
 
 | Dossier | Contenu |
 | --- | --- |
 | `index.html`, `css/`, `fonts/`, `icons/` | L'interface |
-| `js/app.js` | Routes, rendu et événements |
-| `js/store.js`, `js/db.js` | Stockage sur l'appareil (IndexedDB) et synchronisation Supabase |
-| `js/schedule.js` | Calcul des dates et des notifications, partagé avec le serveur |
-| `js/views/` | Les écrans : Aujourd'hui, Tâches, Études, Quotidien, Plus |
-| `js/kinds.js` | Les champs de chaque type d'élément |
+| `js/` | Le code, rangé par couches et par module |
+| `dist/app.js` | Le code réuni en un seul fichier par `npm run release`, celui que l'appli charge |
 | `sw.js`, `manifest.webmanifest` | Mode hors connexion, installation, réception des notifications |
-| `supabase/` | Schéma de la base, fonction d'envoi des notifications, planification |
+| `supabase/` | Schéma de la base, fonctions, planification |
+| `scripts/` | Serveur de travail, tests, mise en ligne |
 
-`js/schedule.js` et `supabase/functions/send-notifications/schedule.js` doivent rester identiques. `node scripts/check.mjs` le vérifie et teste la logique des notifications et des répétitions ; `TZ=Europe/Paris node scripts/check-ics.mjs` teste le lecteur de calendriers iCal.
-
-À chaque nouvelle version, augmente `VERSION` dans `sw.js` pour que les téléphones téléchargent la mise à jour.
+Après un changement dans `js/` (la configuration comprise), lance `npm run release` avec un nouveau numéro de version.

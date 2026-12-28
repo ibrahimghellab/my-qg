@@ -1,11 +1,11 @@
 // Vérifications rapides : `node scripts/check.mjs`
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import * as S from '../js/schedule.js';
+import * as S from '../js/domain/schedule.js';
 
-const a = readFileSync(new URL('../js/schedule.js', import.meta.url), 'utf8');
+const a = readFileSync(new URL('../js/domain/schedule.js', import.meta.url), 'utf8');
 const b = readFileSync(new URL('../supabase/functions/send-notifications/schedule.js', import.meta.url), 'utf8');
-assert.equal(a, b, 'supabase/functions/send-notifications/schedule.js doit être une copie exacte de js/schedule.js');
+assert.equal(a, b, 'supabase/functions/send-notifications/schedule.js doit être une copie exacte de js/domain/schedule.js');
 
 // Dates
 assert.equal(S.addDays('2026-02-28', 1), '2026-03-01');
@@ -165,19 +165,21 @@ console.log('Toutes les vérifications passent.');
 }
 
 
-// Le service worker met en cache tous les fichiers de l'appli (sinon : écran blanc hors connexion).
+// Mise en ligne : dist/app.js à jour, fichiers gardés hors connexion présents, même version partout.
 {
-  const { readdirSync } = await import('node:fs');
-  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  const files = [...readdirSync(new URL('../js', import.meta.url)).filter(f => f.endsWith('.js')).map(f => `js/${f}`), ...readdirSync(new URL('../js/views', import.meta.url)).filter(f => f.endsWith('.js')).map(f => `js/views/${f}`)];
-  files.forEach(f => assert.ok(sw.includes(`'./${f}'`), `sw.js : ${f} manque dans SHELL`));
-  [...sw.matchAll(/'\.\/(js\/[^']+)'/g)].forEach(([, f]) => assert.ok(files.includes(f), `sw.js : ${f} n'existe plus`));
-  console.log('service worker ok');
+  const { existsSync } = await import('node:fs'), { print, root } = await import('./sources.mjs');
+  const sw = readFileSync(root + 'sw.js', 'utf8'), html = readFileSync(root + 'index.html', 'utf8');
+  assert.ok(readFileSync(root + 'dist/app.js', 'utf8').slice(0, 200).includes(print()), 'dist/app.js ne correspond plus à js/ : npm run release');
+  const shell = [...sw.slice(0, sw.indexOf('];')).matchAll(/'\.\/([^']+)'/g)].map(m => m[1]);
+  shell.forEach(f => assert.ok(existsSync(root + f), `sw.js : ${f} n'existe pas`));
+  [...html.matchAll(/(?:src|href)="((?:css|dist|vendor)\/[^"]+)"/g)].forEach(([, f]) => assert.ok(shell.includes(f), `sw.js : ${f} manque, l'appli ne s'ouvrirait plus hors connexion`));
+  assert.equal(sw.match(/'qg-v([\d.]+)'/)[1], html.match(/QG_VERSION = '([\d.]+)'/)[1], 'même numéro de version dans sw.js et index.html');
+  console.log('mise en ligne ok');
 }
 
 // Budget (finance.js)
 {
-  const F = await import('../js/finance.js');
+  const F = await import('../js/domain/finance.js');
   const sal = (d, a = 1480) => ({ id: 's' + d, type: 'in', amount: a, title: 'EMPLOYEUR SA', date: d, source: 'bank', category: 'Salaire' });
   const out = (id, d, a, category = 'Restaurants', x = {}) => ({ id, type: 'out', amount: a, title: 'SHOP ' + id, date: d, category, source: 'bank', ...x });
   const expenses = [sal('2026-09-28'), sal('2026-10-28'), sal('2026-11-26', 1500),
@@ -229,8 +231,8 @@ console.log('Toutes les vérifications passent.');
 
   // Phrases dictées (bouton + et Siri)
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
-  for (const f of ['phrase.js', 'schedule.js']) assert.equal(read('../js/' + f), read('../supabase/functions/siri/' + f), `supabase/functions/siri/${f} doit être une copie exacte de js/${f}`);
-  const P = await import('../js/phrase.js'), B = await import('../supabase/functions/siri/build.js'), sat = '2026-12-26';
+  for (const f of ['phrase.js', 'schedule.js']) assert.equal(read('../js/domain/' + f), read('../supabase/functions/siri/' + f), `supabase/functions/siri/${f} doit être une copie exacte de js/domain/${f}`);
+  const P = await import('../js/domain/phrase.js'), B = await import('../supabase/functions/siri/build.js'), sat = '2026-12-26';
   for (const [t, amount, title, day, more] of [['Kebab 8,50 €', 8.5, 'Kebab', '12-26'], ['kebab 8 € 50', 8.5, 'Kebab', '12-26'], ['un kebab à huit euros', 8, 'Kebab', '12-26'], ['2 kebabs 15 euros', 15, '2 kebabs', '12-26'],
     ["J'ai payé 40 riyals un taxi en espèces", 10, 'Taxi', '12-26', { sar: 40, cash: true }], ['taxi 25 rials hier soir', 6.25, 'Taxi', '12-25'], ['Zara 35 € avant-hier', 35, 'Zara', '12-24'], ['restaurant jeudi 20 €', 20, 'Restaurant', '12-24'], ['restaurant samedi dernier 20 €', 20, 'Restaurant', '12-19'], ['dentiste le 12/11 50 €', 50, 'Dentiste', '11-12'], ["20 € d'essence", 20, 'Essence', '12-26'], ['Courses Lidl 1 250,30 €', 1250.3, 'Courses Lidl', '12-26'], ['10 €', 10, 'Dépense', '12-26']]) {
     const r = P.readExpense(t, sat);

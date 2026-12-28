@@ -1,0 +1,9 @@
+import './bank.js';
+import './forms.js';
+import './home.js';
+import './operations.js';
+import './plan.js';
+import './review.js';
+import './subs.js';
+import './view.js';
+import './wishes.js';

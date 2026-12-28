@@ -1,0 +1,10 @@
+import './cards.js';
+import './course.js';
+import './evals.js';
+import './focus.js';
+import './forms.js';
+import './grades.js';
+import './home.js';
+import './school.js';
+import './timetable.js';
+import './view.js';

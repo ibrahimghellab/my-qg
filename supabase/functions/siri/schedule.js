@@ -2,7 +2,6 @@
 // (supabase/functions/send-notifications/schedule.js est une copie exacte de ce fichier :
 //  lancer `node scripts/check.mjs` vérifie qu'elles sont identiques).
 // Module pur : aucune dépendance au navigateur ni à Deno.
-
 export const pad = n => String(n).padStart(2, '0');
 // Les dates "YYYY-MM-DD" sont manipulées en UTC pour ne jamais dépendre du fuseau.
 export const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -137,7 +136,7 @@ export function slotsOn(courses, date) {
 }
 
 /** Date et minute locales dans un fuseau IANA (ex. "Europe/Paris"). */
-export function localNow(tz, at = new Date()) {
+export function localNow(tz, at) {
   let parts;
   try {
     parts = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);

@@ -1,7 +1,7 @@
 // Tests du lecteur iCal : `TZ=Europe/Paris node scripts/check-ics.mjs`
 import assert from 'node:assert/strict';
-import { parseIcs, toEvents, parseRRule, parseDT } from '../js/ics.js';
-import { eventOccursOn } from '../js/schedule.js';
+import { parseIcs, toEvents, parseRRule, parseDT } from '../js/domain/ics.js';
+import { eventOccursOn } from '../js/domain/schedule.js';
 
 const ics = `BEGIN:VCALENDAR\r
 VERSION:2.0\r

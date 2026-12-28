@@ -1,0 +1,10 @@
+import './forms.js';
+import './home.js';
+import './journal.js';
+import './meals.js';
+import './meds.js';
+import './profile.js';
+import './scanner.js';
+import './view.js';
+import './weight.js';
+import './workouts.js';

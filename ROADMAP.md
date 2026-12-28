@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 26 décembre 2026 (v2.4.0).
+Dernière mise à jour : 28 décembre 2026 (v2.5.0).
 
 ---
 
@@ -58,7 +58,7 @@ Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 | Trous libres de 2 h ou plus, avec une suggestion de quoi y mettre et un bouton « Placer » | Fait (v1.31) | Motion, Reclaim |
 | Abonnement aux calendriers (emploi du temps de l'école, Google, iPhone) | Fait | |
 | Glisser un bloc dans la semaine pour le déplacer | Idée | Structured |
-| Placer automatiquement les révisions et les tâches longues dans les trous libres | Idée | Motion, Reclaim |
+| Placer les révisions et les tâches longues dans les trous libres, et replacer ce qui a été raté (tu valides) | Idée conseillée n° 5 | Structured, Motion |
 | Temps de trajet avant un rendez-vous | Idée | Fantastical |
 
 ## Études
@@ -72,7 +72,7 @@ Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 | Notes MyEfrei | Fait (v1.32) : bouton « Coller mes notes » (copier-coller depuis MyEfrei) | |
 | Fiches de révision | Fait | Anki |
 | Vraie répétition espacée des fiches (intervalles qui s'allongent selon tes réponses, de type FSRS) | Fait (v1.32) | Anki |
-| Générer des fiches à partir d'un cours ou d'un PDF Moodle avec Gemini | Idée | StudySmarter, Quizlet |
+| Générer des fiches et un examen blanc à partir d'un PDF de cours (Moodle ou photo) avec Gemini | Idée conseillée n° 1 | Knowt, Quizgecko |
 | Statistiques de concentration : heures par matière et par semaine | Idée | Forest |
 
 ## Santé et calories
@@ -103,7 +103,7 @@ Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 | Maximum estimé sur une répétition (1RM) et son évolution | Fait (v1.32) | Strong |
 | Séries par muscle et par semaine, pour voir ce qui est négligé | Fait (v1.32) | Hevy |
 | Alerte « record battu » pendant la séance | Fait (v1.32) | Hevy, Strong |
-| Calcul des disques à mettre sur la barre, séries d'échauffement proposées | Idée | Strong |
+| Séries d'échauffement proposées, calcul des disques à mettre sur la barre | Idée conseillée n° 3 | Hevy |
 | Semaine plus légère proposée quand les charges stagnent depuis 3 séances | Idée | Fitbod |
 
 ## Wird et foi
@@ -118,7 +118,8 @@ Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 | Questions religieuses avec source | Fait | |
 | Noter les passages où tu bloques, pour les revoir plus souvent | Fait (v1.32) | Tarteel |
 | Nouvelles portions relues 7 jours d'affilée, puis dans la rotation (avant : 1, 2, 4, 7, 14 jours) | Fait (v2.4) | HeifzLoop |
-| Écouter un récitateur sur la portion du jour, N fois | Idée | Tarteel |
+| Écouter un récitateur sur la portion du jour, N fois | Idée conseillée n° 2 | Tarteel, Memorize Quran |
+| Versets qui se ressemblent, côte à côte, avec le mot qui change | Idée conseillée n° 2 | Ayaty, Mushaf Al-Waqar |
 | Importer l'export de données Tarteel (erreurs de récitation) dans les passages à revoir | En cours : en attente d'un exemple du fichier exporté | Tarteel |
 | Horaires de prière et rappels | Idée | |
 
@@ -141,7 +142,7 @@ Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 | Surveillance des nouvelles offres avec notification | Fait | |
 | Élèves suivis, heures à déclarer | Fait | |
 | Trier les offres selon les trous libres de l'agenda | Fait (v1.32) | |
-| Revenus du mois : heures faites et prévues | Idée | |
+| Revenus du mois : heures faites et prévues, comptés dans la prévision du budget | Idée conseillée n° 4 | |
 
 ## Papiers
 
@@ -160,8 +161,9 @@ Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 | Architecture par écrans (routeur, kit de composants), sans emoji | Fait (v1.29) | |
 | Thèmes clair et sombre | Fait | |
 | Bilan de l'année en grille de jours (sport, wird, budget tenu) | Idée | Daylio |
-| Recherche globale (tâches, repas, notes, papiers) | Idée | Things 3 |
-| Export de toutes les données en un fichier | Idée | |
+| Recherche dans toute l'appli, depuis Modules | Fait (v2.0) | Things 3 |
+| Export de toutes les données en un fichier (Réglages) | Fait | |
+| Code rangé par couches et par modules, règles vérifiées automatiquement, un seul fichier à charger (démarrage plus rapide) | Fait (v2.5) | |
 
 ---
 
@@ -175,3 +177,4 @@ Dernière mise à jour : 26 décembre 2026 (v2.4.0).
 - Coran : [Tarteel (App Store)](https://apps.apple.com/us/app/tarteel-%D8%AA%D8%B1%D8%AA%D9%8A%D9%84-ai-quran/id1391009396), [HeifzLoop (App Store)](https://apps.apple.com/app/id6764522907)
 - Budget : [YNAB vs Monarch Money](https://robberger.com/ynab-vs-monarch-money/), [Comparatif des agrégateurs (Selectra)](https://selectra.info/finance/guides/compte-bancaire/comparatif-agregateurs), [Linxo (France Transactions)](https://www.francetransactions.com/applications-gestion-budget-finances/linxo.html)
 - Médicaments et humeur : [Medisafe (GoodRx)](https://www.goodrx.com/healthcare-access/digital-health/medication-reminder-apps), [Bearable review](https://www.choosingtherapy.com/bearable-app-review/), [Daylio review](https://www.choosingtherapy.com/daylio-app-review/)
+- Comparaison du 28 décembre 2026 : [Hevy, fonctions](https://www.hevyapp.com/features/), [Hevy, réglages de séance](https://www.hevyapp.com/features/workout-settings/), [Structured](https://apps.apple.com/us/app/structured-daily-planner-todo/id1499198946), [Tarteel](https://apps.apple.com/app/id1391009396), [Ayaty](https://apps.apple.com/app/id6756410871), [Mushaf Al-Waqar](https://apps.apple.com/app/id6477355852), [Memorize Quran](https://apps.apple.com/app/id1326501581), [générateurs de fiches](https://quizgecko.com/blog/best-ai-flashcard-generators), [Bearable](https://apps.apple.com/app/id1482581097)

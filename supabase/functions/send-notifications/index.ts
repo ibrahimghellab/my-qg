@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
       const { data: hRows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).in('kind', ['meal', 'workout', 'healthday']).gte('data->>date', since8);
       for (const r of hRows ?? []) items.push({ ...r.data, id: r.id, kind: r.kind });
       const settings = items.find(i => i.kind === 'settings') ?? {};
-      const now = localNow(settings.tz || 'Europe/Paris');
+      const now = localNow(settings.tz || 'Europe/Paris', new Date());
       const due: Note[] = computeDue(items, settings, now);
       if (!due.length) continue;
       const { data: done } = await sb.from('notification_log').select('key').eq('user_id', uid).in('key', due.map(d => d.key));
