@@ -7,6 +7,7 @@ import * as F from '../js/domain/format.js';
 import { ruleLabel } from '../js/domain/recurrence.js';
 import { addDays } from '../js/domain/schedule.js';
 import { mealIdeas, mealShare } from '../js/domain/meals.js';
+import { lastDay, placeSteps } from '../js/domain/split.js';
 import { forReport, weeksOf } from '../js/domain/journal.js';
 
 const D = '2026-12-28', base = { ...W.DEFAULT, unit: 3, log: {} };
@@ -72,4 +73,15 @@ test('Journal : semaines depuis la première racontée, l’école ne compte pas
   assert.deepEqual(weeksOf(e, D).map(w => [w.week, !!w.entry]), [['2026-12-28', false], ['2026-12-21', true], ['2026-12-14', false], ['2026-12-07', true]]);
   assert.equal(weeksOf([], D, { min: 3 }).length, 3);
   assert.deepEqual(forReport(e), [{ week: '2026-12-07', text: 'Ce que j’ai fait : A' }]);
+});
+
+test('Rendu : les étapes sont rangées dans l’ordre, dans les trous, avant la date', () => {
+  const steps = [30, 60, 120, 90, 30].map((minutes, i) => ({ title: `E${i}`, minutes })), evening = () => [[18 * 60, 21 * 60]];
+  const l = placeSteps(steps, { from: D, until: addDays(D, 9), slots: evening });
+  assert.ok(l.every(s => s.due && s.at >= 18 * 60 && s.at + s.minutes <= 21 * 60));
+  for (let i = 1; i < l.length; i++) assert.ok(l[i].due > l[i - 1].due || (l[i].due === l[i - 1].due && l[i].at >= l[i - 1].at + l[i - 1].minutes + 15));
+  assert.ok(new Set(l.map(s => s.due)).size >= 3, 'réparti sur plusieurs jours');
+  assert.deepEqual(placeSteps(steps, { from: D, until: D, slots: evening }).map(s => !!s.due), [true, true, false, false, false], 'ce qui ne rentre pas est dit');
+  assert.equal(placeSteps(steps, { from: D, until: addDays(D, 3), slots: () => [] }).filter(s => s.due).length, 0);
+  assert.deepEqual([lastDay('2026-12-31', D), lastDay(D, D), lastDay('2026-12-20', D)], ['2026-12-30', D, addDays(D, 10)]);
 });

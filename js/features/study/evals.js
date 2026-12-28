@@ -13,6 +13,7 @@ import { confirmSheet, openForm } from '../../ui/sheet.js';
 import { MONTHS, colorOf, dateBlock, evRow, jTxt, ring, spark, src } from './blocks.js';
 import * as D from './model.js';
 import { STUDY_TABS, ensureEval } from './model.js';
+import { stepsBlock, works } from './split.js';
 
 /* ---------- Aperçu ---------- */
 export function renderOverview() {
@@ -46,6 +47,8 @@ export function renderOverview() {
     html += section('Moyenne', `<a class="e-avg" href="#etudes/notes"><div><b class="k-num ${D.avgClass(o)}">${num(o, 2)}</b><span class="k-unit">/20</span>${last != null && Math.abs(last) >= 0.01 ? `<p class="k-cap"><b class="${last > 0 ? 'up' : 'down'}">${last > 0 ? '+' : ''}${num(last, 2)}</b> depuis la dernière note</p>` : ''}</div>${spark(h.map(p => p.v))}</a>
       ${fresh ? note('bell', `<b>Nouvelle note</b> · ${esc(S.get(fresh.courseId)?.title || '')} : ${esc(fresh.title)}, ${num(fresh.value, 2)}/${fresh.outOf || 20}`, 'good') : ''}`);
   }
+  const nw = works().length;
+  if (nw) html += `<a class="menu-item go" href="#decouper"><span class="mi-ic">${icon('list', 20)}</span><span class="row-main"><span class="row-title">Découper un rendu</span><span class="row-meta">${plural(nw, 'travail à rendre', 'travaux à rendre')}, en petites étapes</span></span>${icon('chev-r', 18)}</a>`;
   html += `<div class="toolbar"><a class="btn ghost sm" href="#etudes/focus">${icon('clock', 16)}Focus libre</a><a class="btn ghost sm" href="#ecole">${icon('link', 16)}Comptes école${moodle() ? '' : ' · connecter Moodle'}</a></div>`;
   return html;
 }
@@ -87,21 +90,24 @@ function renderEval(id) {
     <div class="e-hero-main"><div><p class="k-lead">${esc(x.title)}</p><p class="k-cap">${esc(fmtShort(x.date))}${x.time ? ' · ' + esc(x.time) : ''}${x.place ? ' · ' + esc(x.place) : ''} · ${esc(D.TYPE_LABEL[x.type] || '')} ${src(x)}</p></div>${p != null ? ring(p, `${Math.round(p * 100)} %`, col, 64) : ''}</div>
     ${need != null ? note('target', need <= 0 ? 'Ton contrôle continu suffit déjà pour valider ce cours.' : need > 20 ? 'Même 20 ne suffirait pas pour avoir 10 de moyenne dans ce cours : vise le maximum et regarde les rattrapages.' : `Il te faut <b>${num(need, 1)}</b> à cet examen pour avoir 10 dans le cours.`, need > 14 ? 'warn' : '') : ''}
     ${x.url ? `<div class="acts"><a class="btn ghost sm" href="${esc(x.url)}" target="_blank" rel="noopener">${icon('link', 14)}Ouvrir sur Moodle</a></div>` : ''}</section>`;
+  const rendu = x.type === 'rendu';
+  if (rendu && (n >= 0 || sl.length)) html += stepsBlock(x.key);
   // Chapitres
   const chBody = ch.length ? `<ul class="list k-list">${ch.map(k => `<li><button class="row k-row" data-action="chap-cycle" data-id="${esc(x.id)}" data-ch="${esc(k.id)}"><span class="e-st ${ST[k.st][1]}">${icon(ST[k.st][2], 18)}</span><span class="row-main"><span class="row-title">${esc(k.name)}</span></span><span class="pill ${ST[k.st][1]}">${ST[k.st][0]}</span></button></li>`).join('')}</ul><p class="hint">Touche un chapitre pour changer son état.</p>`
     : `<p class="empty">${c?.mdlId ? 'Pas de chapitres trouvés sur Moodle pour ce cours.' : 'Ajoute les chapitres à réviser, ou connecte Moodle pour les récupérer.'}</p>`;
   html += section('Chapitres', chBody + `<div class="acts"><button class="btn ghost sm" data-action="chap-add" data-id="${esc(x.id)}">${icon('plus', 14)}Ajouter un chapitre</button>${ch.length ? `<button class="link" data-action="chap-scope" data-id="${esc(x.id)}">Choisir ceux de l’examen</button>` : ''}</div>`, { right: ch.length ? `<span class="n">${ch.filter(k => k.st === 'ok').length}/${ch.length} compris</span>` : '' });
   // Créneaux
   const slotRow = t => {
-    const end = t.time ? D.hhmm(D.toM(t.time) + (t.long ? 150 : 60)) : '';
+    const end = t.time ? D.hhmm(D.toM(t.time) + (+t.est || (t.long ? 150 : 60))) : '';
     const names = (t.chapters || []).map(k => ch.find(z => z.id === k)?.name).filter(Boolean);
     return `<li class="row k-row${t.done ? ' done' : ''}"><button class="e-slot" data-action="edit" data-id="${esc(t.id)}">${dateBlock(t.due, t.long ? 'var(--accent)' : 'var(--line)')}<span class="row-main"><span class="row-title">${t.time ? `${esc(t.time)} – ${esc(end)}` : 'Dans la journée'}</span><span class="row-meta">${t.long ? '<b>Séance longue</b> · ' : t.last ? 'Dernière relecture · ' : ''}${esc(names.length ? names.join(', ') : t.title.replace(/^Réviser : [^·]*·?\s*/, '') || 'Révision')}</span></span></button>
       ${t.done ? `<button class="check on" data-action="toggle" data-id="${esc(t.id)}" aria-label="Pas encore fait">${icon('check', 14)}</button>` : `<button class="btn sm" data-action="focus-go" data-task="${esc(t.id)}" data-key="${esc(x.key)}" aria-label="Lancer le focus">${icon('play', 14)}</button>`}</li>`;
   };
   const addPreset = JSON.stringify({ title: `Réviser : ${x.title}`, due: n > 1 ? addDays(td, 1) : td, category: 'Études', courseId: x.courseId || null, examKey: x.key });
-  html += section('Créneaux de révision', (sl.length ? `<ul class="list k-list">${sl.map(slotRow).join('')}</ul>` : `<p class="empty">${n >= 1 ? 'Aucun créneau. « Planifier » les place dans tes trous libres : séances d’une heure, une séance longue le week-end d’avant, une dernière relecture la veille.' : 'C’est aujourd’hui ou c’est passé.'}</p>`)
+  const own = rendu ? sl.filter(t => !t.split) : sl;
+  if (!rendu || own.length) html += section('Créneaux de révision', (own.length ? `<ul class="list k-list">${own.map(slotRow).join('')}</ul>` : `<p class="empty">${n >= 1 ? 'Aucun créneau. « Planifier » les place dans tes trous libres : séances d’une heure, une séance longue le week-end d’avant, une dernière relecture la veille.' : 'C’est aujourd’hui ou c’est passé.'}</p>`)
     + `<div class="acts">${!sl.length && n >= 1 ? `<button class="btn" data-action="plan-revisions" data-key="${esc(x.key)}">${icon('calendar', 16)}Planifier les créneaux</button>` : ''}<button class="btn ghost sm" data-action="new" data-kind="task" data-preset="${esc(addPreset)}">${icon('plus', 14)}Ajouter un créneau</button></div>`,
-    { right: sl.length ? `<span class="n">${sl.filter(t => t.done).length}/${sl.length} faits</span>` : '' });
+    { right: own.length ? `<span class="n">${own.filter(t => t.done).length}/${own.length} faits</span>` : '' });
   // Ressources Moodle
   const files = (c?.mdlFiles || []).slice(0, 6);
   if (files.length) html += section('Ressources Moodle', `<ul class="list k-list">${files.map(f => `<li><button class="row k-row" data-action="mdl-file" data-url="${esc(f.url)}"><span class="k-ic">${icon('file', 18)}</span><span class="row-main"><span class="row-title">${esc(f.name)}</span><span class="row-meta">${esc(f.sec || '')}${f.t ? ' · ' + esc(fmtShort(new Date(f.t * 1000).toISOString().slice(0, 10))) : ''}</span></span>${icon('chev-r', 16)}</button></li>`).join('')}</ul>`);

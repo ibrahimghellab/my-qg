@@ -105,7 +105,7 @@ export function busyOn(d, extra = []) {
   const b = [];
   slotsOn(S.all('course'), d).forEach(({ s }) => b.push([toM(s.start), toM(s.end) || toM(s.start) + 60]));
   S.all('event').filter(e => !e.allDay && e.start && eventOccursOn(e, d)).forEach(e => b.push([toM(e.start), toM(e.end) || toM(e.start) + 60]));
-  [...S.all('task'), ...extra].filter(t => t.due === d && t.time && !t.done).forEach(t => b.push([toM(t.time), toM(t.time) + 60]));
+  [...S.all('task'), ...extra].filter(t => t.due === d && t.time && !t.done).forEach(t => b.push([toM(t.time), toM(t.time) + (+t.est || (t.long ? 150 : 60))]));
   return b;
 }
 const free = (busy, st, len = 60) => busy.every(([a, b]) => st + len + 15 <= a || st >= b + 15);

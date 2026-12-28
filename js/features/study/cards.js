@@ -11,11 +11,13 @@ import { emptyBox, exChip, newBtn } from '../../ui/kit.js';
 import { route } from '../../ui/router.js';
 import * as D from './model.js';
 import { courses } from './model.js';
+import { quizList } from './quiz.js';
 
 export function renderCards() {
   const td = today();
   const cards = S.all('card');
-  let html = `<div class="toolbar">${newBtn('card', 'Nouvelle fiche')}${cards.length ? `<a class="btn ghost" href="#reviser/all">${icon('play', 16)}Tout réviser</a>` : ''}</div>`;
+  let html = `<a class="menu-item go" href="#fabriquer"><span class="mi-ic">${icon('file', 20)}</span><span class="row-main"><span class="row-title">Fiches depuis un cours</span><span class="row-meta">Un PDF ou un fichier Moodle devient des fiches et un examen blanc</span></span>${icon('chev-r', 18)}</a><div class="toolbar">${newBtn('card', 'Nouvelle fiche')}${cards.length ? `<a class="btn ghost" href="#reviser/all">${icon('play', 16)}Tout réviser</a>` : ''}</div>`;
+  html += quizList();
   if (!cards.length) return html + emptyBox('Aucune fiche', 'Une fiche = une question au recto, la réponse au verso. Après chaque réponse (À revoir, Difficile, Compris, Facile), l’appli calcule quand la revoir : juste avant que tu l’oublies. Plus tu la réussis, plus elle s’espace. C’est la répétition espacée.');
   const groups = [[null, 'Sans cours'], ...courses().map(c => [c.id, c.title, c.color])];
   html += groups.map(([cid, title, color]) => {
@@ -60,7 +62,7 @@ function renderReview(scope) {
   const k = S.get(rev.queue[rev.i]);
   if (!k) { rev.i++; return renderReview(scope); }
   return back + `<div class="review"><div class="review-progress"><span class="meter"><i style="width:${rev.i / rev.queue.length * 100}%"></i></span><span class="mono">${rev.i + 1}/${rev.queue.length}</span></div>
-    <button class="flash${rev.show ? ' flipped' : ''}" data-action="rev-flip"><span class="eyebrow">${rev.show ? 'Réponse' : 'Question'}</span><span class="flash-q">${esc(k.front)}</span>${rev.show ? `<span class="flash-a">${esc(k.back)}</span>` : '<span class="muted small">Touche pour voir la réponse</span>'}</button>
+    <button class="flash${rev.show ? ' flipped' : ''}" data-action="rev-flip"><span class="eyebrow">${rev.show ? 'Réponse' : 'Question'}</span><span class="flash-q">${esc(k.front)}</span>${rev.show ? `<span class="flash-a">${esc(k.back)}</span>${k.src ? `<span class="muted small">${esc(k.src)}${k.page ? `, page ${k.page}` : ''}</span>` : ''}` : '<span class="muted small">Touche pour voir la réponse</span>'}</button>
     ${rev.show ? `<div class="rev-grades">${[[1, 'À revoir', 'bad'], [2, 'Difficile', 'warn'], [3, 'Compris', 'good'], [4, 'Facile', 'acc']].map(([g, l, t]) => `<button class="rg t-${t}" data-action="rev-answer" data-g="${g}"><b>${l}</b><span>${F.ivLabel(F.next(k, g, td).iv)}</span></button>`).join('')}</div>
       <p class="hint">${k.courseId && rev.soon.includes(k.courseId) ? 'Évaluation bientôt : les fiches de ce cours passent en premier. ' : ''}Plus tu la réussis, plus elle s’espace.</p>` : ''}</div>`;
 }

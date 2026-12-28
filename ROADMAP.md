@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 28 décembre 2026 (v2.6.0).
+Dernière mise à jour : 28 décembre 2026 (v2.7.0).
 
 ---
 
@@ -72,7 +72,8 @@ Dernière mise à jour : 28 décembre 2026 (v2.6.0).
 | Notes MyEfrei | Fait (v1.32) : bouton « Coller mes notes » (copier-coller depuis MyEfrei) | |
 | Fiches de révision | Fait | Anki |
 | Vraie répétition espacée des fiches (intervalles qui s'allongent selon tes réponses, de type FSRS) | Fait (v1.32) | Anki |
-| Générer des fiches et un examen blanc à partir d'un PDF de cours (Moodle ou photo) avec Gemini | Idée conseillée n° 1 | Knowt, Quizgecko |
+| Fiches et examen blanc à partir d'un cours (PDF, photo, Word, PowerPoint ou fichier Moodle), avec la page de chaque réponse | Fait (v2.7) | Knowt, Quizgecko |
+| Découper un rendu en petites étapes, placées dans les trous libres avant la date, à replacer quand une étape est ratée | Fait (v2.7) | Goblin Tools, Motion |
 | Journal d'alternance : trois questions par semaine, puis le plan et un premier jet du rapport | Fait (v2.6) | |
 | Statistiques de concentration : heures par matière et par semaine | Idée | Forest |
 

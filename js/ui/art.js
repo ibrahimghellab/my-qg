@@ -31,6 +31,8 @@ export const ART = {
 };
 ART.sante = ART.kcal;
 ART.manger = ART.kcal;
+ART.decouper = ART.ordi;
+ART.fabriquer = ART.examen = ART.cartes;
 ART.etudes = ART.exam;
 
 /** Couleurs : [fond clair, encre claire, fond sombre, encre sombre]. */

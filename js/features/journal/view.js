@@ -8,13 +8,14 @@ import * as S from '../../data/store.js';
 import { register } from '../../ui/actions.js';
 import { alertSource } from '../../ui/alerts.js';
 import { esc, haptic, icon, toast } from '../../ui/dom.js';
-import { refresh } from '../../ui/hooks.js';
+import { busy } from '../../ui/hooks.js';
 import { backLink, emptyBox, hero, note, section } from '../../ui/kit.js';
 import { module, route } from '../../ui/router.js';
 import { confirmSheet, openForm } from '../../ui/sheet.js';
 import { REMINDER, REPORT, entries, entryOf, memory, nextReport, progress, report, thisWeek } from './model.js';
 
-let more = 0, busy = '';
+let more = 0;
+const job = busy();
 const span = w => `${fmtDM(w)} au ${fmtDM(addDays(w, 4))}`;
 const answers = e => `<ul class="jr-qa">${QUESTIONS.filter(([k]) => e[k]).map(([k, l]) => `<li><b>${l}</b>${esc(e[k])}</li>`).join('')}</ul>`;
 
@@ -40,18 +41,14 @@ function renderReport() {
   if (!ws.length) return back + emptyBox('Rien à raconter pour l’instant', 'Écris au moins une semaine : le plan du rapport est tiré de tes notes.', '<a class="btn" href="#journal">Raconter une semaine</a>');
   const goal = r?.goal || nextReport()?.title || 'Rapport d’alternance';
   let html = back + hero({ value: String(ws.length), sub: ws.length > 1 ? 'semaines pour ton rapport' : 'semaine pour ton rapport' });
-  if (!r?.parts) return html + section(goal, `<p>Je lis tes notes et je propose un plan. Ensuite, un premier jet pour chaque partie, à reprendre avec tes mots.</p><button class="btn big" data-action="jr-plan"${busy ? ' disabled' : ''}>${busy === 'plan' ? 'Je lis tes semaines…' : 'Proposer un plan'}</button>`) + PRIVACY;
+  if (!r?.parts) return html + section(goal, `<p>Je lis tes notes et je propose un plan. Ensuite, un premier jet pour chaque partie, à reprendre avec tes mots.</p><button class="btn big" data-action="jr-plan"${job.off()}>${job.on('plan') ? 'Je lis tes semaines…' : 'Proposer un plan'}</button>`) + PRIVACY;
   const fresh = ws.filter(w => !(r.used || []).includes(w.week)).length;
   html += r.parts.map((p, i) => section(`${i + 1}. ${p.title}`, `<ul class="jr-pts">${p.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-    ${p.draft ? `<details class="explain"><summary>Le brouillon</summary><p class="jr-draft">${esc(p.draft).replace(/\n+/g, '<br><br>').replace(/\[[^\]]*\]/g, m => `<mark>${m}</mark>`)}</p><div class="toolbar"><button class="btn sm" data-action="copy" data-v="${esc(p.draft)}">Copier</button><button class="btn ghost sm" data-action="jr-draft" data-i="${i}"${busy ? ' disabled' : ''}>${busy === 'd' + i ? 'J’écris…' : 'Refaire'}</button></div></details>`
-      : `<button class="btn ghost sm jr-w" data-action="jr-draft" data-i="${i}"${busy ? ' disabled' : ''}>${busy === 'd' + i ? 'J’écris…' : 'Écrire un brouillon'}</button>`}`, { right: `<span class="n">${p.weeks.length ? plural(p.weeks.length, 'semaine') : 'à écrire'}</span>` })).join('');
+    ${p.draft ? `<details class="explain"><summary>Le brouillon</summary><p class="jr-draft">${esc(p.draft).replace(/\n+/g, '<br><br>').replace(/\[[^\]]*\]/g, m => `<mark>${m}</mark>`)}</p><div class="toolbar"><button class="btn sm" data-action="copy" data-v="${esc(p.draft)}">Copier</button><button class="btn ghost sm" data-action="jr-draft" data-i="${i}"${job.off()}>${job.on('d' + i) ? 'J’écris…' : 'Refaire'}</button></div></details>`
+      : `<button class="btn ghost sm jr-w" data-action="jr-draft" data-i="${i}"${job.off()}>${job.on('d' + i) ? 'J’écris…' : 'Écrire un brouillon'}</button>`}`, { right: `<span class="n">${p.weeks.length ? plural(p.weeks.length, 'semaine') : 'à écrire'}</span>` })).join('');
   if (fresh) html += note('repeat', `${plural(fresh, 'semaine racontée', 'semaines racontées')} depuis ce plan. <button class="link" data-action="jr-plan">Refaire le plan</button>`);
-  return html + `<div class="toolbar"><button class="btn ghost sm" data-action="copy" data-v="${esc(r.parts.map((p, i) => `${i + 1}. ${p.title}\n${p.draft || p.points.map(x => '- ' + x).join('\n')}`).join('\n\n'))}">Tout copier</button><button class="btn ghost sm" data-action="jr-plan"${busy ? ' disabled' : ''}>${busy === 'plan' ? 'Je lis tes semaines…' : 'Refaire le plan'}</button></div>`
+  return html + `<div class="toolbar"><button class="btn ghost sm" data-action="copy" data-v="${esc(r.parts.map((p, i) => `${i + 1}. ${p.title}\n${p.draft || p.points.map(x => '- ' + x).join('\n')}`).join('\n\n'))}">Tout copier</button><button class="btn ghost sm" data-action="jr-plan"${job.off()}>${job.on('plan') ? 'Je lis tes semaines…' : 'Refaire le plan'}</button></div>`
     + note('alert', 'C’est un point de départ. Relis, corrige et réécris avec tes mots : ton école peut vérifier si un texte vient d’une IA.', 'warn');
-}
-async function working(what, fn) {
-  if (busy) return; busy = what; refresh();
-  try { await fn(); } catch (e) { toast(e.message); } finally { busy = ''; refresh(); }
 }
 
 register({
@@ -77,12 +74,12 @@ register({
     const r = report();
     if (r?.parts?.some(p => p.draft) && !await confirmSheet('Refaire le plan ?', 'Les brouillons actuels seront effacés. Copie-les avant si tu veux les garder.', 'Refaire')) return;
     const list = forReport(entries()), goal = r?.goal || nextReport()?.title || 'Rapport d’alternance';
-    await working('plan', async () => { const { parts } = await ai('plan', { goal, entries: list }); await S.save({ ...(r || {}), id: REPORT, kind: 'report', goal, parts, used: list.map(x => x.week) }); });
+    await job.run('plan', async () => { const { parts } = await ai('plan', { goal, entries: list }); await S.save({ ...(r || {}), id: REPORT, kind: 'report', goal, parts, used: list.map(x => x.week) }); });
   },
   'jr-draft': async el => {
     const i = +el.dataset.i, p = report()?.parts?.[i]; if (!p) return;
     const list = forReport(entries()), own = list.filter(e => p.weeks.includes(e.week));
-    await working('d' + i, async () => {
+    await job.run('d' + i, async () => {
       const { text } = await ai('draft', { goal: report().goal, part: { title: p.title, points: p.points }, entries: own.length ? own : list });
       const r = report(); await S.save({ ...r, parts: r.parts.map((x, k) => k === i && x.title === p.title ? { ...x, draft: text } : x) });
     });

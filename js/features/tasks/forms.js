@@ -18,7 +18,7 @@ kind('task', ['Nouvelle tâche', 'Modifier la tâche'], {
     { k: 'priority', label: 'Priorité', type: 'select', options: [['haute', 'Urgente'], ['normale', 'Normale'], ['basse', 'Basse']], default: 'normale' },
     { k: 'category', label: 'Catégorie', list: catList, optional: true, placeholder: 'Perso, Études…' },
     ...(S.all('course').length ? [{ k: 'courseId', label: 'Cours lié', type: 'select', options: courseOpts() }] : []),
-    { k: 'est', label: 'Durée estimée', type: 'select', options: [['', 'Je ne sais pas'], ['15', '15 min'], ['30', '30 min'], ['60', '1 h'], ['90', '1 h 30'], ['120', '2 h'], ['180', '3 h']], default: '', optional: true, hint: 'Sert à planifier ta journée.' },
+    { k: 'est', label: 'Durée estimée', type: 'select', options: [['', 'Je ne sais pas'], ['15', '15 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 h'], ['90', '1 h 30'], ['120', '2 h'], ['180', '3 h']], default: '', optional: true, hint: 'Sert à planifier ta journée.' },
     { k: 'steps_txt', label: 'Étapes (une par ligne)', type: 'lines', full: true, optional: true, placeholder: 'Lire le sujet\nFaire le modèle\nDéposer sur Moodle', hint: 'La tâche se coche toute seule quand la dernière étape est faite.' },
     ...recurFields(),
     { k: 'notes', label: 'Notes', type: 'textarea', full: true, optional: true },

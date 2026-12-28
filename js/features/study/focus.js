@@ -125,7 +125,7 @@ register({
     const x = key ? D.findEval(key) : null;
     let chapters = task?.chapters || [];
     if (!chapters.length && x) { const todo = D.chaptersOf(x).filter(c => c.st !== 'ok'); chapters = todo.slice(0, 2).map(c => c.id); }
-    const minutes = task?.long ? 90 : 50;
+    const minutes = task?.split && task.est ? Math.min(90, Math.max(15, +task.est)) : task?.long ? 90 : 50;
     setT({ courseId: task?.courseId || x?.courseId || '', examKey: x?.key || null, taskId: task?.id || null, chapters, minutes, endAt: Date.now() + minutes * 60000, running: true });
     try { Notification.permission === 'default' && Notification.requestPermission(); } catch {}
     location.hash = '#etudes/focus';
