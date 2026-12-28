@@ -7,6 +7,8 @@
 // - POST { action: 'sync' }               -> soldes + opérations (cron 2×/jour ou bouton)
 // - POST { action: 'disconnect', id }     -> révoque l'accès
 import { createClient } from 'npm:@supabase/supabase-js@2.105.4';
+import { withIds } from './ids.js';
+import { allRows, chunks } from './rows.js';
 
 const EB = 'https://api.enablebanking.com';
 const OWNER = Deno.env.get('QG_OWNER_ID')!;
@@ -34,7 +36,7 @@ export function pemToPkcs8(pem: string): Uint8Array {
 }
 let keyP: Promise<CryptoKey> | null = null;
 async function jwt() {
-  keyP ??= crypto.subtle.importKey('pkcs8', pemToPkcs8(Deno.env.get('EB_PRIVATE_KEY') ?? ''), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  keyP ??= crypto.subtle.importKey('pkcs8', pemToPkcs8(Deno.env.get('EB_PRIVATE_KEY') ?? '') as BufferSource, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   const iat = Math.floor(Date.now() / 1000);
   const data = `${enc({ typ: 'JWT', alg: 'RS256', kid: Deno.env.get('EB_APP_ID') })}.${enc({ iss: 'enablebanking.com', aud: 'api.enablebanking.com', iat, exp: iat + 3600 })}`;
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', await keyP, new TextEncoder().encode(data));
@@ -48,9 +50,14 @@ async function eb(path: string, init: RequestInit = {}) {
 }
 
 /* ---------- stockage (table items du propriétaire) ---------- */
-const put = (rows: { id: string; kind: string; data: unknown; deleted?: boolean }[]) =>
-  rows.length ? sb.from('items').upsert(rows.map(r => ({ user_id: OWNER, deleted: false, ...r })), { onConflict: 'user_id,id' }) : Promise.resolve({ error: null });
-const byKind = async (kind: string) => (await sb.from('items').select('id,data').eq('user_id', OWNER).eq('kind', kind).eq('deleted', false)).data ?? [];
+// Toute erreur d'écriture ou de lecture est levée : sinon des opérations manquent sans que rien ne le dise.
+async function put(rows: { id: string; kind: string; data: unknown; deleted?: boolean }[]) {
+  for (const part of chunks(rows, 200)) {
+    const { error } = await sb.from('items').upsert(part.map((r: typeof rows[number]) => ({ user_id: OWNER, deleted: false, ...r })), { onConflict: 'user_id,id' });
+    if (error) throw new Error(`Enregistrement impossible : ${error.message}`);
+  }
+}
+const byKind = (kind: string): Promise<any[]> => allRows(() => sb.from('items').select('id,data').eq('user_id', OWNER).eq('kind', kind).eq('deleted', false));
 
 /* ---------- catégories automatiques ---------- */
 const RULES: [RegExp, string][] = [
@@ -95,7 +102,6 @@ const guess = (text: string, out: boolean, learned: Record<string, string> = {},
   for (const [re, c] of out ? RULES : IN_RULES) if (re.test(text)) return c; return 'Autre';
 };
 
-function hash(s: string) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 const clean = (s: string) => s.replace(/\s+/g, ' ').replace(/^(CB|PRLV SEPA|VIR SEPA|PAIEMENT PAR CARTE|ACHAT CB)\s*/i, '').trim().slice(0, 80);
 const pickBalance = (list: any[]) => {
   const pref = ['ITAV', 'CLAV', 'ITBD', 'CLBD', 'XPCD', 'OTHR'];
@@ -128,14 +134,13 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
         txs.push(...(r.transactions ?? []));
         key = r.continuation_key ?? null;
       } while (key && ++pages < 60);
-      const rows = txs.filter(t => ['BOOK', 'PDNG'].includes(t.status ?? 'BOOK')).map(t => {
+      const rows = withIds(a.hash, txs.filter(t => ['BOOK', 'PDNG'].includes(t.status ?? 'BOOK'))).map(({ t, id }) => {
         const out = t.credit_debit_indicator === 'DBIT';
         const party = (out ? t.creditor?.name : t.debtor?.name) ?? '';
         const info = (t.remittance_information ?? []).join(' ');
         const text = `${party} ${info}`;
         const counterIban = (out ? t.creditor_account?.iban : t.debtor_account?.iban) ?? '';
         const date = t.booking_date ?? t.value_date ?? t.transaction_date;
-        const id = 'bk-' + hash(`${a.hash}|${t.entry_reference ?? `${date}|${t.transaction_amount?.amount}|${info}`}`);
         return { id, kind: 'expense', data: {
           title: clean(party || info) || (out ? 'Dépense' : 'Rentrée'), amount: Math.abs(+t.transaction_amount.amount), type: out ? 'out' : 'in',
           category: guess(text, out, learned, shopKey(party || info)), date, source: 'bank', bank: c.aspsp.name, account: a.label,
@@ -145,30 +150,32 @@ async function syncConn(conn: { id: string; data: any }, history = false) {
       }).filter(r => r.data.date && r.data.amount);
       rows.forEach(r => { if (!oldest || r.data.date < oldest) oldest = r.data.date; });
       if (rows.length) {
-        const { data: existing } = await sb.from('items').select('id,data').eq('user_id', OWNER).in('id', rows.map(r => r.id));
-        const have = new Map((existing ?? []).map(e => [e.id, e.data]));
+        // Par petits paquets : une liste trop longue ferait échouer la lecture, et tout serait réécrit par-dessus.
+        const existing: any[] = [];
+        for (const ids of chunks(rows.map(r => r.id), 100)) existing.push(...await allRows(() => sb.from('items').select('id,data').eq('user_id', OWNER).in('id', ids)));
+        const have = new Map(existing.map(e => [e.id, e.data]));
         const fresh = rows.filter(r => !have.has(r.id));
         // Opération « en attente » devenue définitive sous le même identifiant : on garde tes modifications, on retire juste l'attente.
         const settled = rows.filter(r => !r.data.pending && have.get(r.id)?.pending).map(r => { const { pending: _p, ...old } = have.get(r.id); return { id: r.id, kind: 'expense', data: { ...old, date: r.data.date, amount: r.data.amount } }; });
         // Opérations en attente déjà enregistrées pour ce compte : remplacées par la version définitive, ou retirées si annulées.
-        const { data: pend } = await sb.from('items').select('id,data').eq('user_id', OWNER).eq('kind', 'expense').eq('deleted', false).eq('data->>bank', c.aspsp.name).eq('data->>account', a.label).eq('data->>pending', 'true');
+        const pend: any[] = await allRows(() => sb.from('items').select('id,data').eq('user_id', OWNER).eq('kind', 'expense').eq('deleted', false).eq('data->>bank', c.aspsp.name).eq('data->>account', a.label).eq('data->>pending', 'true'));
         const seen = new Set(rows.map(r => r.id)), drop: { id: string; kind: string; data: unknown; deleted: boolean }[] = [];
         const days = (x: string, y: string) => Math.abs(Date.parse(x) - Date.parse(y)) / 864e5;
-        for (const pr of pend ?? []) {
+        for (const pr of pend) {
           if (seen.has(pr.id) && rows.find(r => r.id === pr.id)?.data.pending) continue;      // toujours en attente
           if (settled.some(x => x.id === pr.id)) continue;
           const twin = fresh.find(r => !r.data.pending && r.data.type === pr.data.type && Math.abs(r.data.amount - pr.data.amount) < 0.01 && days(r.data.date, pr.data.date) <= 7);
           if (twin) { twin.data = { ...twin.data, category: pr.data.category ?? twin.data.category, internal: pr.data.internalManual ? pr.data.internal : twin.data.internal }; drop.push({ id: pr.id, kind: 'expense', data: pr.data, deleted: true }); }
           else if (!seen.has(pr.id) && pr.data.date >= from.toISOString().slice(0, 10)) drop.push({ id: pr.id, kind: 'expense', data: pr.data, deleted: true });
         }
-        const writes = [...fresh, ...settled, ...drop];
-        for (let i = 0; i < writes.length; i += 200) await put(writes.slice(i, i + 200));
+        await put([...fresh, ...settled, ...drop]);
         added += fresh.length;
       }
     } catch (e) { error = (e as Error).message; }
     accounts.push({ ...a, balance, error });
   }
-  await put([{ id: conn.id, kind: 'bankconn', data: { ...c, accounts, oldest, lastSync: new Date().toISOString(), ...(longest ? { historyAt: new Date().toISOString() } : {}), error: accounts.find(x => x.error)?.error ?? null } }]);
+  await put([{ id: conn.id, kind: 'bankconn', data: { ...c, accounts, oldest, // En cas d'échec, la date n'avance pas : la prochaine synchro reprend au même endroit.
+    ...(accounts.some(x => x.error) ? {} : { lastSync: new Date().toISOString(), ...(longest ? { historyAt: new Date().toISOString() } : {}) }), error: accounts.find(x => x.error)?.error ?? null } }]);
   return added;
 }
 
@@ -241,13 +248,13 @@ Deno.serve(async (req) => {
       case 'reclassify': {
         const names = await ownNames();
         const ownIbans = new Set((await byKind('bankconn')).flatMap(x => (x.data.accounts ?? []).map((a: any) => a.iban)).filter(Boolean));
-        const rows = (await sb.from('items').select('id,data').eq('user_id', OWNER).eq('kind', 'expense').eq('deleted', false)).data ?? [];
+        const rows = await byKind('expense');
         const changed = rows.filter(r => r.data.source === 'bank' && !r.data.internalManual).map(r => {
           const d = r.data, party = d.party ?? (d.title && d.note && d.title !== d.note ? d.title : '');
           const internal = isInternal({ party, info: d.note ?? d.title ?? '', bank: d.bank ?? '', counterIban: d.counterIban ?? '' }, names, ownIbans);
           return internal === !!d.internal ? null : { id: r.id, kind: 'expense', data: { ...d, internal } };
         }).filter(Boolean) as { id: string; kind: string; data: unknown }[];
-        for (let i = 0; i < changed.length; i += 200) await put(changed.slice(i, i + 200));
+        await put(changed);
         return json({ changed: changed.length, names: names.length });
       }
       case 'disconnect': {

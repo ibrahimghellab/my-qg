@@ -6,6 +6,8 @@
 // Les offres restent privées (données de familles : article 4 du mandat intervenant).
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2.105.4';
+import { listOf, okay, studentData, studentEvent } from './account.js';
+import { allRows } from './rows.js';
 
 const API = 'https://sic.internetude.fr/Api/ProfesseurCompletude';
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
@@ -80,9 +82,10 @@ async function probe() {
 const arr = (x: any) => Array.isArray(x) ? x : Array.isArray(x?.Data) ? x.Data : [];
 async function syncAccount(get: Awaited<ReturnType<typeof login>>) {
   const now = new Date().toISOString();
-  const affs = arr((await get('eleves/affectations')).body);
-  const { data: rows } = await sb.from('items').select('id,data,deleted').eq('user_id', OWNER).eq('kind', 'cplstudent');
-  const known = new Map((rows ?? []).map(r => [r.id, r]));
+  const affs = listOf(await get('eleves/affectations'));
+  if (!affs) throw new Error('Complétude n’a pas renvoyé la liste des élèves.'); // on garde ce qu'on avait
+  const rows = await allRows(() => sb.from('items').select('id,data,deleted').eq('user_id', OWNER).eq('kind', 'cplstudent'));
+  const known = new Map(rows.map((r: any) => [r.id, r]));
   const ups: { id: string; kind: string; data: unknown; deleted?: boolean }[] = [];
   const events: { title: string; body: string; tag: string }[] = [];
   const seen = new Set<string>();
@@ -91,37 +94,26 @@ async function syncAccount(get: Awaited<ReturnType<typeof login>>) {
     const id = `cpls-${idA}`; seen.add(id);
     const base = `eleves/affectations/${idA}`;
     const [det, syn, dec, hist] = await Promise.all([get(base), get(`${base}/heures/synthese`), get(`${base}/heures`), get(`${base}/history`)]);
-    const d = det.body && typeof det.body === 'object' ? det.body : {};
-    const sy = syn.body && typeof syn.body === 'object' ? syn.body : {};
     const prev = known.get(id)?.data;
-    const data = {
-      idAff: idA, eleve: a.Eleve ?? d.Eleve, classe: a.Classe ?? d.Classe, matieres: a.Matieres ?? d.Matieres,
-      etat: a.Etat ?? d.Etat, codeEtat: a.CodeEtatAffectation ?? d.CodeEtatAffectation,
-      ville: a.Ville ?? d.Ville, codePostal: d.CodePostal ?? null, adresse: d.AdresseFamille ?? a.Adresse ?? null,
-      telephones: Array.isArray(d.NumeroTelephone) ? d.NumeroTelephone.map((t: any) => ({ numero: t.Numero, libelle: t.Libelle })) : [],
-      dureeCours: d.DureeCours ?? null, frequence: d.FrequenceCours ?? null, taux: typeof d.SalaireHoraireNetEuro === 'number' ? d.SalaireHoraireNetEuro : null,
-      agence: d.AgenceLibelle ?? null, annee: d.AnneeScolaire ?? null, premierCours: a.DateDebutPremierCours ?? d.DateDebutPremierCours ?? null,
-      heures: { valide: +sy.HeureValide || 0, reglees: +sy.HeureReglees || 0, avance: +sy.HeureRegleesAvance || 0, attente: +sy.HeureEnAttenteValidation || 0 },
-      nbHeuresReglees: a.NbHeuresReglees ?? d.NbHeuresReglees ?? 0,
-      declarations: arr(dec.body).slice(0, 200),
-      historique: arr(hist.body).slice(0, 60).map((h: any) => ({ libelle: h.Libelle, date: h.DateSaisie, etat: h.Etat, type: h.Type })),
-      aFaire: [hist.body?.CanAddBilanPremierCours && 'Bilan du 1er cours', hist.body?.CanAddDate1erCours && 'Date du 1er cours', hist.body?.CanAddBilanProgression && 'Bilan de progression', hist.body?.CanAddDeclaration && 'Déclarer des heures'].filter(Boolean),
-      active: true, firstSeen: prev?.firstSeen ?? now, lastSeen: now, endedAt: null,
-    };
-    if (!prev) events.push({ title: 'Nouvel élève Complétude', body: `${data.matieres} · ${data.classe} à ${data.ville}`, tag: id });
-    else if (prev.etat !== data.etat) events.push({ title: `Élève : ${data.etat}`, body: `${data.eleve} · ${data.matieres}`, tag: id + '-etat' });
-    else if ((prev.heures?.reglees ?? 0) < data.heures.reglees) events.push({ title: 'Heures réglées', body: `${data.eleve} : ${String(data.heures.reglees - (prev.heures?.reglees ?? 0)).replace('.', ',')} h de plus réglées`, tag: id + '-pay' });
+    const data = studentData(a, { det, syn, dec, hist }, prev, now);
+    const event = studentEvent(id, prev, data);
+    if (event) events.push(event);
     ups.push({ id, kind: 'cplstudent', data });
   }
   for (const [id, r] of known) if (!seen.has(id) && !r.deleted && r.data?.active) ups.push({ id, kind: 'cplstudent', data: { ...r.data, active: false, endedAt: now } });
 
   const [paies, acomptes, annees] = await Promise.all([get('paies'), get('acomptes'), get('recapitulatifs/annees')]);
-  const recaps: Record<string, unknown> = {};
-  for (const y of arr(annees.body).slice(0, 3)) { const k = typeof y === 'object' ? (y.Id ?? y.Annee ?? y.Valeur) : y; if (k != null) recaps[String(k)] = { libelle: typeof y === 'object' ? (y.Libelle ?? String(k)) : String(k), data: (await get(`recapitulatifs/${k}`)).body }; }
   const prevPay = (await getItem('completude-pay')) ?? {};
-  const pay = { paies: paies.body, acomptes: acomptes.body, annees: annees.body, recaps, at: now };
-  if (arr(prevPay.paies).length < arr(paies.body).length && prevPay.at) events.push({ title: 'Nouvelle fiche de paie Complétude', body: 'Elle est disponible dans Mon QG › Complétude › Paie.', tag: 'cpl-paie' });
-  if (arr(prevPay.acomptes).length < arr(acomptes.body).length && prevPay.at) events.push({ title: 'Nouvel acompte Complétude', body: 'Détail dans Mon QG › Complétude › Paie.', tag: 'cpl-acompte' });
+  const recaps: Record<string, unknown> = { ...(prevPay.recaps ?? {}) };
+  for (const y of (listOf(annees) ?? []).slice(0, 3)) {
+    const k = typeof y === 'object' ? (y.Id ?? y.Annee ?? y.Valeur) : y; if (k == null) continue;
+    const r = await get(`recapitulatifs/${k}`);
+    if (okay(r)) recaps[String(k)] = { libelle: typeof y === 'object' ? (y.Libelle ?? String(k)) : String(k), data: r.body };
+  }
+  // Une réponse en erreur ne remplace pas la paie connue (sinon la suivante semblerait toute neuve).
+  const pay = { paies: okay(paies) ? paies.body : prevPay.paies, acomptes: okay(acomptes) ? acomptes.body : prevPay.acomptes, annees: okay(annees) ? annees.body : prevPay.annees, recaps, at: now };
+  if (prevPay.at && prevPay.paies !== undefined && listOf(paies) && arr(prevPay.paies).length < arr(paies.body).length) events.push({ title: 'Nouvelle fiche de paie Complétude', body: 'Elle est disponible dans Mon QG › Complétude › Paie.', tag: 'cpl-paie' });
+  if (prevPay.at && prevPay.acomptes !== undefined && listOf(acomptes) && arr(prevPay.acomptes).length < arr(acomptes.body).length) events.push({ title: 'Nouvel acompte Complétude', body: 'Détail dans Mon QG › Complétude › Paie.', tag: 'cpl-acompte' });
   ups.push({ id: 'completude-pay', kind: 'cplpay', data: pay });
   const { error } = await putItems(ups);
   if (error) throw new Error(error.message);
@@ -145,7 +137,8 @@ async function fetchOffers(): Promise<Offer[]> {
   });
   const res = r.body && typeof r.body === 'object' ? r.body : null;
   if (r.status >= 400 || !res) throw new Error(res?.Message || `Recherche refusée (${r.status})`);
-  return res.Demandes ?? [];
+  if (!Array.isArray(res.Demandes)) throw new Error('Réponse inattendue de la recherche : les offres connues sont gardées.');
+  return res.Demandes;
 }
 
 const pick = (o: Offer) => ({
@@ -224,9 +217,11 @@ Deno.serve(async (req) => {
   }
 
   const now = new Date().toISOString();
-  const { data: rows } = await sb.from('items').select('id,data,deleted').eq('user_id', OWNER).eq('kind', 'offer');
-  const known = new Map((rows ?? []).map(r => [r.id, r]));
-  const firstRun = !status.lastOkAt && !(rows ?? []).length;
+  let rows: any[];
+  try { rows = await allRows(() => sb.from('items').select('id,data,deleted').eq('user_id', OWNER).eq('kind', 'offer')); }
+  catch (e) { return json({ error: (e as Error).message }, 500); }
+  const known = new Map(rows.map(r => [r.id, r]));
+  const firstRun = !status.lastOkAt && !rows.length;
   const seenNow = new Set<string>();
   const upserts: { id: string; kind: string; data: unknown; deleted?: boolean }[] = [];
   const fresh: ReturnType<typeof pick>[] = [];

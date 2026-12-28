@@ -108,8 +108,9 @@ async function doSync(m) {
 
   for (const x of linkedList) {
     // Sections du cours = chapitres. On ignore la section d'en-tête sans nom et les sections vides.
-    let secs = [];
-    try { secs = await call('core_course_get_contents', { courseid: x.id }); } catch { secs = []; }
+    let secs;
+    // Chargement raté : on garde les chapitres et les fichiers connus.
+    try { secs = await call('core_course_get_contents', { courseid: x.id }); } catch { nSec += (x.course.mdlSections || []).length; continue; }
     const files = [];
     const sections = secs.filter(s => s.visible !== 0 && (s.modules || []).length && (s.section > 0 || (s.name && !/^g[ée]n[ée]ralit/i.test(s.name))))
       .map(s => {

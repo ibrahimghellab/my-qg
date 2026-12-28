@@ -26,6 +26,10 @@ verify_jwt = false
 [functions.assistant]
 verify_jwt = false
 
+# La fonction vérifie elle-même la session du titulaire.
+[functions.moodle-key]
+verify_jwt = false
+
 # Le widget envoie son propre code secret, vérifié par la fonction.
 [functions.widget]
 verify_jwt = false

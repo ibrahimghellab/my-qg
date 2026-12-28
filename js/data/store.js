@@ -1,5 +1,7 @@
 // Données de l'appli : d'abord sur l'appareil (IndexedDB), puis synchronisées avec Supabase
-// quand l'utilisateur est connecté. Dernière écriture gagnante, suppressions "douces".
+// quand l'utilisateur est connecté. Suppressions "douces". Si le serveur a changé entre-temps, les deux
+// versions sont fusionnées (domain/merge.js) ; en cas de vrai conflit, ce téléphone l'emporte.
+import { merge3 } from '../domain/merge.js';
 import { DEFAULT_NOTIF } from '../domain/schedule.js';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './config.js';
 import { idb } from './db.js';
@@ -41,8 +43,18 @@ export const undo = j => saveMany([...j].map(([id, old]) => old || { ...map.get(
 
 /** Une date de fin enregistrée en nombre (ancien format) est relue comme les autres : du texte. */
 const clean = i => typeof i.doneAt === 'number' ? { ...i, doneAt: new Date(i.doneAt).toISOString() } : i;
+/* _s : version du serveur connue ; _b : cette version-là, gardée tant que l'élément n'est pas envoyé. */
+const plain = ({ id, kind, _u, _s, _b, deleted, ...data }) => ({ ...data, deleted: !!deleted });
+function withBase(it) {
+  const cur = map.get(it.id);
+  delete it._s; delete it._b;
+  if (cur?._s) { it._s = cur._s; const b = outbox.has(it.id) ? cur._b : plain(cur); if (b) it._b = b; }
+  return it;
+}
+export const unsynced = () => outbox.size;
+
 export async function save(item) {
-  const it = { ...clean(item), id: item.id || uid(), _u: Date.now() };
+  const it = withBase({ ...clean(item), id: item.id || uid(), _u: Date.now() });
   if (!it.createdAt) it.createdAt = Date.now();
   note(it.id);
   map.set(it.id, it);
@@ -54,7 +66,7 @@ export async function save(item) {
 }
 export async function saveMany(items) {
   const now = Date.now();
-  const out = items.map(i => ({ ...clean(i), id: i.id || uid(), _u: now, createdAt: i.createdAt || now }));
+  const out = items.map(i => withBase({ ...clean(i), id: i.id || uid(), _u: now, createdAt: i.createdAt || now }));
   out.forEach(i => { note(i.id); map.set(i.id, i); outbox.add(i.id); });
   emit();
   try { await idb.putMany(out); await persistOutbox(); } catch (e) { console.error(e); }
@@ -78,8 +90,37 @@ export function scheduleSync(ms = 0) {
 }
 
 function toRow(i) {
-  const { id, kind, deleted, _u, ...data } = i;
+  const { id, kind, deleted, _u, _s, _b, ...data } = i;
   return { id, kind, data, deleted: !!deleted };
+}
+
+/** Avant d'envoyer : si le serveur a changé depuis notre dernière lecture (Siri, banque, autre appareil), on fusionne. */
+async function mergeRemote(ids) {
+  const merged = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supa.from('items').select('id,data,deleted,updated_at').in('id', ids.slice(i, i + 100));
+    if (error) throw error;
+    for (const r of data) {
+      const cur = map.get(r.id);
+      if (!cur?._b || cur._s === r.updated_at) continue;
+      const theirs = plain({ ...clean(r.data), deleted: r.deleted });
+      const it = { ...merge3(cur._b, plain(cur), theirs), id: r.id, kind: cur.kind, _u: cur._u, _s: r.updated_at, _b: theirs };
+      map.set(r.id, it); merged.push(it);
+    }
+  }
+  if (merged.length) await idb.putMany(merged);
+  return merged.length > 0;
+}
+/** Après l'envoi : retient la version du serveur (et la base, si l'élément a encore changé pendant l'envoi). */
+async function sent(rows, stamps, snap) {
+  const at = new Map(stamps.map(r => [r.id, r.updated_at])), out = [];
+  for (const row of rows) {
+    const cur = map.get(row.id); if (!cur || !at.has(row.id)) continue;
+    const it = { ...cur, _s: at.get(row.id) };
+    if (cur._u === snap.get(row.id)) delete it._b; else it._b = { ...row.data, deleted: row.deleted };
+    map.set(row.id, it); out.push(it);
+  }
+  if (out.length) await idb.putMany(out);
 }
 
 export async function sync() {
@@ -89,19 +130,22 @@ export async function sync() {
   try {
     // 1. Envoi des modifications locales
     const ids = [...outbox];
+    let changed = false;
     if (ids.length) {
+      await mergeRemote(ids.filter(id => map.get(id)?._b)) && (changed = true);
       const snap = new Map(ids.map(id => [id, map.get(id)?._u]));
       const rows = ids.map(id => map.get(id)).filter(Boolean).map(toRow);
       for (let i = 0; i < rows.length; i += 200) {
-        const { error } = await supa.from('items').upsert(rows.slice(i, i + 200), { onConflict: 'user_id,id' });
+        const part = rows.slice(i, i + 200);
+        const { data, error } = await supa.from('items').upsert(part, { onConflict: 'user_id,id' }).select('id,updated_at');
         if (error) throw error;
+        await sent(part, data || [], snap);
       }
       ids.forEach(id => { if (map.get(id)?._u === snap.get(id)) outbox.delete(id); });
       await persistOutbox();
     }
     // 2. Réception des modifications distantes (avec 10 s de recouvrement)
     let since = lastPull ? new Date(new Date(lastPull).getTime() - 10000).toISOString() : '1970-01-01T00:00:00Z';
-    let changed = false;
     for (let page = 0; page < 50; page++) {
       const { data, error } = await supa.from('items').select('id,kind,data,deleted,updated_at').gte('updated_at', since).order('updated_at', { ascending: true }).limit(1000);
       if (error) throw error;

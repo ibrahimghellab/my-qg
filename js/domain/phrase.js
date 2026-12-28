@@ -7,6 +7,21 @@ const DAYS = { dimanche: 0, lundi: 1, mardi: 2, mercredi: 3, jeudi: 4, vendredi:
 const MONTHS = { janvier: 1, fevrier: 2, février: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, août: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12, décembre: 12 };
 const VERB = /^(acheter|appeler|envoyer|payer|réviser|reviser|faire|prendre|rendre|ranger|finir|terminer|écrire|ecrire|lire|préparer|preparer|répondre|repondre|réserver|reserver|imprimer|déposer|deposer|récupérer|recuperer|nettoyer|laver|commander|contacter|demander|vérifier|verifier|renouveler|remplir|signer|penser|chercher|trouver|apprendre|travailler|mettre|aller)\b/i;
 
+const isDate = (y, mo, d) => { const x = new Date(Date.UTC(+y, mo - 1, d)); return x.getUTCMonth() === mo - 1 && x.getUTCDate() === +d; };
+/** « 12/01 » est une date ; « 1.5 l », « TP 1/2 » ou « 1/2 baguette » n'en sont pas. */
+function numericDate(t, td) {
+  for (const m of t.matchAll(/(?<![\d\/.,])(\b(?:le|au|du)\s+)?(\d{1,2})([\/.])(\d{1,2})(?:\3(\d{4}|\d{2}))?(?![\d\/]|[.,]\d)/gi)) {
+    const [all, intro, d, sep, mo, yy] = m, sure = !!(intro || yy);
+    if (sep === '.' && !sure) continue;
+    if (!sure && /(?:^|\s)(?:tp|td|chapitre|chap|partie|exo|exercice|question|page|tome|version|séance|n°)\s*$/i.test(t.slice(0, m.index))) continue;
+    if (!sure && /^(?:1\/[234]|2\/3|3\/4)$/.test(all)) continue;
+    let y = yy ? (yy.length === 2 ? '20' + yy : yy) : td.slice(0, 4);
+    if (!yy && `${y}-${pad(+mo)}-${pad(+d)}` < td) y = String(+y + 1);
+    if (isDate(y, +mo, +d)) return { all, date: `${y}-${pad(+mo)}-${pad(+d)}` };
+  }
+  return null;
+}
+
 /** Analyse locale : date, heure et titre nettoyé. */
 export function localParse(text, td, now = '') {
   let t = ' ' + text + ' ', date = null, time = null, day = false;
@@ -17,7 +32,7 @@ export function localParse(text, td, now = '') {
   if (cut(/\baujourd'?hui\b|\bce soir\b/i)) date = td;
   else if (cut(/\baprès[- ]demain\b|\bapres[- ]demain\b/i)) date = addDays(td, 2);
   else if (cut(/\bdemain\b/i)) date = addDays(td, 1);
-  else if ((m = cut(/\b(?:le\s+)?(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))?\b/))) { const y = m[3] ? (m[3].length === 2 ? '20' + m[3] : m[3]) : td.slice(0, 4); date = `${y}-${pad(+m[2])}-${pad(+m[1])}`; if (!m[3] && date < td) date = `${+y + 1}${date.slice(4)}`; }
+  else if ((m = numericDate(t, td))) { t = t.replace(m.all, ' '); date = m.date; }
   else if ((m = cut(new RegExp(`\\b(?:le\\s+)?(\\d{1,2})(?:er)?\\s+(${Object.keys(MONTHS).join('|')})\\b`, 'i')))) { const y = td.slice(0, 4); date = `${y}-${pad(MONTHS[m[2].toLowerCase()])}-${pad(+m[1])}`; if (date < td) date = `${+y + 1}${date.slice(4)}`; }
   else if ((m = cut(new RegExp(`\\b(?:ce\\s+|le\\s+)?(${Object.keys(DAYS).join('|')})(\\s+prochain)?\\b`, 'i')))) {
     let k = (DAYS[m[1].toLowerCase()] - dow(td) + 7) % 7;

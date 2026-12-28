@@ -8,6 +8,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.105.4';
 import { readList } from './phrase.js';
 import { build, localGuess } from './build.js';
+import { allRows } from './rows.js';
 import { fromMin, localNow, weightTrend } from './schedule.js';
 
 const OWNER = Deno.env.get('QG_OWNER_ID')!;
@@ -16,7 +17,7 @@ const text_ = (t: string, status = 200) => new Response(t, { status, headers: { 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 type Row = { id: string; kind: string; data: any; deleted?: boolean };
 const one = async (id: string) => (await sb.from('items').select('data').eq('user_id', OWNER).eq('id', id).eq('deleted', false).maybeSingle()).data?.data ?? null;
-const kindOf = async (kind: string): Promise<Row[]> => (await sb.from('items').select('id,kind,data').eq('user_id', OWNER).eq('kind', kind).eq('deleted', false)).data ?? [];
+const kindOf = (kind: string): Promise<Row[]> => allRows(() => sb.from('items').select('id,kind,data').eq('user_id', OWNER).eq('kind', kind).eq('deleted', false));
 const put = async (rows: Row[]) => { const { error } = await sb.from('items').upsert(rows.map(r => ({ user_id: OWNER, deleted: false, ...r })), { onConflict: 'user_id,id' }); if (error) throw new Error(error.message); };
 
 /* ---------- Gemini : type de l'élément, et calories si c'est un repas, en un seul appel ---------- */

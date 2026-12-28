@@ -1,7 +1,7 @@
 // Réglages : compte, notifications, verrouillage, thème, installation, données.
 import { plural } from '../../domain/format.js';
 import { ls, today } from '../../data/local.js';
-import { enablePush, pushState, resetPush, sendTest, syncPush } from '../../data/push.js';
+import { enablePush, pushState, resetPush, sendTest, syncPush, disablePush } from '../../data/push.js';
 import * as S from '../../data/store.js';
 import { register } from '../../ui/actions.js';
 import { esc, icon, isTable, toast } from '../../ui/dom.js';
@@ -88,7 +88,13 @@ register({
   },
   'auth-password': () => openPasswordForm(),
   'lock-toggle': async () => { if (lockOn()) await disableLock(); else await enableLock(); },
-  'auth-out': async () => { if (await confirmSheet('Se déconnecter ?', 'Les données de ce téléphone seront effacées. Elles restent sur ton compte et reviendront à la prochaine connexion.', 'Se déconnecter')) { await S.signOut(); toast('Déconnecté'); } },
+  'auth-out': async () => {
+    await S.sync();
+    const n = S.unsynced();
+    const text = n ? `Attention : ${plural(n, 'changement')} pas encore envoyé${n > 1 ? 's' : ''} (réseau ou serveur indisponible) ${n > 1 ? 'seront perdus' : 'sera perdu'}. Le reste est sur ton compte et reviendra à la prochaine connexion.`
+      : 'Les données de ce téléphone seront effacées. Elles restent sur ton compte et reviendront à la prochaine connexion.';
+    if (await confirmSheet('Se déconnecter ?', text, 'Se déconnecter')) { await disablePush(); await S.signOut(); toast('Déconnecté'); }
+  },
   'sync-now': () => S.sync(),
   'push-enable': async () => { try { await enablePush(); toast('Notifications activées sur cet appareil'); } catch (e) { toast(e.message || String(e)); } },
   'push-reset': async () => { try { await resetPush(); toast('Notifications réinstallées. Touche « Tester ».'); } catch (e) { toast(e.message || String(e)); } },

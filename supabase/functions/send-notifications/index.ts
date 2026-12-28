@@ -3,6 +3,7 @@
 // sur ses appareils. Appelée avec { test: true } par l'appli, elle envoie une notification de test.
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2.105.4';
+import { allRows } from './rows.js';
 import { computeDue, localNow } from './schedule.js';
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
@@ -71,16 +72,17 @@ Deno.serve(async (req) => {
   let sent = 0;
   for (const [uid, list] of byUser) {
     try {
-      const { data: rows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).in('kind', RELEVANT);
-      const items = (rows ?? []).map(r => ({ ...r.data, id: r.id, kind: r.kind }));
+      const mine = () => sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false);
+      const rows = await allRows(() => mine().in('kind', RELEVANT));
+      const items: any[] = rows.map(r => ({ ...r.data, id: r.id, kind: r.kind }));
       // Dépenses du mois en cours (et de la fin du mois précédent) pour les alertes de budget.
       const since = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
-      const { data: exRows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).eq('kind', 'expense').gte('data->>date', since);
-      for (const r of exRows ?? []) items.push({ ...r.data, id: r.id, kind: r.kind });
+      const exRows = await allRows(() => mine().eq('kind', 'expense').gte('data->>date', since));
+      for (const r of exRows) items.push({ ...r.data, id: r.id, kind: r.kind });
       // Repas, sport et Apple Santé des 8 derniers jours pour le bilan calories du soir.
       const since8 = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
-      const { data: hRows } = await sb.from('items').select('id,kind,data').eq('user_id', uid).eq('deleted', false).in('kind', ['meal', 'workout', 'healthday']).gte('data->>date', since8);
-      for (const r of hRows ?? []) items.push({ ...r.data, id: r.id, kind: r.kind });
+      const hRows = await allRows(() => mine().in('kind', ['meal', 'workout', 'healthday']).gte('data->>date', since8));
+      for (const r of hRows) items.push({ ...r.data, id: r.id, kind: r.kind });
       const settings = items.find(i => i.kind === 'settings') ?? {};
       const now = localNow(settings.tz || 'Europe/Paris', new Date());
       const due: Note[] = computeDue(items, settings, now);

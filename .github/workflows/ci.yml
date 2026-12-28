@@ -1,0 +1,43 @@
+# Vérifications à chaque envoi. Sur main, c'est deploy.yml qui les lance avant de mettre en ligne.
+name: CI
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Tests et fichiers à jour
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      # Reconstruit dist/ et les copies partagées, puis lance les tests : rien ne doit changer.
+      - run: npm run release
+      - name: dist/ et copies à jour dans le dépôt
+        run: git diff --exit-code || { echo "Lance « npm run release » puis envoie les fichiers modifiés."; exit 1; }
+      - run: npm audit --audit-level=high
+
+  functions:
+    name: Fonctions Supabase (types)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - run: deno check --no-lock --node-modules-dir=none supabase/functions/*/index.ts
+
+  browser:
+    name: Essai dans un navigateur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e

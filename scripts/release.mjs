@@ -18,7 +18,7 @@ if (v) {
   edit('ROADMAP.md', /\(v\d+\.\d+\.\d+\)/, `(v${v})`);
 }
 copyFileSync(`${root}supabase/functions/assistant/gemini.ts`, `${root}supabase/functions/food/gemini.ts`);
-for (const [fn, list] of Object.entries({ 'send-notifications': ['schedule.js'], siri: ['schedule.js', 'phrase.js'], widget: ['summary.js', 'evals.js', 'finance.js', 'schedule.js', 'wird.js', 'coran.js', 'format.js', 'ramadan.js'] })) list.forEach(f => copyFileSync(`${root}js/domain/${f}`, `${root}supabase/functions/${fn}/${f}`));
+for (const [fn, list] of Object.entries({ 'send-notifications': ['schedule.js', 'rows.js'], siri: ['schedule.js', 'phrase.js', 'rows.js'], bank: ['rows.js'], 'completude-watch': ['rows.js'], widget: ['summary.js', 'evals.js', 'finance.js', 'schedule.js', 'wird.js', 'coran.js', 'format.js', 'ramadan.js'] })) list.forEach(f => copyFileSync(`${root}js/domain/${f}`, `${root}supabase/functions/${fn}/${f}`));
 await build({
   entryPoints: [root + 'js/app.js'], outfile: root + 'dist/app.js', bundle: true, format: 'esm', minify: true, charset: 'utf8', target: 'safari16.4',
   external: [root + 'vendor/*'], banner: { js: `// Fichier fabriqué par scripts/release.mjs, ne pas modifier. Code : js/ ${print()}` },

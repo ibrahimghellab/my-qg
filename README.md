@@ -10,6 +10,15 @@ Sans configuration, l'appli fonctionne déjà, mais seulement sur l'appareil, sa
 
 ---
 
+## Mise en ligne automatique (CI/CD)
+
+À chaque envoi, GitHub vérifie le code (tests, fichiers à jour, types des fonctions, essai dans un navigateur). Sur `main`, il met ensuite en ligne, seulement si tout passe. Deux réglages à faire une fois :
+
+1. **Fonctions Supabase** : sur supabase.com, *Account > Access Tokens*, crée un jeton. Sur GitHub, *Settings > Secrets and variables > Actions > New repository secret*, nom `SUPABASE_ACCESS_TOKEN`. Ne le colle nulle part ailleurs.
+2. **Site** : *Settings > Pages > Source* : choisis **GitHub Actions**. Puis *Settings > Secrets and variables > Actions > Variables*, crée `PAGES_VIA_ACTIONS` avec la valeur `true`.
+
+Tant que ces réglages manquent, rien ne casse : les fonctions se déploient à la main comme ci-dessous, et le site depuis la branche `main`. `supabase/schema.sql` et `cron.sql` restent à exécuter à la main quand ils changent.
+
 ## Mise en route (environ 20 minutes, une seule fois)
 
 ### 1. Mettre l'appli en ligne avec GitHub Pages

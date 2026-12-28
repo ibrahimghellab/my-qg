@@ -231,6 +231,7 @@ console.log('Toutes les vérifications passent.');
 
   // Phrases dictées (bouton + et Siri)
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
+  for (const fn of ['send-notifications', 'siri', 'bank', 'completude-watch']) assert.equal(read('../js/domain/rows.js'), read(`../supabase/functions/${fn}/rows.js`), `supabase/functions/${fn}/rows.js doit être une copie exacte de js/domain/rows.js`);
   for (const f of ['phrase.js', 'schedule.js']) assert.equal(read('../js/domain/' + f), read('../supabase/functions/siri/' + f), `supabase/functions/siri/${f} doit être une copie exacte de js/domain/${f}`);
   for (const f of ['summary.js', 'evals.js', 'finance.js', 'schedule.js', 'wird.js', 'coran.js', 'format.js', 'ramadan.js']) assert.equal(read('../js/domain/' + f), read('../supabase/functions/widget/' + f), `supabase/functions/widget/${f} doit être une copie exacte de js/domain/${f}`);
   assert.equal(read('../supabase/functions/assistant/gemini.ts'), read('../supabase/functions/food/gemini.ts'), 'supabase/functions/food/gemini.ts doit être une copie exacte de assistant/gemini.ts');

@@ -49,6 +49,16 @@ export async function resetPush() {
   await enablePush();
 }
 
+/** À la déconnexion : ce téléphone ne doit plus recevoir les rappels du compte. */
+export async function disablePush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (sub) { await S.supa.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  } catch (e) { console.warn('disablePush', e); }
+  ls.set('qg-push', null);
+}
+
 /** Au démarrage : si les notifications sont autorisées, s'assure que l'abonnement de CE téléphone est bien connu du serveur. */
 export async function syncPush() {
   try {

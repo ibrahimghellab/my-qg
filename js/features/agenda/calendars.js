@@ -11,7 +11,7 @@ import { route } from '../../ui/router.js';
 import { closeSheet, confirmSheet, openForm, openSheet } from '../../ui/sheet.js';
 
 const REMIND = [['-1', 'Pas de notification'], ['0', "À l'heure"], ['10', '10 minutes avant'], ['30', '30 minutes avant'], ['60', '1 heure avant'], ['1440', 'La veille']];
-const same = (a, b) => { const k = o => JSON.stringify(Object.keys(o).filter(x => !['_u', '_s', 'createdAt'].includes(x)).sort().map(x => [x, o[x] ?? null])); return k(a) === k(b); };
+const same = (a, b) => { const k = o => JSON.stringify(Object.keys(o).filter(x => !['_u', '_s', '_b', 'createdAt'].includes(x)).sort().map(x => [x, o[x] ?? null])); return k(a) === k(b); };
 
 /** Remplace les événements d'une source par ceux du calendrier, sans réécrire ce qui n'a pas changé. */
 async function applyEvents(events, match) {
