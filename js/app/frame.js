@@ -37,7 +37,7 @@ export function frame(r, v) {
   // Un écran qui a déjà son grand chiffre : on le met en tête, dans la couleur du module.
   const kh = [...v.children].slice(0, 4).find(e => e.classList.contains('k-hero'));
   if (kh) {
-    kh.classList.add('hd'); kh.style.cssText = color; const art = kh.querySelector('.e-hero-main .k-ring, .e-hero-main svg') ? null : r.base === 'etudes' ? ART.crayon : ART[DRAW[r.base]];
+    kh.classList.add('hd'); kh.style.cssText = color; const art = kh.querySelector('.e-hero-main .k-ring, .e-hero-main svg') ? null : r.base === 'etudes' ? ART.crayon : ART[DRAW[r.base] || r.base];
     if (art) kh.insertAdjacentHTML('afterbegin', art()); else kh.classList.add('plain');
     v.prepend(kh);
     num.textContent = kh.querySelector('.k-num')?.textContent || ''; return true;

@@ -46,6 +46,7 @@ export function renderJournal() {
       <button class="btn ghost" data-action="h-manual">Saisir</button>
       <button class="btn ghost" data-action="h-sport">${icon('flame', 16)}Sport</button>
     </div>`;
+  if (day === td && t && left > 100) html += `<a class="menu-item go" href="#manger"><span class="mi-ic">${icon('fork', 20)}</span><span class="row-main"><span class="row-title">Je mange quoi ?</span><span class="row-meta">Des idées pour finir ta journée${t.protein > d.protein + 5 ? `, il te manque ${num(t.protein - d.protein, 0)} g de protéines` : ''}</span></span>${icon('chev-r', 18)}</a>`;
   html += reviewPanel(day, td) + adaptNote() + waterPanel(day, d) + recentPanel(day) + dishPanel();
 
   const byType = MEALS.map(([k, l]) => [l, d.meals.filter(m => (m.mealType || 'collation') === k).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))]).filter(g => g[1].length);

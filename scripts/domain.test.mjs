@@ -6,6 +6,8 @@ import * as G from '../js/domain/gym.js';
 import * as F from '../js/domain/format.js';
 import { ruleLabel } from '../js/domain/recurrence.js';
 import { addDays } from '../js/domain/schedule.js';
+import { mealIdeas, mealShare } from '../js/domain/meals.js';
+import { forReport, weeksOf } from '../js/domain/journal.js';
 
 const D = '2026-12-28', base = { ...W.DEFAULT, unit: 3, log: {} };
 
@@ -52,4 +54,22 @@ test('Formats et répétitions', () => {
   assert.equal(F.plural(1, 'jour'), '1 jour'); assert.equal(F.plural(3, 'jour'), '3 jours');
   assert.equal(F.mondayOf('2027-01-03'), D);
   assert.match(ruleLabel({ freq: 'weekly', interval: 1, days: [1] }, D), /lun/i);
+});
+
+test('Repas : les idées tiennent dans les calories restantes et apportent des protéines', () => {
+  const meals = [{ title: 'Bol de chorba', kcal: 300, protein: 11, date: '2026-12-20', mealType: 'diner', items: [{ name: 'Chorba', grams: 300, kcal: 300, protein: 11 }] },
+    { title: 'Selecto', kcal: 168, protein: 0, date: '2026-12-20', mealType: 'diner' }, { title: 'Pizza', kcal: 1480, protein: 66, date: '2026-12-20', mealType: 'diner' }, { title: 'Riz au poulet', kcal: 480, protein: 40, date: D, mealType: 'dejeuner' }];
+  const l = mealIdeas({ meals, td: D, type: 'diner', left: { kcal: 600, protein: 50 } }), t = l.map(x => x.title);
+  assert.ok(l.length >= 3 && l.every(x => x.kcal <= 660));
+  assert.ok(t.some(x => x.startsWith('Bol de chorba + ')) && !t.some(x => /Selecto|Pizza|Riz au poulet/.test(x)), t.join(', '));
+  assert.ok(l.find(x => x.plus).items.length === 2 && l.slice(0, 3).some(x => !x.mine));
+  assert.deepEqual(mealIdeas({ meals, td: D, type: 'diner', left: { kcal: -50, protein: 10 } }), []);
+  assert.equal(mealShare('diner'), 1); assert.ok(mealShare('dejeuner') < .5);
+});
+
+test('Journal : semaines depuis la première racontée, l’école ne compte pas dans le rapport', () => {
+  const e = [{ week: '2026-12-07', did: 'A' }, { week: '2026-12-21', school: true }, { week: '2026-12-14', did: '  ' }];
+  assert.deepEqual(weeksOf(e, D).map(w => [w.week, !!w.entry]), [['2026-12-28', false], ['2026-12-21', true], ['2026-12-14', false], ['2026-12-07', true]]);
+  assert.equal(weeksOf([], D, { min: 3 }).length, 3);
+  assert.deepEqual(forReport(e), [{ week: '2026-12-07', text: 'Ce que j’ai fait : A' }]);
 });

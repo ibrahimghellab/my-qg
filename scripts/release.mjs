@@ -17,6 +17,7 @@ if (v) {
   edit('index.html', /QG_VERSION = '[\d.]+'/, `QG_VERSION = '${v}'`);
   edit('ROADMAP.md', /\(v\d+\.\d+\.\d+\)/, `(v${v})`);
 }
+copyFileSync(`${root}supabase/functions/assistant/gemini.ts`, `${root}supabase/functions/food/gemini.ts`);
 for (const [fn, list] of Object.entries({ 'send-notifications': ['schedule.js'], siri: ['schedule.js', 'phrase.js'] })) list.forEach(f => copyFileSync(`${root}js/domain/${f}`, `${root}supabase/functions/${fn}/${f}`));
 await build({
   entryPoints: [root + 'js/app.js'], outfile: root + 'dist/app.js', bundle: true, format: 'esm', minify: true, charset: 'utf8', target: 'safari16.4',

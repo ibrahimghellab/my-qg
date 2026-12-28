@@ -6,6 +6,7 @@ import '../features/budget/index.js';
 import '../features/gym/index.js';
 import '../features/health/index.js';
 import '../features/home/index.js';
+import '../features/journal/index.js';
 import '../features/lists/index.js';
 import '../features/offers/index.js';
 import '../features/omra/index.js';

@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 28 décembre 2026 (v2.5.0).
+Dernière mise à jour : 28 décembre 2026 (v2.6.0).
 
 ---
 
@@ -73,6 +73,7 @@ Dernière mise à jour : 28 décembre 2026 (v2.5.0).
 | Fiches de révision | Fait | Anki |
 | Vraie répétition espacée des fiches (intervalles qui s'allongent selon tes réponses, de type FSRS) | Fait (v1.32) | Anki |
 | Générer des fiches et un examen blanc à partir d'un PDF de cours (Moodle ou photo) avec Gemini | Idée conseillée n° 1 | Knowt, Quizgecko |
+| Journal d'alternance : trois questions par semaine, puis le plan et un premier jet du rapport | Fait (v2.6) | |
 | Statistiques de concentration : heures par matière et par semaine | Idée | Forest |
 
 ## Santé et calories
@@ -89,6 +90,7 @@ Dernière mise à jour : 28 décembre 2026 (v2.5.0).
 | Objectif adaptatif : dépense réelle calculée chaque semaine à partir des repas et de la tendance de poids, objectif recalé | Fait (v1.32) | MacroFactor |
 | « Même chose qu'hier » et aliments récents en un geste | Fait (v1.32) | MyFitnessPal, MacroFactor |
 | Eau et fibres | Fait (v1.32) | Cronometer |
+| « Je mange quoi ? » : des repas qui remplissent les calories et surtout les protéines restantes, tirés de tes plats et de tes habitudes | Fait (v2.6) | Habite, MacroMeal |
 | Rappel de renouvellement d'ordonnance quand le stock d'un médicament baisse | Fait (v1.32) | Medisafe |
 | Humeur, sommeil, énergie, et liens avec le sport et l'alimentation (« moins bien dormi → moins d'énergie ») | Idée | Bearable, Daylio |
 

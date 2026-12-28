@@ -1,5 +1,6 @@
 import './forms.js';
 import './home.js';
+import './ideas.js';
 import './journal.js';
 import './meals.js';
 import './meds.js';

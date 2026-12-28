@@ -232,6 +232,7 @@ console.log('Toutes les vérifications passent.');
   // Phrases dictées (bouton + et Siri)
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
   for (const f of ['phrase.js', 'schedule.js']) assert.equal(read('../js/domain/' + f), read('../supabase/functions/siri/' + f), `supabase/functions/siri/${f} doit être une copie exacte de js/domain/${f}`);
+  assert.equal(read('../supabase/functions/assistant/gemini.ts'), read('../supabase/functions/food/gemini.ts'), 'supabase/functions/food/gemini.ts doit être une copie exacte de assistant/gemini.ts');
   const P = await import('../js/domain/phrase.js'), B = await import('../supabase/functions/siri/build.js'), sat = '2026-12-26';
   for (const [t, amount, title, day, more] of [['Kebab 8,50 €', 8.5, 'Kebab', '12-26'], ['kebab 8 € 50', 8.5, 'Kebab', '12-26'], ['un kebab à huit euros', 8, 'Kebab', '12-26'], ['2 kebabs 15 euros', 15, '2 kebabs', '12-26'],
     ["J'ai payé 40 riyals un taxi en espèces", 10, 'Taxi', '12-26', { sar: 40, cash: true }], ['taxi 25 rials hier soir', 6.25, 'Taxi', '12-25'], ['Zara 35 € avant-hier', 35, 'Zara', '12-24'], ['restaurant jeudi 20 €', 20, 'Restaurant', '12-24'], ['restaurant samedi dernier 20 €', 20, 'Restaurant', '12-19'], ['dentiste le 12/11 50 €', 50, 'Dentiste', '11-12'], ["20 € d'essence", 20, 'Essence', '12-26'], ['Courses Lidl 1 250,30 €', 1250.3, 'Courses Lidl', '12-26'], ['10 €', 10, 'Dépense', '12-26']]) {

@@ -53,6 +53,10 @@ La fonction [`bank`](supabase/functions/bank/index.ts) lit tes comptes en lectur
 
 La fonction [`food`](supabase/functions/food/index.ts) estime les calories d'un plat à partir d'une photo ou d'une description, avec l'API Gemini (offre gratuite). Crée une clé sur aistudio.google.com puis ajoute-la dans les secrets Supabase sous le nom `GEMINI_API_KEY` (et `QG_OWNER_ID`). `GEMINI_MODEL` permet d'imposer un modèle précis. Les photos ne sont pas stockées ; sur l'offre gratuite, Google peut les utiliser pour améliorer ses modèles.
 
+### Assistant (facultatif)
+
+La fonction [`assistant`](supabase/functions/assistant/index.ts) utilise la même clé Gemini pour découper un rendu, tirer des fiches et un examen blanc d'un cours, lire le calendrier du Ramadan, comprendre une question et préparer le plan d'un rapport. Elle ne stocke rien et ne répond qu'au propriétaire du compte. Même remarque que pour les photos : n'envoie rien de confidentiel.
+
 ### 4. Lancer la vérification chaque minute
 
 **SQL Editor > New query** : colle [`supabase/cron.sql`](supabase/cron.sql), remplace `VOTRE-PROJET` et `VOTRE-SECRET` (la même valeur que `CRON_SECRET`), puis **Run**.

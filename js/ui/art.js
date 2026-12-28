@@ -23,9 +23,14 @@ export const ART = {
   papiers: ()=>svg("0 0 120 90",`<g transform="rotate(-5 60 45)"><rect x="6" y="8" width="108" height="74" rx="10" fill="#fff"/><rect x="6" y="8" width="108" height="17" rx="8" fill="#3b6fd4"/><circle cx="33" cy="45" r="9" fill="#f0a77b"/><path d="M17 72c2-19 30-19 32 0z" fill="#3b6fd4"/><path d="M60 42h42M60 55h42M60 68h25" stroke="#a9b2c4" stroke-width="5" stroke-linecap="round"/></g>`,"papiers"),
   listes: ()=>svg("0 0 100 100",`<g transform="rotate(4 50 50)"><path d="M10 8H90V70L70 92H10z" fill="#ffd93b"/><path d="M90 70H70V92z" fill="#d9ad00"/><path d="M44 29h34M44 51h34M44 73h20" stroke="#4d3d00" stroke-width="5" fill="none" stroke-linecap="round"/>${[28,50,72].map((y,i)=>`<path class="a-dr" pathLength="1" style="animation-delay:${.2+i*.22}s" d="M20 ${y}l5 5 8-9" stroke="#4d3d00" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join("")}</g>`,"listes"),
   bilans: ()=>svg("0 0 120 90",["#ffc400","#00855f","#ff4b2b","#1d3fd1","#ff9ec7","#fff"].map((c,i)=>`<rect x="${9+i%3*34}" y="${11+(i>2)*34}" width="34" height="34" fill="${c}" class="a-bd" style="animation-delay:${i*70}ms"/>`).join(""),"bilans"),
+  ramadan: ()=>svg("0 0 110 100",`<path d="M70 8a42 42 0 1 0 0 84 34 34 0 0 1 0-84z" fill="#ffc400"/><path d="M70 8a42 42 0 0 0-42 42c0 24 18 42 42 42-20-4-32-22-32-42S50 12 70 8z" fill="#e0a500"/><path class="a-bd" d="M84 30l3.600 9 9.400.6-7.300 6 2.400 9.200-8.100-5-8.100 5 2.400-9.200-7.300-6 9.400-.6z" fill="#fff"/>`,"ramadan"),
+  demander: ()=>svg("0 0 120 90",`<path d="M14 6H78a10 10 0 0 1 10 10V44a10 10 0 0 1-10 10H40L22 68V54H14A10 10 0 0 1 4 44V16A10 10 0 0 1 14 6z" fill="#fff"/>${["M18 23H72","M18 37H54"].map((d,i)=>`<path class="a-dr" pathLength="1" style="animation-delay:${i*.15}s" d="${d}" stroke="#0d8693" stroke-width="6" stroke-linecap="round"/>`).join("")}<path d="M60 40h44a10 10 0 0 1 10 10v18a10 10 0 0 1-10 10h-4v10L86 78H60a10 10 0 0 1-10-10V50a10 10 0 0 1 10-10z" fill="#0d8693"/><path class="a-dr" pathLength="1" style="animation-delay:.35s" d="M64 59h36" stroke="#fff" stroke-width="6" stroke-linecap="round"/>`,"demander"),
+  journal: ()=>svg("0 0 100 100",`<g transform="rotate(-5 50 50)"><rect x="18" y="6" width="68" height="88" rx="8" fill="#3b6fd4"/><rect x="26" y="6" width="60" height="88" rx="6" fill="#fff"/>${["M38 28H74","M38 44H74","M38 60H60"].map((d,i)=>`<path class="a-dr" pathLength="1" style="animation-delay:${i*.12}s" d="${d}" stroke="#a9b2c4" stroke-width="5" stroke-linecap="round"/>`).join("")}<path d="M12 20h14M12 40h14M12 60h14M12 80h14" stroke="#14141a" stroke-width="5" stroke-linecap="round"/><path class="a-dr" pathLength="1" style="animation-delay:.4s" d="M50 78l6 6 14-14" stroke="#ff6a3d" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`,"journal"),
+  telephone: ()=>svg("0 0 80 110",`<rect x="8" y="3" width="64" height="104" rx="14" fill="#14141a"/><rect x="13" y="8" width="54" height="94" rx="9" fill="#fff"/>${[[18,16,44,26,"#ff6a3d"],[18,47,20,20,"#0d9a68"],[42,47,20,20,"#ffc400"],[18,72,20,20,"#7a4df0"],[42,72,20,20,"#e5326b"]].map(([x,y,w,h,c],i)=>`<rect class="a-bd" style="animation-delay:${i*70}ms" x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${c}"/>`).join("")}`,"telephone"),
   reglages: ()=>svg("0 0 100 100",[[25,34],[50,68],[75,44]].map(([y,x])=>`<path d="M10 ${y}H90" stroke="#fff" stroke-width="10" stroke-linecap="round"/><circle class="a-kb" style="--f:${20-x}px" cx="${x}" cy="${y}" r="12" fill="#14141a"/>`).join(""),"reglages"),
 };
 ART.sante = ART.kcal;
+ART.manger = ART.kcal;
 ART.etudes = ART.exam;
 
 /** Couleurs : [fond clair, encre claire, fond sombre, encre sombre]. */
@@ -39,6 +44,7 @@ export const FAMILY = {
   budget: "vert", abonnements: "vert", sante: "ambre", salle: "rose", etudes: "violet", eval: "violet", cours: "violet", reviser: "violet", ecole: "violet",
   offres: "gris", wird: "bleu", omra: "jaune", questions: "cyan", papiers: "bleu", listes: "orange", liste: "orange", taches: "orange", quotidien: "orange",
   planifier: "orange", calendriers: "bleu", reglages: "violet", soir: "ambre", bilans: "ambre", eau: "cyan", prochain: "orange",
+  manger: "ambre", journal: "vert", decouper: "violet", fabriquer: "rose", examen: "rose", ramadan: "bleu", demander: "cyan", widget: "orange",
 };
 export const dark = () => document.documentElement.dataset.mode === "dark";
 const colors = name => { const c = C[name] || C.gris; return dark() ? [c[2], c[3]] : [c[0], c[1]]; };

@@ -1,40 +1,22 @@
 // Santé : repas par photo, par phrase ou à la main, et plats enregistrés.
 import { num } from '../../domain/format.js';
+import { callFn } from '../../data/functions.js';
 import { today } from '../../data/local.js';
 import * as S from '../../data/store.js';
 import { register } from '../../ui/actions.js';
 import { esc, haptic, icon, toast } from '../../ui/dom.js';
+import { shrink } from '../../ui/files.js';
 import { closeSheet, openForm, openSheet } from '../../ui/sheet.js';
 import { dishRow } from './blocks.js';
 import { day } from './journal.js';
 import { MEALS, dishesSorted, mealNow, norm, sum } from './model.js';
 
-/* ---------- photo -> JPEG réduit ---------- */
-function shrink(file, max = 1024) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      resolve({ data: c.toDataURL('image/jpeg', 0.8), url });
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible')); };
-    img.src = url;
-  });
-}
-async function analyze(body) {
-  if (!S.supa || !S.session) throw new Error('Connecte-toi (Plus > Réglages) pour analyser les photos.');
-  const { data, error } = await S.supa.functions.invoke('food', { body });
-  if (error) { let m = 'L’analyse ne répond pas, réessaie.'; try { const j = await error.context?.json(); if (j?.error) m = j.error; } catch {} throw new Error(m); }
-  return data;
-}
+const analyze = body => callFn('food', body, { login: 'Connecte-toi (Plus > Réglages) pour analyser les photos.', fail: 'L’analyse ne répond pas, réessaie.' });
 
 /* ---------- éditeur de repas (après analyse, saisie, modification) ---------- */
 const CONF = { haute: 'Estimation fiable', moyenne: 'Estimation moyenne', basse: 'Estimation incertaine' };
-export function mealEditor({ meal = null, result = null, photo = null, text = '', source = null, dish = null, dishId = null } = {}) {
-  const m = dish ? { title: dish.title, items: dish.items, source: 'plat' } : meal || { date: day || today(), mealType: mealNow(), title: result?.title || '', items: result?.items?.length ? result.items : [{ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }], source: source || (photo ? 'photo' : result ? 'texte' : 'manuel') };
+export function mealEditor({ meal = null, result = null, photo = null, text = '', source = null, dish = null, dishId = null, type = null } = {}) {
+  const m = dish ? { title: dish.title, items: dish.items, source: 'plat' } : meal || { date: day || today(), mealType: type || mealNow(), title: result?.title || '', items: result?.items?.length ? result.items : [{ name: '', grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }], source: source || (photo ? 'photo' : result ? 'texte' : 'manuel') };
   let items = m.items.map(i => ({ ...i, base: { ...i } }));
   const row = (i, k) => `<div class="mi-row" data-i="${k}"><input class="mi-name" value="${esc(i.name)}" placeholder="Aliment" aria-label="Aliment"><label class="mi-num"><input class="mi-g" inputmode="decimal" value="${i.grams || ''}" aria-label="Grammes"><span>g</span></label><label class="mi-num"><input class="mi-k" inputmode="decimal" value="${i.kcal || ''}" aria-label="Calories"><span>kcal</span></label><button type="button" class="iconbtn sm" data-m="rm" aria-label="Retirer">${icon('x', 14)}</button></div>`;
   const sheet = openSheet(`<form class="form meal-form" novalidate><h2>${dish ? 'Modifier le plat' : meal ? 'Modifier le repas' : 'Ajouter le repas'}</h2>
