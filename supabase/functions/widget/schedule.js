@@ -359,7 +359,7 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
       const late = open.filter(t => t.due < date).length;
       const cls = slotsOn(courses, date).length;
       const evs = of('event').filter(e => eventOccursOn(e, date)).length;
-      const exams = of('exam').filter(e => e.date >= date && diffDays(date, e.date) <= 7);
+      const exams = of('exam').filter(e => !e.handedIn && e.date >= date && diffDays(date, e.date) <= 7);
       const parts = [];
       if (today) parts.push(plural(today, 'tâche'));
       if (late) parts.push(`${late} en retard`);
@@ -407,7 +407,7 @@ export function computeDue(items, settings = {}, now, windowMin = 10) {
   }
 
   if (n.exams) of('exam').forEach(e => {
-    if (!e.date) return;
+    if (!e.date || e.handedIn) return;
     const d = diffDays(date, e.date);
     const L = { rendu: 'Rendu', quiz: 'Quiz', de: 'DE', oral: 'Oral' }[e.type] || 'Examen', link = `/#eval/${e.id}`;
     if (d === 7 && e.type !== 'rendu' && e.type !== 'quiz') push(`exam7:${e.id}:${date}`, MORNING, `${L} dans une semaine`, e.title, link);

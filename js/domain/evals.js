@@ -3,6 +3,10 @@ import { isEvaluation } from './format.js';
 import { addDays, eventOccursOn } from './schedule.js';
 
 export const typeOf = e => e.type || (e.big ? 'examen' : 'de');
+/** Ce qui se dépose (rendu, quiz) peut être marqué fait : handedIn, par Moodle ou à la main. */
+export const canHandIn = e => ['rendu', 'quiz'].includes(typeOf(e));
+/** Réponse de mod_assign_get_submission_status : déposé (seul ou en groupe) ? Un brouillon ne compte pas. */
+export const isSubmitted = r => [r?.lastattempt?.submission, r?.lastattempt?.teamsubmission].some(s => s?.status === 'submitted');
 /** exams, events : éléments enregistrés ; courseId(ev) : le cours d'un événement (facultatif). Triées par date et heure. */
 export function evaluationsOf({ exams, events, td, courseId = () => null }) {
   const out = exams.map(e => ({ ...e, key: e.id, src: e.source || 'manuel', type: typeOf(e) }));

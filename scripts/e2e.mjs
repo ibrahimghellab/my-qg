@@ -75,7 +75,27 @@ try {
   assert.equal(data._b, undefined, 'les repères de synchro ne doivent pas partir sur le serveur');
   await page.getByText('Siwak').first().waitFor();
 
+  // Un devoir coché « Rendu » sort de la prochaine échéance et passe dans les rendus.
+  await page.evaluate(() => window.__db.write({ id: 'x1', kind: 'exam', deleted: false, data: { title: 'TP essai', type: 'rendu', date: '2099-01-10' } }));
+  await sync();
+  await page.waitForTimeout(600);
+  await go('eval/x1');
+  await page.locator('[data-action="hand-in"]').click();
+  await page.getByText('Pas encore rendu').waitFor();
+  await page.waitForFunction(() => window.__db.rows.get('x1').data.handedIn === true, null, { timeout: 5000 });
+
+  // Les devoirs à rendre sont dans les tâches à faire, et se cochent là.
+  await page.evaluate(() => window.__db.write({ id: 'x2', kind: 'exam', deleted: false, data: { title: 'Dossier essai', type: 'rendu', date: '2099-02-10' } }));
+  await sync();
+  await page.waitForTimeout(600);
+  await go('taches');
+  await page.getByText('Dossier essai').waitFor();
+  await page.locator('[data-action="hand-in"][data-id="x2"]').click();
+  await page.getByText('Dossier essai').waitFor({ state: 'detached', timeout: 5000 });
+
   // Déconnexion avec un changement pas encore envoyé : prévenir.
+  await go('liste/l1');
+  await page.getByText('Lait').first().waitFor();
   await page.evaluate(() => { window.__db.down = true; });
   await page.locator('[data-action="list-toggle"]').first().click();
   await go('reglages');

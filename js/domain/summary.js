@@ -17,7 +17,7 @@ const when = (d, td) => { const n = diffDays(td, d); return n === 0 ? 'aujourd�
 
 function next(of, td, nm) {
   for (let i = 0; i < 21; i++) {
-    const d = addDays(td, i), l = [...of('event').filter(e => !e.allDay && e.start && eventOccursOn(e, d)).map(e => [e.start, e.title]), ...slotsOn(of('course'), d).map(({ c, s }) => [s.start, c.title]), ...of('exam').filter(e => e.date === d && e.time).map(e => [e.time, e.title])]
+    const d = addDays(td, i), l = [...of('event').filter(e => !e.allDay && e.start && eventOccursOn(e, d)).map(e => [e.start, e.title]), ...slotsOn(of('course'), d).map(({ c, s }) => [s.start, c.title]), ...of('exam').filter(e => !e.handedIn && e.date === d && e.time).map(e => [e.time, e.title])]
       .filter(([t]) => i > 0 || toMin(t) >= nm).sort((a, b) => a[0].localeCompare(b[0]));
     if (l[0]) return { big: l[0][0].replace(/^0/, ''), sub: `${l[0][1]}, ${when(d, td)}` };
   }
@@ -39,7 +39,7 @@ function wird(of, td) {
   return { big: `${s.n} j`, sub: `partie ${p.rev.key} ${p.revDone ? 'faite' : 'à faire'}`, part: p.revDone ? 1 : 0 };
 }
 function work(of, td) {
-  const x = evaluationsOf({ exams: of('exam'), events: of('event'), td }).find(e => e.date >= td); if (!x) return null;
+  const x = evaluationsOf({ exams: of('exam'), events: of('event'), td }).find(e => e.date >= td && !e.handedIn); if (!x) return null;
   const n = diffDays(td, x.date), steps = of('task').filter(t => t.split && t.split === x.key), done = steps.filter(t => t.done).length;
   return { big: n ? `J-${n}` : 'Auj.', sub: steps.length ? `${x.title}, ${done} sur ${plural(steps.length, 'étape')}` : x.title, ...(steps.length ? { part: done / steps.length } : {}) };
 }

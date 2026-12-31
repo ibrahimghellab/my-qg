@@ -23,6 +23,6 @@ export function memory(week) {
 /** Titre du prochain rapport à rendre, trouvé dans tes tâches et évaluations. */
 export function nextReport(td = today()) {
   const from = addDays(td, -30), re = /rapport|soutenance|mémoire/i;
-  const l = [...S.all('task').filter(t => !t.done && t.due), ...S.all('exam').map(e => ({ ...e, due: e.date }))].filter(x => x.due >= from && re.test(x.title || '')).sort((a, b) => a.due.localeCompare(b.due));
+  const l = [...S.all('task').filter(t => !t.done && t.due), ...S.all('exam').filter(e => !e.handedIn).map(e => ({ ...e, due: e.date }))].filter(x => x.due >= from && re.test(x.title || '')).sort((a, b) => a.due.localeCompare(b.due));
   return l.find(x => x.due >= td) || l.at(-1) || null;
 }

@@ -1,4 +1,5 @@
 // Briques d'affichage partagées entre les écrans.
+import { canHandIn } from '../../domain/evals.js';
 import { DAYS_S, WEEK_ORDER, fmtDM, fmtShort, plural } from '../../domain/format.js';
 import { ruleLabel } from '../../domain/recurrence.js';
 import { addDays, diffDays, dow, goalKey, goalPeriodEnd, goalProgress, habitDueOn, nextRuleDate, normRule, reminderDueOn, toMin } from '../../domain/schedule.js';
@@ -178,9 +179,11 @@ export function deadlineRow(d) {
     <button class="row-main" data-action="edit" data-id="${esc(d.id)}"><span class="row-title">${esc(d.title)}</span><span class="row-meta">${n < 0 ? `<span class="late">Dépassée · ${esc(fmtShort(d.date))}</span>` : n > 1 ? esc(fmtShort(d.date)) : ''}<span class="tag">Papiers</span>${d.org ? `<span>${esc(d.org)}</span>` : ''}${exChip(d)}</span></button></li>`;
 }
 export function examRow(e) {
-  const c = e.courseId ? S.get(e.courseId) : null;
-  return `<li class="row"><span class="jbadge eval">Examen</span><a class="row-main" href="#eval/${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${esc(fmtShort(e.date))}${e.time ? ' · ' + esc(e.time) : ''}${c ? ' · ' + esc(c.title) : ''}</span></a></li>`;
+  const c = e.courseId ? S.get(e.courseId) : null, hand = canHandIn(e), late = hand && !e.handedIn && e.date < today();
+  return `<li class="row${e.handedIn ? ' done' : ''}">${hand ? `<button class="check${e.handedIn ? ' on' : ''}" data-action="hand-in" data-id="${esc(e.id)}" aria-label="${e.handedIn ? 'Pas encore rendu' : 'Marquer comme rendu'}">${icon('check', 14)}</button>` : '<span class="jbadge eval">Examen</span>'}<a class="row-main" href="#eval/${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${late ? `<span class="late">En retard · ${esc(fmtShort(e.date))}</span>` : esc(fmtShort(e.date))}${e.time ? ' · ' + esc(e.time) : ''}${hand ? '<span class="tag">Rendu</span>' : ''}${c ? ' · ' + esc(c.title) : ''}</span></a></li>`;
 }
+/** Devoirs à rendre dont la date est passée depuis moins de deux semaines (au-delà, on n'insiste plus). */
+export const lateHandIns = td => S.all('exam').filter(e => canHandIn(e) && !e.handedIn && e.date < td && e.date >= addDays(td, -14)).sort((a, b) => a.date.localeCompare(b.date));
 const linkRow = (href, ic, title, meta) => `<li class="row"><span class="mi-ic sm">${icon(ic, 16)}</span><a class="row-main" href="${href}"><span class="row-title">${esc(title)}</span><span class="row-meta">${meta}</span></a>${icon('chev-r', 16)}</li>`;
 /** Tout ce qui est à faire aujourd'hui, trié : d'abord ce qui a une heure, puis le reste ; le fait en bas. */
 export function todayEntries({ withLate = false, respectCat = false } = {}) {
@@ -190,6 +193,7 @@ export function todayEntries({ withLate = false, respectCat = false } = {}) {
   if (withLate) {
     S.all('task').filter(t => !t.done && t.due && t.due < td && okCat(t)).sort(sortTasks).forEach(t => add(false, -1, taskRow(t), 0));
     S.all('deadline').filter(d => !d.done && d.date && d.date < td).forEach(d => add(false, -1, deadlineRow(d), 0));
+    lateHandIns(td).forEach(e => add(false, -1, examRow(e), 0));
   }
   wirdRows(td).forEach(x => add(x.done, x.t, x.html, x.rank));
   S.all('routine').forEach(r => { const n = (r.steps || []).length, k = ((r.log || {})[td] || []).length; add(n > 0 && k === n, toMin(r.time), routineRow(r, td), 2); });
@@ -197,7 +201,7 @@ export function todayEntries({ withLate = false, respectCat = false } = {}) {
   S.all('task').filter(t => t.due === td && okCat(t)).forEach(t => add(!!t.done, toMin(t.time), taskRow(t), 4 + (PR[t.priority] ?? 1) / 10));
   S.all('task').filter(t => !t.due && t.done && (t.doneAt || '').slice(0, 10) === td && okCat(t)).forEach(t => add(true, null, taskRow(t), 4));
   S.all('deadline').filter(d => d.date === td && !d.done).forEach(d => add(false, null, deadlineRow(d), 4));
-  S.all('exam').filter(e => e.date === td).forEach(e => add(false, toMin(e.time), examRow(e), 1));
+  S.all('exam').filter(e => e.date === td).forEach(e => add(!!e.handedIn, toMin(e.time), examRow(e), 1));
   const hiddenHabit = wirdStarted() ? wirdHabit()?.id : null;
   S.all('habit').filter(h => h.id !== hiddenHabit && habitDueOn(h, td)).forEach(h => add(!!(h.log || {})[td], toMin(h.time), habitRow(h, td), 6));
   const cards = S.all('card').filter(k => !k.due || k.due <= td).length;

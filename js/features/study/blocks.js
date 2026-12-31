@@ -24,7 +24,7 @@ const href = x => x.id ? `#eval/${esc(x.id)}` : null;
 export function evRow(x, { past = false } = {}) {
   const td = today(), n = diffDays(td, x.date), c = x.courseId ? S.get(x.courseId) : null;
   const sl = D.slotsFor(x), rendu = x.type === 'rendu' || x.type === 'quiz', p = rendu && !sl.length ? null : D.prepOf(x);
-  const right = past ? '' : p != null ? ring(p, sl.length ? `${sl.filter(t => t.done).length}/${sl.length}` : `${Math.round(p * 100)}%`, colorOf(x))
+  const right = x.handedIn ? '<span class="pill ok">rendu</span>' : past ? '' : p != null ? ring(p, sl.length ? `${sl.filter(t => t.done).length}/${sl.length}` : `${Math.round(p * 100)}%`, colorOf(x))
     : x.type === 'rendu' || x.type === 'quiz' ? `<span class="pill${n <= 3 ? ' warn' : ''}">${jTxt(n)}</span>` : '<span class="pill">à planifier</span>';
   const meta = `${esc(D.TYPE_LABEL[x.type] || 'Évaluation')}${x.time ? ' · ' + esc(x.time) : ''}${c ? ' · ' + esc(c.title) : ''} ${src(x)}`;
   const inner = `${dateBlock(x.date, colorOf(x))}<span class="row-main"><span class="row-title">${esc(x.title)}</span><span class="row-meta">${meta}</span></span>${right}`;

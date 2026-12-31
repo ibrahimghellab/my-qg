@@ -5,6 +5,7 @@
 // - les devoirs et activités datés (rendus, quiz) → évaluations de type « Rendu » ;
 // - les notes publiées dans le carnet de notes Moodle → notes du cours.
 // Ce que tu ajoutes toi-même (statut des chapitres, créneaux, coefficients) n'est jamais écrasé.
+import { isSubmitted } from '../domain/evals.js';
 import { otherGroup } from '../domain/groups.js';
 import { homeTime } from '../domain/ics.js';
 import { courseKey } from './courses-sync.js';
@@ -101,7 +102,11 @@ export function sync({ force = false } = {}) {
 
 async function doSync(m) {
   const now = Math.floor(Date.now() / 1000), changes = [], group = S.settings().tdGroup;
-  const put = (id, data) => { const old = S.get(id); const next = { ...(old || {}), ...data, id }; if (!old || !same({ ...old, _u: 0 }, { ...next, _u: 0 })) changes.push(next); };
+  const put = (id, data) => {
+    const i = changes.findIndex(c => c.id === id), old = i < 0 ? S.get(id) : changes[i];
+    const next = { ...(old || {}), ...data, id };
+    if (i >= 0) changes[i] = next; else if (!old || !same({ ...old, _u: 0 }, { ...next, _u: 0 })) changes.push(next);
+  };
   const mcs = await call('core_enrol_get_users_courses', { userid: m.userid });
   const list = (mcs || []).map(mc => ({ id: mc.id, name: mc.fullname || mc.shortname, course: linked(mc) }));
   const linkedList = list.filter(x => x.course);
@@ -126,6 +131,8 @@ async function doSync(m) {
   // Devoirs (dates limites), puis les autres activités datées du calendrier (quiz…).
   const byMdl = new Map(linkedList.map(x => [x.id, x.course]));
   const seen = new Set(); // numéros de page (cmid) des devoirs déjà pris
+  const todo = []; // devoirs dont on demande s'ils sont déposés
+  let handErr = null;
   try {
     const a = await call('mod_assign_get_assignments', { courseids: linkedList.map(x => x.id) });
     (a.courses || []).forEach(c => (c.assignments || []).forEach(as => {
@@ -133,9 +140,19 @@ async function doSync(m) {
       seen.add(+as.cmid);
       if (otherGroup(as.name, group)) return;
       nEval++;
+      todo.push(as.id);
       put(`mdl-a-${as.id}`, { kind: 'exam', source: 'moodle', type: 'rendu', title: as.name, date: day(as.duedate), time: hm(as.duedate), courseId: byMdl.get(c.id)?.id || null, url: `${MOODLE_URL}/mod/assign/view.php?id=${as.cmid}` });
     }));
   } catch {}
+  // Déposé ou non. Si Moodle refuse la question, on garde ce qu'on savait (le bouton « Rendu » reste là).
+  for (const id of todo) {
+    const key = `mdl-a-${id}`, old = changes.find(c => c.id === key) || S.get(key);
+    let done;
+    try { done = isSubmitted(await call('mod_assign_get_submission_status', { assignid: id, userid: m.userid })); }
+    catch (e) { handErr = e.code || e.message || 'erreur'; break; }
+    if (done && !old?.handedIn) put(key, { ...old, handedIn: true, handedBy: 'moodle' });
+    else if (!done && old?.handedBy === 'moodle' && old.handedIn) put(key, { ...old, handedIn: false, handedBy: null });
+  }
   try {
     const ev = await call('core_calendar_get_action_events_by_timesort', { timesortfrom: now - 86400, limitnum: 50 });
     (ev.events || []).forEach(e => {
@@ -167,7 +184,7 @@ async function doSync(m) {
     } catch (e) { gradeErr ||= e.code || e.message || 'erreur'; }
   }
 
-  const summary = { gradeItems: nItems, gradeErr, courses: list.length, linked: linkedList.length, sections: nSec, evals: nEval, grades: nGrade, unlinked: list.filter(x => !x.course).map(x => ({ id: x.id, name: x.name })) };
+  const summary = { handErr, gradeItems: nItems, gradeErr, courses: list.length, linked: linkedList.length, sections: nSec, evals: nEval, grades: nGrade, unlinked: list.filter(x => !x.course).map(x => ({ id: x.id, name: x.name })) };
   setMoodle({ ...moodle(), lastSync: Date.now(), summary, all: list.map(x => ({ id: x.id, name: x.name })) });
   if (changes.length) await S.saveMany(changes); // déclenche aussi le rafraîchissement de l'écran
   else window.dispatchEvent(new Event('hashchange'));

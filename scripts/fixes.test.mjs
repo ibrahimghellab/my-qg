@@ -9,12 +9,26 @@ import { listOf, studentData, studentEvent } from '../supabase/functions/complet
 import { publicIp, publicUrl } from '../supabase/functions/ical-proxy/host.js';
 
 import { otherGroup } from '../js/domain/groups.js';
+import { isSubmitted } from '../js/domain/evals.js';
+import { computeDue } from '../js/domain/schedule.js';
 
 test('Moodle : seuls les devoirs de ton groupe sont gardés', () => {
   assert.equal(otherGroup('Dépôt N°1 Groupe 2 dimanche 17 janvier', 1), true);
   assert.equal(otherGroup('Dépôt N°1 Groupe 1 dimanche 17 janvier', 1), false);
   assert.equal(otherGroup('Rendu TP 5', 1), false);
   assert.equal(otherGroup('Groupe 2', undefined), false);
+});
+
+test('Moodle : « rendu » seulement si le devoir est vraiment déposé', () => {
+  assert.equal(isSubmitted({ lastattempt: { submission: { status: 'submitted' } } }), true);
+  assert.equal(isSubmitted({ lastattempt: { teamsubmission: { status: 'submitted' }, submission: { status: 'new' } } }), true);
+  assert.equal(isSubmitted({ lastattempt: { submission: { status: 'draft' } } }), false);
+  assert.equal(isSubmitted({}), false);
+});
+test('Un devoir rendu ne déclenche plus de rappel', () => {
+  const item = { id: 'a', kind: 'exam', type: 'rendu', title: 'TP', date: '2026-12-29' }, at = { date: '2026-12-28', min: 18 * 60 };
+  assert.equal(computeDue([item], {}, at).filter(n => n.key.startsWith('exam')).length, 1);
+  assert.equal(computeDue([{ ...item, handedIn: true }], {}, at).filter(n => n.key.startsWith('exam')).length, 0);
 });
 
 const D = '2026-12-28';

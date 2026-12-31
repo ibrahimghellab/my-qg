@@ -62,7 +62,7 @@ export const keysOf = x => [x.key, x.id, x.ev ? `${x.ev}@${x.date}` : null].filt
 export function evaluations({ from = null, to = null } = {}) {
   return evaluationsOf({ exams: S.all('exam'), events: S.all('event'), td: today(), courseId: e => courseOfEvent(e)?.id || null }).filter(x => (!from || x.date >= from) && (!to || x.date <= to));
 }
-export const upcoming = () => evaluations({ from: today() });
+export const upcoming = () => evaluations({ from: today() }).filter(x => !x.handedIn);
 export const findEval = key => evaluations().find(x => x.key === key || x.id === key) || null;
 
 /** Chapitres d'une évaluation : sections Moodle du cours + chapitres ajoutés à la main, moins ceux exclus. */

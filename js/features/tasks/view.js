@@ -11,7 +11,7 @@ import { localParse, quickForm } from '../../ui/quick.js';
 import { route } from '../../ui/router.js';
 import { subnav } from '../../ui/sheet.js';
 import { taskLists } from '../lists/blocks.js';
-import { deadlineRow, examRow, goalsPanel, taskRow, todayEntries, todayProgress } from './blocks.js';
+import { deadlineRow, examRow, goalsPanel, lateHandIns, taskRow, todayEntries, todayProgress } from './blocks.js';
 import { TODO_TABS, catOk, saveUi, sortTasks, taskCat, ui } from './model.js';
 
 /* ---------- jours suivants : tâches, papiers, examens ---------- */
@@ -19,7 +19,7 @@ function rangeEntries(from, to) {
   const out = [];
   S.all('task').filter(t => !t.done && t.due && t.due >= from && t.due <= to && catOk(t)).forEach(t => out.push({ d: t.due, t: toMin(t.time) ?? 2000, html: taskRow(t) }));
   S.all('deadline').filter(d => !d.done && d.date && d.date >= from && d.date <= to).forEach(d => out.push({ d: d.date, t: 1500, html: deadlineRow(d) }));
-  S.all('exam').filter(e => e.date >= from && e.date <= to).forEach(e => out.push({ d: e.date, t: toMin(e.time) ?? 0, html: examRow(e) }));
+  S.all('exam').filter(e => !e.handedIn && e.date >= from && e.date <= to && (ui.cat === 'all' || ui.cat === 'Études')).forEach(e => out.push({ d: e.date, t: toMin(e.time) ?? 0, html: examRow(e) }));
   return out.sort((a, b) => a.d.localeCompare(b.d) || a.t - b.t);
 }
 
@@ -30,12 +30,13 @@ function renderAll() {
   let html = `<form class="quick" data-quick="task"><span class="qwrap"><input id="quickTodo" placeholder="« TP crypto vendredi 18h »" enterkeyhint="done" autocomplete="off" aria-label="Nouvelle tâche, avec date et heure si besoin"><span class="qp" hidden></span></span><button class="btn" aria-label="Ajouter">${icon('plus', 18)}</button></form>
     ${cats.length ? `<div class="toolbar"><select id="catFilter" data-change="task-cat" aria-label="Catégorie"><option value="all">Toutes les catégories</option>${cats.map(c => `<option${c === ui.cat ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>` : ''}`;
 
-  const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal', 'wird'].some(k => S.all(k).length) || !!taskLists();
+  const any = ['task', 'reminder', 'habit', 'routine', 'deadline', 'goal', 'wird'].some(k => S.all(k).length) || !!taskLists() || S.all('exam').some(e => !e.handedIn && e.date >= addDays(td, -14));
   if (!any) return html + emptyBox('Rien à faire pour l’instant', 'Ajoute une tâche ci-dessus. Tes rappels, habitudes, routines et papiers à faire apparaîtront aussi ici, rangés par jour.', newBtn('task', 'Nouvelle tâche'));
 
   const late = [
     ...S.all('task').filter(t => !t.done && t.due && t.due < td && catOk(t)).sort(sortTasks).map(taskRow),
     ...S.all('deadline').filter(d => !d.done && d.date && d.date < td).map(deadlineRow),
+    ...(ui.cat === 'all' || ui.cat === 'Études' ? lateHandIns(td).map(examRow) : []),
   ];
   const todayList = todayEntries({ respectCat: true });
   const [doneN, totN] = todayProgress(todayList);

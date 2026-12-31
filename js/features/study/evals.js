@@ -1,6 +1,7 @@
 // Études, côté évaluations : l'aperçu (prochaine échéance), la liste des évaluations (DE, examens, rendus
 // Moodle, examens du calendrier de l'école) et la fiche d'une évaluation (chapitres, créneaux, ressources).
 import { fmtShort, num, plural } from '../../domain/format.js';
+import { canHandIn } from '../../domain/evals.js';
 import { addDays, diffDays } from '../../domain/schedule.js';
 import { today, uid } from '../../data/local.js';
 import { fileLink, moodle } from '../../data/moodle.js';
@@ -59,7 +60,7 @@ const FILTERS = [['all', 'Tout'], ['examen', 'Examens'], ['de', 'DE'], ['rendu',
 const keep = x => filter === 'all' || x.type === filter || (filter === 'rendu' && x.type === 'quiz') || (filter === 'examen' && x.type === 'oral');
 export function renderEvals() {
   const td = today(), all = D.evaluations({ from: addDays(td, -30) });
-  const up = all.filter(x => x.date >= td), past = all.filter(x => x.date < td).reverse();
+  const up = all.filter(x => x.date >= td && !x.handedIn), past = all.filter(x => x.date < td && !x.handedIn).reverse(), handed = all.filter(x => x.handedIn);
   let html = tabs(STUDY_TABS, 'etudes/evaluations');
   if (!moodle()) html += `<a class="row k-row" href="#ecole"><span class="k-ic">${icon('link', 18)}</span><span class="row-main"><span class="row-title">Connecter Moodle</span><span class="row-meta">Rendus, quiz et notes récupérés tout seuls</span></span>${icon('chev-r', 16)}</a>`;
   html += `<div class="k-chips" role="group" aria-label="Filtrer">${FILTERS.map(([k, l]) => `<button data-action="ev-filter" data-f="${k}" aria-pressed="${filter === k}">${l}${k === 'all' ? ` · ${up.length}` : ''}</button>`).join('')}</div>`;
@@ -73,6 +74,7 @@ export function renderEvals() {
   if (!list.length) html += `<p class="empty">Rien à venir dans cette catégorie.</p>`;
   const todo = up.filter(x => (x.type === 'examen' || x.type === 'de' || x.type === 'oral') && !D.plannedFor(x) && diffDays(td, x.date) >= 2);
   html += `<div class="toolbar">${todo.length ? `<button class="btn" data-action="plan-all">${icon('calendar', 16)}Planifier ${plural(todo.length, 'évaluation')}</button>` : ''}<button class="btn ghost" data-action="new" data-kind="exam">Ajouter un DE</button></div>`;
+  if (handed.filter(keep).length) html += section('Rendus', `<ul class="list k-list">${handed.filter(keep).map(x => evRow(x, { past: true })).join('')}</ul>`, { n: handed.filter(keep).length });
   if (past.filter(keep).length) html += section('Passées', `<ul class="list k-list">${past.filter(keep).slice(0, 12).map(x => evRow(x, { past: true })).join('')}</ul>`);
   return html;
 }
@@ -86,9 +88,10 @@ function renderEval(id) {
   const ch = D.chaptersOf(x), sl = D.slotsFor(x), p = D.prepOf(x);
   const need = c && (x.type === 'examen') ? D.neededGrade(c) : null;
   let html = `<a class="back" href="#etudes/evaluations">${icon('chev-l', 16)}Évaluations</a>`;
-  html += `<section class="k-hero e-hero" style="--c:${esc(col)}"><div class="e-hero-top"><span class="k-eyebrow">${esc(c?.title || D.TYPE_LABEL[x.type] || '')}</span><span class="pill${n >= 0 && n <= 3 ? ' warn' : ''}">${jTxt(n)}</span></div>
+  html += `<section class="k-hero e-hero" style="--c:${esc(col)}"><div class="e-hero-top"><span class="k-eyebrow">${esc(c?.title || D.TYPE_LABEL[x.type] || '')}</span>${x.handedIn ? '<span class="pill ok">rendu</span>' : `<span class="pill${n >= 0 && n <= 3 ? ' warn' : ''}">${jTxt(n)}</span>`}</div>
     <div class="e-hero-main"><div><p class="k-lead">${esc(x.title)}</p><p class="k-cap">${esc(fmtShort(x.date))}${x.time ? ' · ' + esc(x.time) : ''}${x.place ? ' · ' + esc(x.place) : ''} · ${esc(D.TYPE_LABEL[x.type] || '')} ${src(x)}</p></div>${p != null ? ring(p, `${Math.round(p * 100)} %`, col, 64) : ''}</div>
     ${need != null ? note('target', need <= 0 ? 'Ton contrôle continu suffit déjà pour valider ce cours.' : need > 20 ? 'Même 20 ne suffirait pas pour avoir 10 de moyenne dans ce cours : vise le maximum et regarde les rattrapages.' : `Il te faut <b>${num(need, 1)}</b> à cet examen pour avoir 10 dans le cours.`, need > 14 ? 'warn' : '') : ''}
+    ${canHandIn(x) ? `<div class="acts">${x.handedIn ? `<button class="link" data-action="hand-in" data-id="${esc(x.id)}">Pas encore rendu</button>${x.handedBy === 'moodle' ? '<span class="hint">Déposé sur Moodle</span>' : ''}` : `<button class="btn sm" data-action="hand-in" data-id="${esc(x.id)}">${icon('check', 14)}Rendu</button>`}</div>` : ''}
     ${x.url ? `<div class="acts"><a class="btn ghost sm" href="${esc(x.url)}" target="_blank" rel="noopener">${icon('link', 14)}Ouvrir sur Moodle</a></div>` : ''}</section>`;
   const rendu = x.type === 'rendu';
   if (rendu && (n >= 0 || sl.length)) html += stepsBlock(x.key);
@@ -117,6 +120,7 @@ function renderEval(id) {
 const CYCLE = { no: 'rev', rev: 'ok', ok: 'no' };
 register({
   'ev-filter': el => { filter = el.dataset.f; },
+  'hand-in': async el => { const e = S.get(el.dataset.id); if (e) await S.save({ ...e, handedIn: !e.handedIn, handedBy: 'manuel' }); },
   'eval-open': async el => { const e = await ensureEval(el.dataset.key); if (e) location.hash = '#eval/' + e.id; },
   'chap-cycle': async el => { const e = S.get(el.dataset.id); if (!e) return; const cur = (e.chap || {})[el.dataset.ch] || 'no'; await S.save({ ...e, chap: { ...(e.chap || {}), [el.dataset.ch]: CYCLE[cur] } }); },
   'chap-add': el => {

@@ -76,7 +76,7 @@ function todayParts() {
   const cplT = cplTodo();
   if (cplT.length && !isDismissed('today-cpl:' + td)) prio.push(prioCard({ ic: 'bell', title: `Complétude : ${cplT.map(s => s.aFaire[0]).join(', ')}`, sub: cplT.map(s => `${s.eleve} (${s.matieres})`).join(' · '), href: '#offres/eleves', key: 'today-cpl:' + td }));
   if (late.length && !isDismissed('today-late:' + td)) prio.push(prioCard({ crit: true, ic: 'tasks', title: `${plural(late.length, 'tâche')} en retard`, sub: late.slice(0, 2).map(t => t.title).join(' · '), href: '#taches', key: 'today-late:' + td }));
-  S.all('exam').filter(e => e.date >= td && diffDays(td, e.date) <= 2).forEach(e => { const k = `today-exam:${e.id}:${td}`, n = diffDays(td, e.date); if (!isDismissed(k)) prio.push(prioCard({ ic: 'book', title: `${evL(e)} ${n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : 'après-demain'} : ${e.title}`, sub: [e.time, e.place].filter(Boolean).join(' · '), href: '#etudes/evaluations', key: k })); });
+  S.all('exam').filter(e => !e.handedIn && e.date >= td && diffDays(td, e.date) <= 2).forEach(e => { const k = `today-exam:${e.id}:${td}`, n = diffDays(td, e.date); if (!isDismissed(k)) prio.push(prioCard({ ic: 'book', title: `${evL(e)} ${n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : 'après-demain'} : ${e.title}`, sub: [e.time, e.place].filter(Boolean).join(' · '), href: '#etudes/evaluations', key: k })); });
   S.all('deadline').filter(d => !d.done && d.date && diffDays(td, d.date) <= 3).forEach(d => { const k = `today-dl:${d.id}:${td}`, n = diffDays(td, d.date); if (!isDismissed(k)) prio.push(prioCard({ crit: n < 0, ic: 'file', title: d.title, sub: n < 0 ? 'Échéance dépassée' : n === 0 ? "Échéance aujourd'hui" : `Échéance dans ${plural(n, 'jour')}`, href: '#papiers', key: k })); });
   medsLow(td).forEach(({ m, s }) => { const k = `today-med:${m.id}:${td}`; if (!isDismissed(k)) prio.push(prioCard({ crit: s.days <= 2, ic: 'heart', title: `${m.title} : ${s.days <= 0 ? 'plus de doses' : `plus que ${plural(s.days, 'jour')}`}`, sub: s.rxLeft != null && s.rxLeft < 0 ? 'Ordonnance expirée : prends rendez-vous chez le médecin.' : 'Passe à la pharmacie, puis « Boîte » dans Santé › Médicaments.', href: '#sante/medicaments', key: k })); });
   const hNow = new Date().getHours();
@@ -116,7 +116,7 @@ function todayParts() {
   if (mp) panels.push(mp);
   // À venir : examens, échéances, prélèvements, tâches de la semaine
   const upcoming = [];
-  S.all('exam').filter(e => e.date >= td && diffDays(td, e.date) <= 21).forEach(e => {
+  S.all('exam').filter(e => !e.handedIn && e.date >= td && diffDays(td, e.date) <= 21).forEach(e => {
     const c = e.courseId ? S.get(e.courseId) : null;
     upcoming.push({ d: e.date, html: `<li class="row"><span class="jbadge${diffDays(td, e.date) <= 3 ? ' hot' : ''}">${jLabel(diffDays(td, e.date))}</span><a class="row-main" href="#eval/${esc(e.id)}"><span class="row-title">${esc(e.title)}</span><span class="row-meta">${evL(e)}${c ? ' · ' + esc(c.title) : ''} · ${esc(fmtShort(e.date))}</span></a></li>` });
   });
