@@ -8,6 +8,15 @@ import { withIds } from '../supabase/functions/bank/ids.js';
 import { listOf, studentData, studentEvent } from '../supabase/functions/completude-watch/account.js';
 import { publicIp, publicUrl } from '../supabase/functions/ical-proxy/host.js';
 
+import { otherGroup } from '../js/domain/groups.js';
+
+test('Moodle : seuls les devoirs de ton groupe sont gardés', () => {
+  assert.equal(otherGroup('Dépôt N°1 Groupe 2 dimanche 17 janvier', 1), true);
+  assert.equal(otherGroup('Dépôt N°1 Groupe 1 dimanche 17 janvier', 1), false);
+  assert.equal(otherGroup('Rendu TP 5', 1), false);
+  assert.equal(otherGroup('Groupe 2', undefined), false);
+});
+
 const D = '2026-12-28';
 
 test('Phrases : une quantité, une version ou une fraction n’est pas une date', () => {

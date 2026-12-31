@@ -5,6 +5,7 @@
 // - les devoirs et activités datés (rendus, quiz) → évaluations de type « Rendu » ;
 // - les notes publiées dans le carnet de notes Moodle → notes du cours.
 // Ce que tu ajoutes toi-même (statut des chapitres, créneaux, coefficients) n'est jamais écrasé.
+import { otherGroup } from '../domain/groups.js';
 import { homeTime } from '../domain/ics.js';
 import { courseKey } from './courses-sync.js';
 import { ls, today } from './local.js';
@@ -99,7 +100,7 @@ export function sync({ force = false } = {}) {
 }
 
 async function doSync(m) {
-  const now = Math.floor(Date.now() / 1000), changes = [];
+  const now = Math.floor(Date.now() / 1000), changes = [], group = S.settings().tdGroup;
   const put = (id, data) => { const old = S.get(id); const next = { ...(old || {}), ...data, id }; if (!old || !same({ ...old, _u: 0 }, { ...next, _u: 0 })) changes.push(next); };
   const mcs = await call('core_enrol_get_users_courses', { userid: m.userid });
   const list = (mcs || []).map(mc => ({ id: mc.id, name: mc.fullname || mc.shortname, course: linked(mc) }));
@@ -129,7 +130,9 @@ async function doSync(m) {
     const a = await call('mod_assign_get_assignments', { courseids: linkedList.map(x => x.id) });
     (a.courses || []).forEach(c => (c.assignments || []).forEach(as => {
       if (!as.duedate || as.duedate < now - 30 * 86400) return;
-      seen.add(+as.cmid); nEval++;
+      seen.add(+as.cmid);
+      if (otherGroup(as.name, group)) return;
+      nEval++;
       put(`mdl-a-${as.id}`, { kind: 'exam', source: 'moodle', type: 'rendu', title: as.name, date: day(as.duedate), time: hm(as.duedate), courseId: byMdl.get(c.id)?.id || null, url: `${MOODLE_URL}/mod/assign/view.php?id=${as.cmid}` });
     }));
   } catch {}
@@ -137,11 +140,14 @@ async function doSync(m) {
     const ev = await call('core_calendar_get_action_events_by_timesort', { timesortfrom: now - 86400, limitnum: 50 });
     (ev.events || []).forEach(e => {
       if (!e.timesort || seen.has(cmidOf(e.url) || +e.instance)) return; // déjà pris comme devoir
-      const c = byMdl.get(e.course?.id); if (!c) return;
+      const c = byMdl.get(e.course?.id); if (!c || otherGroup(e.activityname || e.name, group)) return;
       nEval++;
       put(`mdl-e-${e.id}`, { kind: 'exam', source: 'moodle', type: e.modulename === 'quiz' ? 'quiz' : 'rendu', title: (e.activityname || e.name || '').replace(/ (est dû|doit être effectué|ferme|closes|is due).*$/i, '') || e.name, date: day(e.timesort), time: hm(e.timesort), courseId: c.id, url: e.url || null });
     });
   } catch {}
+
+  // Devoirs d'un autre groupe déjà enregistrés.
+  for (const x of S.all('exam')) if (x.source === 'moodle' && otherGroup(x.title, group)) await S.remove(x.id);
 
   // Anciens doublons : le même devoir enregistré aussi depuis le calendrier Moodle.
   for (const x of S.all('exam')) if (/^mdl-e-/.test(x.id) && seen.has(cmidOf(x.url))) await S.remove(x.id);
