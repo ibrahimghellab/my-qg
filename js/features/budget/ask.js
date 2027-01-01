@@ -19,10 +19,10 @@ topic('depenses', { d: 'argent dépensé sur une période, en tout, par catégor
   const by = {}; l.forEach(({ e, v }) => { const k = cat || shop ? cap(merchant(e.title)) || e.title : e.category || 'Autre'; by[k] = (by[k] || 0) + v; });
   return { big: eur(sum), sub: `${cat ? `en ${cat}, ` : shop ? `chez ${cap(shop)}, ` : ''}${range.label}`, rows: [['Nombre de dépenses', String(l.length)], ...Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => [k, eur(v)])], href: '#budget/operations', go: 'Voir les opérations' };
 } });
-topic('budget', { d: 'ce qu’il reste à dépenser aujourd’hui ou jusqu’à la paie', re: /\b(budget|reste (a|jusqu|avant)|avant la paie|je peux depenser|(me )?reste combien)/, ex: 'Il me reste combien aujourd’hui ?', answer() {
+topic('budget', { d: 'ce qu’il reste à dépenser aujourd’hui ou jusqu’à la fin du mois', re: /\b(budget|reste (a|jusqu|avant)|avant la paie|je peux depenser|(me )?reste combien)/, ex: 'Il me reste combien aujourd’hui ?', answer() {
   if (!hasFree()) return { none: 'Ton budget du quotidien n’est pas réglé.', href: '#budget', go: 'Régler mon budget' };
   const b = budget();
-  return { big: eurShort(Math.max(0, b.today - b.spentToday)), sub: 'à dépenser aujourd’hui', rows: [['Jusqu’à la paie', eurShort(b.left)], ['Jours restants', String(b.daysLeft)], ['Prélèvements à venir', eurShort(b.reserved)]], href: '#budget', go: 'Mon budget' };
+  return { big: eurShort(Math.max(0, b.today - b.spentToday)), sub: 'à dépenser aujourd’hui', rows: [['Jusqu’à la fin du mois', eurShort(b.left)], ['Jours restants', String(b.daysLeft)], ['Prélèvements à venir', eurShort(b.reserved)]], href: '#budget', go: 'Mon budget' };
 } });
 topic('abonnements', { d: 'abonnements et prélèvements : total par mois, prochains', re: /\b(abonnements?|prelevements?|preleve)\b/, ex: 'Mes abonnements coûtent combien ?', answer() {
   const l = activeSubs(S.all('subscription')); if (!l.length) return { none: 'Aucun abonnement enregistré.' };

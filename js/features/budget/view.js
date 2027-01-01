@@ -1,8 +1,8 @@
-// Budget : ce que tu peux dépenser par jour jusqu'à ta paie, un frein avant d'acheter, le tri en un geste, le bilan du mois.
+// Budget : ce que tu peux dépenser par jour jusqu'à la fin du mois, un frein avant d'acheter, le tri en un geste, le bilan du mois.
 // Les calculs sont dans finance.js ; ici, uniquement l'affichage et les actions.
 import { suggestFree, toSort, unsortedMonthly, wishState } from '../../domain/finance.js';
 import { DAYS_1, eur, fmtShort, plural } from '../../domain/format.js';
-import { diffDays, parseD } from '../../domain/schedule.js';
+import { addDays, diffDays, parseD } from '../../domain/schedule.js';
 import { today } from '../../data/local.js';
 import * as S from '../../data/store.js';
 import { esc, icon } from '../../ui/dom.js';
@@ -33,12 +33,12 @@ function renderHome() {
     const tone = over ? 'bad' : b.today < avg * 0.6 ? 'warn' : 'good';
     const proj = b.time > 0.05 ? b.spent / Math.max(b.time, 0.05) - b.free : 0;
     html += hero({
-      eyebrow: `Jusqu’à ta paie du ${fmtShort(b.next)}`, value: over ? '0 €' : eurShort(b.today), unit: over ? '' : 'par jour', tone,
+      eyebrow: `Jusqu’au ${fmtShort(addDays(b.end, -1))}`, value: over ? '0 €' : eurShort(b.today), unit: over ? '' : 'par jour', tone,
       sub: over ? `Budget du quotidien dépassé de <b>${eurShort(-b.left)}</b>. Chaque euro en plus se prend sur ton épargne.`
         : `Aujourd’hui : <b>${eurShort(b.spentToday)}</b> dépensés${b.spentToday > b.today ? ` <span class="late">(${eurShort(b.spentToday - b.today)} de trop)</span>` : ''}. Il reste <b>${eurShort(b.left)}</b> sur ${eurShort(b.free)}, ${plural(b.daysLeft, 'jour')}.`,
       extra: `${gauge(b.pace, { mark: b.time, tone: b.pace > b.time + 0.08 ? 'warn' : '' })}
         <p class="k-cap">${pct(Math.min(1, b.pace))} du budget dépensé · ${pct(b.time)} du mois écoulé</p>
-        ${!over && proj > 10 ? note('alert', `À ce rythme, il manquera environ <b>${eurShort(proj)}</b> avant la paie. Vise ${eurShort(b.tomorrow)} par jour à partir de demain.`, 'warn') : ''}`,
+        ${!over && proj > 10 ? note('alert', `À ce rythme, il manquera environ <b>${eurShort(proj)}</b> avant la fin du mois. Vise ${eurShort(b.tomorrow)} par jour à partir de demain.`, 'warn') : ''}`,
     });
   }
 

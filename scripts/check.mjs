@@ -197,11 +197,11 @@ console.log('Toutes les vérifications passent.');
   assert.equal(F.payCycle(expenses, { budgetPlan: { payDay: 27 } }, td).next, '2026-12-27');
 
   const b = F.budgetNow({ expenses, subs, settings, td, balance: 500 });
-  assert.equal(b.spent, 112);            // 40 + 60 + 12 : ni voyage, ni abonnement, ni virement interne, ni dépense « à part »
+  assert.equal(b.spent, 72);             // 60 + 12, depuis le 1er du mois : ni voyage, ni abonnement, ni virement interne, ni dépense « à part »
   assert.equal(b.spentToday, 12);
-  assert.equal(b.daysLeft, 12);          // du 16 au 27 inclus
-  assert.equal(b.left, 338);
-  assert.equal(Math.round(b.today * 100), Math.round((450 - 100) / 12 * 100));
+  assert.equal(b.daysLeft, 16);          // du 16 au 31 inclus
+  assert.equal(b.left, 378);
+  assert.equal(Math.round(b.today * 100), Math.round((450 - 60) / 16 * 100));
   assert.deepEqual(b.upcoming.map(x => [x.sub.id, x.date]), [['dis', '2026-12-23'], ['gym', '2026-12-27']]);
   assert.equal(Math.round(b.reserved * 100), 2344);
   assert.equal(Math.round(b.afterDebits * 100), 47656);

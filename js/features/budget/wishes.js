@@ -76,7 +76,7 @@ function buySheet() {
     const f = purchaseFacts(a, b, { hourly, goalMonthly: gm });
     const from = addDays(today(), -30), same = S.all('expense').filter(e => isDaily(e) && e.category === cat && e.date >= from);
     const out = [];
-    if (hasFree()) out.push([f.overBudget ? 'alert' : 'wallet', f.overBudget ? `<b>Plus que ce qu’il te reste</b> jusqu’à la paie (${eurShort(Math.max(0, b.left))}). Ça se prendra sur ton épargne.` : `<b>${f.days >= 10 ? Math.round(f.days) : String(Math.round(f.days * 10) / 10).replace('.', ',')} jours de budget</b>. Jusqu’à ta paie, ton budget passerait de ${eurShort(b.today)} à <b>${eurShort(f.perDayAfter)} par jour</b>.`, f.overBudget ? 'bad' : f.days > 2 ? 'warn' : '']);
+    if (hasFree()) out.push([f.overBudget ? 'alert' : 'wallet', f.overBudget ? `<b>Plus que ce qu’il te reste</b> ce mois-ci (${eurShort(Math.max(0, b.left))}). Ça se prendra sur ton épargne.` : `<b>${f.days >= 10 ? Math.round(f.days) : String(Math.round(f.days * 10) / 10).replace('.', ',')} jours de budget</b>. Jusqu’à la fin du mois, ton budget passerait de ${eurShort(b.today)} à <b>${eurShort(f.perDayAfter)} par jour</b>.`, f.overBudget ? 'bad' : f.days > 2 ? 'warn' : '']);
     if (f.hours) out.push(['clock', `<b>≈ ${hoursTxt(f.hours)} de travail</b> à ton salaire actuel.`, '']);
     if (g && f.goalDays) out.push(['target', `Ton objectif <b>« ${esc(g.title)} »</b> serait repoussé d’environ <b>${plural(f.goalDays, 'jour')}</b>.`, '']);
     if (same.length) out.push(['bag', `Déjà <b>${plural(same.length, 'achat')} ${esc(cat)}</b> ces 30 derniers jours, pour ${eurShort(same.reduce((s, e) => s + (+e.amount || 0), 0))}.`, '']);

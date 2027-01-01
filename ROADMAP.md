@@ -10,7 +10,7 @@ Suivi des idées pour l'appli, module par module. On met à jour ce fichier à c
 
 La colonne « Inspiré de » cite les applis du marché bien notées qui font déjà quelque chose de proche. Une fonction sans inspiration est propre à Mon QG.
 
-Dernière mise à jour : 28 décembre 2026 (v2.9.0).
+Dernière mise à jour : 28 décembre 2026 (v2.9.1).
 
 ---
 

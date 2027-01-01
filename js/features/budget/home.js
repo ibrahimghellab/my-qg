@@ -16,5 +16,5 @@ object('budget', { order: 20, start: true, t: 'Budget', col: 'vert', href: '#bud
   const b = budget(), wk = bars(b.week.map(x => ({ label: DAYS_1[dow(x.d)], v: x.v })), b.today);
   if (!hasFree()) return { n: eurShort(b.spentToday), s: 'dépensés aujourd’hui', art: ART.budget(), more: wk, act };
   const left = b.today - b.spentToday;
-  return { n: b.left < 0 ? eurShort(-b.left) : eurShort(Math.abs(left)), s: b.left < 0 ? 'de dépassement, jusqu’à ta paie' : left < 0 ? 'au-dessus de ton budget du jour' : b.spentToday ? `encore disponibles sur ${eurShort(b.today)} aujourd’hui` : 'à dépenser aujourd’hui', art: ART.budget(), more: wk, act };
+  return { n: b.left < 0 ? eurShort(-b.left) : eurShort(Math.abs(left)), s: b.left < 0 ? 'de dépassement ce mois-ci' : left < 0 ? 'au-dessus de ton budget du jour' : b.spentToday ? `encore disponibles sur ${eurShort(b.today)} aujourd’hui` : 'à dépenser aujourd’hui', art: ART.budget(), more: wk, act };
 } });

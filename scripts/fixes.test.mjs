@@ -9,6 +9,7 @@ import { listOf, studentData, studentEvent } from '../supabase/functions/complet
 import { publicIp, publicUrl } from '../supabase/functions/ical-proxy/host.js';
 
 import { otherGroup } from '../js/domain/groups.js';
+import { budgetNow } from '../js/domain/finance.js';
 import { isSubmitted } from '../js/domain/evals.js';
 import { computeDue } from '../js/domain/schedule.js';
 
@@ -29,6 +30,12 @@ test('Un devoir rendu ne déclenche plus de rappel', () => {
   const item = { id: 'a', kind: 'exam', type: 'rendu', title: 'TP', date: '2026-12-29' }, at = { date: '2026-12-28', min: 18 * 60 };
   assert.equal(computeDue([item], {}, at).filter(n => n.key.startsWith('exam')).length, 1);
   assert.equal(computeDue([{ ...item, handedIn: true }], {}, at).filter(n => n.key.startsWith('exam')).length, 0);
+});
+
+test('Budget du quotidien : par mois civil, même avec une paie le 29', () => {
+  const expenses = [{ type: 'out', amount: 623, date: '2026-12-29', category: 'Shopping' }, { type: 'out', amount: 20, date: '2027-01-02', category: 'Courses' }];
+  const b = budgetNow({ expenses, subs: [], settings: { budgetPlan: { free: 500, payDay: 29 } }, td: '2027-01-02' });
+  assert.deepEqual([b.spent, b.left, b.daysLeft, b.daysTotal, b.start], [20, 480, 30, 31, '2026-12-29']);
 });
 
 const D = '2026-12-28';

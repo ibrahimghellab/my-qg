@@ -112,16 +112,18 @@ export function suggestFree(expenses, td) {
 export const unsortedMonthly = (expenses, td) => { const m0 = td.slice(0, 7) + '-01'; return sum(expenses.filter(e => isDaily(e) && (e.category || 'Autre') === 'Autre' && e.date >= addMonths(m0, -3) && e.date < m0), e => e.amount) / 3; };
 
 /**
- * Où en est le budget du quotidien : combien par jour jusqu'à la paie, à quel rythme, ce qui est réservé.
+ * Où en est le budget du quotidien : il se compte par mois civil (du 1er au dernier jour) ; combien par jour
+ * jusqu'à la fin du mois, à quel rythme. Le cycle de paie (start, next) reste pour la paie et les prélèvements réservés.
  * balance : total sur les comptes (facultatif) pour afficher « après prélèvements ».
  */
 export function budgetNow({ expenses, subs, settings, td, balance = null }) {
   const cyc = payCycle(expenses, settings, td), free = +(settings.budgetPlan || {}).free || 0;
   const R = refunds(expenses), net = e => netAmount(e, R);
   const envCats = envelopeCats(settings), inDaily = e => isDaily(e) && !envCats.has(e.category);
-  const daily = expenses.filter(e => inDaily(e) && e.date >= cyc.start && e.date <= td);
+  const month = td.slice(0, 7) + '-01', end = addMonths(month, 1);
+  const daily = expenses.filter(e => inDaily(e) && e.date >= month && e.date <= td);
   const spent = sum(daily, net), spentToday = sum(daily.filter(e => e.date === td), net);
-  const daysLeft = Math.max(1, diffDays(td, cyc.next)), daysTotal = Math.max(1, diffDays(cyc.start, cyc.next));
+  const daysLeft = diffDays(td, end), daysTotal = diffDays(month, end);
   const left = free - spent;
   const today = Math.max(0, (free - (spent - spentToday)) / daysLeft); // budget du jour, fixé le matin
   const tomorrow = daysLeft > 1 ? Math.max(0, left / (daysLeft - 1)) : 0;
@@ -130,7 +132,7 @@ export function budgetNow({ expenses, subs, settings, td, balance = null }) {
   const week = Array.from({ length: 7 }, (_, i) => { const d = addDays(td, i - 6); return { d, v: sum(expenses.filter(e => inDaily(e) && e.date === d), net) }; });
   return {
     ...cyc, free, spent, spentToday, left, daysLeft, daysTotal, today, tomorrow, upcoming, reserved, week,
-    pace: free ? spent / free : 0, time: diffDays(cyc.start, td) / daysTotal,
+    pace: free ? spent / free : 0, time: diffDays(month, td) / daysTotal, end,
     balance, afterDebits: balance == null ? null : balance - reserved,
     streak: noSpendStreak(expenses, td),
   };
